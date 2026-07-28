@@ -1132,7 +1132,7 @@ async function assertCompiledSiteThemeAdapter(origin, html) {
   )
   assert.match(
     css,
-    /@media\(prefers-color-scheme:dark\)[\s\S]*data-halo-color-mode=(?:default|"default")/,
+    /@media\s*\(prefers-color-scheme:dark\)[\s\S]*data-halo-color-mode=(?:default|"default")/,
     'Expected the built app adapter to retain the system dark media selector'
   )
   assert.ok(
@@ -1162,9 +1162,9 @@ async function assertCompiledLayoutRenderer(origin, html) {
   const css = stylesheets.join('\n')
   assert.ok(css.includes('.layout-runtime-grid'), 'Expected built responsive Layout renderer CSS')
   assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'Expected the mobile four-column Layout grid')
-  assert.match(css, /@media\(min-width:640px\)/, 'Expected the source-owned tablet breakpoint')
+  assert.match(css, /@media\s*\((?:min-width:640px|width>=640px)\)/, 'Expected the source-owned tablet breakpoint')
   assert.match(css, /grid-template-columns:repeat\(8,minmax\(0,1fr\)\)/, 'Expected the tablet eight-column Layout grid')
-  assert.match(css, /@media\(min-width:1024px\)/, 'Expected the source-owned desktop breakpoint')
+  assert.match(css, /@media\s*\((?:min-width:1024px|width>=1024px)\)/, 'Expected the source-owned desktop breakpoint')
   assert.match(css, /grid-template-columns:repeat\(12,minmax\(0,1fr\)\)/, 'Expected the desktop twelve-column Layout grid')
 }
 
