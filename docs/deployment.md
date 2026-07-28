@@ -35,10 +35,10 @@ appears in the Desk checklist or blocks its completion.
 
 ## Node production
 
-HaloPress supports Node `>=22.19.0 <25`. Node 22's built-in `node:sqlite` API is
-still marked active development, so upgrades outside that range are not assumed
-compatible. Apply the existing migrations before starting the generated entry
-point:
+HaloPress supports Node `^22.19.0 || >=24.11.0 <25`. Node 22's built-in
+`node:sqlite` API is still marked active development, so upgrades outside those
+ranges are not assumed compatible. Apply the existing migrations before
+starting the generated entry point:
 
 ```bash
 pnpm exec nuxt build --preset node-server
