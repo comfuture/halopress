@@ -81,9 +81,9 @@ useHead(() => ({
     style: themeAdapterStyle.value
   },
   link: [
-    { key: 'halo-layout-favicon', rel: 'icon', href: props.projection.site.faviconUrl },
-    { key: 'halo-layout-apple-touch-icon', rel: 'apple-touch-icon', href: props.projection.site.faviconUrl },
-    ...themeStylesheets.value.map(href => ({ key: `halo-stylesheet-${href}`, rel: 'stylesheet', href }))
+    { key: 'halo-layout-favicon', rel: 'icon' as const, href: props.projection.site.faviconUrl },
+    { key: 'halo-layout-apple-touch-icon', rel: 'apple-touch-icon' as const, href: props.projection.site.faviconUrl },
+    ...themeStylesheets.value.map(href => ({ key: `halo-stylesheet-${href}`, rel: 'stylesheet' as const, href }))
   ],
   meta: [
     { key: 'halo-layout-description', name: 'description', content: props.projection.site.description, tagPriority: 'low' },

@@ -43,18 +43,18 @@ useHead(() => ({
   link: [
     ...(presentation.value.general.faviconUrl === '/favicon.ico'
       ? [
-          { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
-          { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/favicon.png' },
-          { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' }
+          { rel: 'icon' as const, type: 'image/x-icon', href: '/favicon.ico' },
+          { rel: 'icon' as const, type: 'image/png', sizes: '64x64', href: '/favicon.png' },
+          { rel: 'apple-touch-icon' as const, sizes: '180x180', href: '/apple-touch-icon.png' }
         ]
       : [
-          { rel: 'icon', href: presentation.value.general.faviconUrl },
-          { rel: 'apple-touch-icon', href: presentation.value.general.faviconUrl }
+          { rel: 'icon' as const, href: presentation.value.general.faviconUrl },
+          { rel: 'apple-touch-icon' as const, href: presentation.value.general.faviconUrl }
         ]),
     ...(siteModeEnabled.value && siteTheme.value
       ? [{
           key: `halo-stylesheet-${siteTheme.value.stylesheetUrl}`,
-          rel: 'stylesheet',
+          rel: 'stylesheet' as const,
           href: siteTheme.value.stylesheetUrl
         }]
       : [])
