@@ -122,10 +122,10 @@ describe('dependency security contracts', () => {
   it('keeps the validated Nuxt UI and Nuxt release contracts', async () => {
     const { packageJson, lockfile } = await readProjectFiles()
 
-    expect(packageJson.dependencies['@nuxt/ui']).toBe('^4.9.0')
-    expect(packageJson.dependencies.nuxt).toBe('^4.4.8')
-    expect(lockfile).toContain('\'@nuxt/ui\':\n        specifier: ^4.9.0\n        version: 4.9.0')
-    expect(lockfile).toContain('nuxt:\n        specifier: ^4.4.8\n        version: 4.4.8')
+    expect(packageJson.dependencies['@nuxt/ui']).toBe('^4.10.0')
+    expect(packageJson.dependencies.nuxt).toBe('^4.5.1')
+    expect(lockfile).toContain('\'@nuxt/ui\':\n        specifier: ^4.10.0\n        version: 4.10.0')
+    expect(lockfile).toContain('nuxt:\n        specifier: ^4.5.1\n        version: 4.5.1')
   })
 
   it('pre-bundles the Nuxt UI ProseMirror graph as a single instance', async () => {
