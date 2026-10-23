@@ -394,8 +394,8 @@ export const contentSearchData = sqliteTable('content_search_data', {
   idxFilterValue: index('idx_filter_content_search_value').on(t.projectionScope, t.fieldId, t.dataType, t.value, t.contentId)
 }))
 
-// Durable outbox and retry state for same-script Queue/DO search indexing.
-// Queue delivery is only a wake-up mechanism; this row remains authoritative.
+// Retired search tables remain described for migration compatibility and
+// legacy schema-purge cleanup. Core publishing never reads or writes them.
 export const fullTextJob = sqliteTable('full_text_job', {
   id: text('id').notNull(),
   identityKey: text('identity_key').notNull(),

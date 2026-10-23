@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "halopress",
-  "main": "./workers/search/src/main-entry.ts",
+  "main": "./.output/server/index.mjs",
   "minify": true,
   "compatibility_date": "2026-05-18",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -29,54 +29,10 @@
       "bucket_name": "halopress-content-assets"
     }
   ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "SEARCH_INDEX_QUEUE",
-        "queue": "halopress-search-index"
-      }
-    ],
-    "consumers": [
-      {
-        "queue": "halopress-search-index",
-        "max_batch_size": 1,
-        "max_batch_timeout": 5,
-        "max_retries": 5,
-        "max_concurrency": 2
-      }
-    ]
+  // Retires only the old analyzer cache namespace on upgraded deployments.
+  // No Durable Object is created for a fresh installation.
+  "exports": {
+    "AnalyzerDurableObject": { "type": "durable-object", "state": "deleted" }
   },
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "SEARCH_ANALYZER_DO",
-        "class_name": "AnalyzerDurableObject"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "search-analyzer-v1",
-      "new_sqlite_classes": ["AnalyzerDurableObject"]
-    }
-  ],
-  "triggers": {
-    "crons": ["*/5 * * * *"]
-  },
-  "rules": [
-    {
-      "type": "CompiledWasm",
-      "globs": ["**/*.wasm"],
-      "fallthrough": true
-    },
-    {
-      "type": "Data",
-      "globs": ["**/*.gmdl"],
-      "fallthrough": true
-    }
-  ],
-  "vars": {
-    "NUXT_PUBLIC_KEYWORD_SEARCH_MODE": "server",
-    "NUXT_PUBLIC_KEYWORD_SEARCH_BROWSER_FALLBACK": "true"
-  }
+  "vars": {}
 }

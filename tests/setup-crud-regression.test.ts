@@ -11,7 +11,7 @@ import { parseContentJson } from '../server/cms/content-json'
 import { getActiveSchema } from '../server/cms/repo'
 import { syncContentRefs } from '../server/cms/ref-sync'
 import { syncSearchConfig } from '../server/cms/search-config'
-import { upsertContentSearchData, syncSearchIndexForSchema } from '../server/cms/search-index'
+import { upsertContentSearchData } from '../server/cms/search-index'
 import {
   asset as assetTable,
   content as contentTable,
@@ -55,7 +55,6 @@ async function publishSchema(db: any, ast: SchemaAst, createdBy: string, version
 
   await ensureAnonymousSchemaRole(db, ast.schemaKey)
   await syncSearchConfig({ db, schemaKey: ast.schemaKey, registry: compiled.registry })
-  await syncSearchIndexForSchema({ db, schemaKey: ast.schemaKey, registry: compiled.registry })
 
   return compiled
 }
@@ -286,7 +285,9 @@ describe('setup CRUD regression', () => {
           eq(contentSearchData.fieldId, articleTitleFieldId)
         ))
         .get()
-      expect(bootstrapTitleIndex).toMatchObject({ dataType: 'text', text: 'Welcome guide' })
+      expect(bootstrapTitleIndex).toBeUndefined()
+      // Publishing v2 does not reinterpret the v1 article's projections.
+      expect((await db.select().from(contentTable).where(eq(contentTable.id, bootstrapArticle.id)).get()).schemaVersion).toBe(1)
 
       const secondArticleId = await createContentRecord({
         db,

@@ -1,329 +1,139 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { and, eq, sql } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseKeywordRequest, searchPublishedContent } from '../server/cms/keyword-search'
+import { getContentSchema } from '../server/cms/content-schema'
+import { validateContentJson } from '../server/cms/content-validation'
+import { publishContentWorking, saveContentWorking, unpublishContent } from '../server/cms/content-publication'
+import { compileSchemaAst } from '../server/cms/compiler'
+import type { SchemaAst } from '../server/cms/types'
+import { content, publicationRevision, schema, schemaActive, schemaRole, searchConfig } from '../server/db/schema'
+import { runMigrations, seedRoles } from '../server/utils/install'
+import { createTestSqliteDb } from './fixtures/sqlite'
 
-import { KOREAN_SEARCH_TOKENIZER_GENERATION } from '@halopress/korean-search-tokenizer'
-
-import {
-  KeywordSearchError,
-  buildKeywordMatchExpression,
-  executeKeywordSearch as executeKeywordSearchWithAccess,
-  parseKeywordTokenRequest
-} from '../shared/keyword-search'
-import { applyMigrations, SqliteD1 } from '../workers/search/tests/sqlite-d1'
-
-let db: SqliteD1
-const anonymousAccess = { roleKey: 'anonymous', admin: false }
-
-function executeKeywordSearch(
-  database: SqliteD1,
-  value: ReturnType<typeof request>,
-  access = anonymousAccess
-) {
-  return executeKeywordSearchWithAccess(database, value, access)
+vi.mock('../server/db/db', () => ({ getDb: async () => fixture.db }))
+vi.mock('#auth', () => ({ getToken: vi.fn() }))
+const event = { context: {} } as any
+const now = new Date('2026-10-23T00:00:00Z')
+const ast: SchemaAst = {
+  schemaKey: 'article', title: 'Articles',
+  fields: [
+    { id: 'title', key: 'title', kind: 'string', required: true },
+    { id: 'summary', key: 'summary', kind: 'text' },
+    { id: 'rating', key: 'rating', kind: 'integer', search: { mode: 'range', filterable: true } }
+  ],
+  listing: { titleFieldKey: 'title', descriptionFieldKey: 'summary' }
 }
+const v1 = compileSchemaAst(ast, 1)
+let fixture: Awaited<ReturnType<typeof createTestSqliteDb>>
 
-function seedSchema() {
-  db.sqlite.prepare(`
-    INSERT INTO user_role (role_key, title, level)
-    VALUES
-      ('anonymous', 'Anonymous', 0),
-      ('editor', 'Editor', 10),
-      ('admin', 'Admin', 100)
-  `).run()
-  db.sqlite.prepare(`
-    INSERT INTO schema (
-      schema_key, version, title, ast_json, json_schema, registry_json, created_at
-    ) VALUES ('article', 1, 'Article', '{}', '{}', '{"fields":[]}', 1)
-  `).run()
-  db.sqlite.prepare(`
-    INSERT INTO schema_active (schema_key, active_version, updated_at)
-    VALUES ('article', 1, 1)
-  `).run()
-  db.sqlite.prepare(`
-    INSERT INTO schema_role (
-      schema_key, role_key, can_read, can_write, can_admin
-    ) VALUES ('article', 'anonymous', 1, 0, 0)
-  `).run()
-  for (const [fieldId, fieldKey, kind, searchMode, filterable, fullText] of [
-    ['field-body', 'body', 'text', 'off', 0, 1],
-    ['field-category', 'category', 'string', 'exact_set', 1, 0],
-    ['field-year', 'year', 'integer', 'range', 1, 0]
-  ]) {
-    db.sqlite.prepare(`
-      INSERT INTO search_config (
-        schema_key, field_id, field_key, kind,
-        search_mode, filterable, sortable, full_text
-      ) VALUES ('article', ?, ?, ?, ?, ?, 0, ?)
-    `).run(fieldId, fieldKey, kind, searchMode, filterable, fullText)
-  }
+async function seedSchema(key = 'article', readable = true) {
+  await fixture.db.insert(schema).values({ schemaKey: key, version: 1, title: 'Articles', astJson: JSON.stringify({ ...ast, schemaKey: key }), jsonSchema: JSON.stringify(v1.jsonSchema), registryJson: JSON.stringify({ ...v1.registry, schemaKey: key }), createdAt: now })
+  await fixture.db.insert(schemaActive).values({ schemaKey: key, activeVersion: 1, updatedAt: now })
+  await fixture.db.insert(schemaRole).values({ schemaKey: key, roleKey: 'anonymous', canRead: readable })
+  await fixture.db.insert(searchConfig).values({ schemaKey: key, fieldId: 'rating', fieldKey: 'rating', kind: 'integer', searchMode: 'range', filterable: true })
 }
-
-function seedResult(args: {
-  id: string
-  revision: string
-  rawText: string
-  morphText: string
-  title?: string
-  category?: string
-  year?: number
-}) {
-  const generation = `generation-${args.id}`
-  db.sqlite.prepare(`
-    INSERT INTO content (
-      id, schema_key, schema_version, status, content_json,
-      created_at, updated_at, published_revision_id, published_at
-    ) VALUES (?, 'article', 1, 'published', '{}', 1, 1, ?, 1)
-  `).run(args.id, args.revision)
-  db.sqlite.prepare(`
-    INSERT INTO content_listing (
-      content_id, projection_scope, schema_key, schema_version,
-      title, description, status, created_at, updated_at
-    ) VALUES (?, 'published', 'article', 1, ?, 'Public description', 'published', 1, 1)
-  `).run(args.id, args.title ?? args.id)
-  db.sqlite.prepare(`
-    INSERT INTO public_route (
-      path, route_kind, document_kind, document_id,
-      schema_key, created_at, updated_at
-    ) VALUES (?, 'canonical', 'content', ?, 'article', 1, 1)
-  `).run(`/article/${args.id}`, args.id)
-  db.sqlite.prepare(`
-    INSERT INTO full_text_index_state (
-      content_id, schema_key, schema_version, field_id,
-      published_revision_id, tokenizer_generation,
-      active_index_generation, status, indexed_chunks,
-      total_chunks, attempt_count, updated_at, activated_at
-    ) VALUES (?, 'article', 1, 'field-body', ?, ?, ?, 'ready', 1, 1, 1, 1, 1)
-  `).run(args.id, args.revision, KOREAN_SEARCH_TOKENIZER_GENERATION, generation)
-  db.sqlite.prepare(`
-    INSERT INTO full_text_fts (
-      index_generation, content_id, schema_key, schema_version,
-      field_id, published_revision_id, chunk_index, raw_text, morph_text
-    ) VALUES (?, ?, 'article', 1, 'field-body', ?, 0, ?, ?)
-  `).run(generation, args.id, args.revision, args.rawText, args.morphText)
-  if (args.category) {
-    db.sqlite.prepare(`
-      INSERT INTO content_search_data (
-        content_id, projection_scope, field_id, data_type, text
-      ) VALUES (?, 'published', 'field-category', 'text', ?)
-    `).run(args.id, args.category)
-  }
-  if (args.year != null) {
-    db.sqlite.prepare(`
-      INSERT INTO content_search_data (
-        content_id, projection_scope, field_id, data_type, value
-      ) VALUES (?, 'published', 'field-year', 'integer', ?)
-    `).run(args.id, args.year)
-  }
+async function article(id: string, title: string, key = 'article') {
+  await fixture.db.insert(content).values({ id, schemaKey: key, schemaVersion: 1, status: 'draft', contentJson: '{}', createdAt: now, updatedAt: now })
+  const existing = await fixture.db.select().from(content).where(eq(content.id, id)).get()
+  await publishContentWorking({ event, db: fixture.db, existing, schemaKey: key, active: { version: 1, registry: { ...v1.registry, schemaKey: key } }, content: { title, summary: '서울에서 전하는 소식', rating: 3 }, actorId: null, expectedRevision: existing!.currentRevision })
 }
-
-function request(overrides: Record<string, unknown> = {}) {
-  return parseKeywordTokenRequest({
-    contractVersion: 1,
-    mode: 'tokens',
-    tokenizerGeneration: KOREAN_SEARCH_TOKENIZER_GENERATION,
-    rawTerms: [],
-    morphTerms: ['학교'],
-    operator: 'all',
-    limit: 12,
-    ...overrides
-  })
+async function search(query: string, extra: Record<string, unknown> = {}, roleKey = 'anonymous') {
+  return searchPublishedContent(fixture.raw, parseKeywordRequest({ contractVersion: 2, query, ...extra }), { roleKey, admin: roleKey === 'admin' })
 }
 
 beforeEach(async () => {
-  db = new SqliteD1()
-  await applyMigrations(db)
-  seedSchema()
+  fixture = await createTestSqliteDb()
+  await runMigrations(fixture.db)
+  await seedRoles(fixture.db)
+  await seedSchema()
 })
+afterEach(() => fixture.close())
 
-afterEach(() => db.close())
-
-describe('safe ranked keyword search', () => {
-  it('constructs quoted raw and morphology expressions without accepting FTS grammar', () => {
-    expect(buildKeywordMatchExpression(request({
-      rawTerms: ['cloudflare', 'code_123'],
-      morphTerms: ['학교']
-    }))).toBe('(raw_text : ("cloudflare" AND "code_123") OR morph_text : ("학교"))')
-    expect(() => request({ rawTerms: ['학교*'], morphTerms: [] })).toThrow(KeywordSearchError)
-    expect(() => request({ rawTerms: ['" or "'], morphTerms: [] })).toThrow(KeywordSearchError)
-    expect(() => request({
-      rawTerms: Array.from({ length: 33 }, (_, index) => `raw${index}`),
-      morphTerms: Array.from({ length: 32 }, (_, index) => `morph${index}`)
-    })).toThrow('exceed')
+describe('core publication and direct keyword delivery', () => {
+  it('keeps a v1 article editable and publishable after an incompatible v2 is activated', async () => {
+    await article('legacy', 'Old contract')
+    const astV2: SchemaAst = { ...ast, fields: [{ id: 'headline', key: 'headline', kind: 'string', required: true }] }
+    const v2 = compileSchemaAst(astV2, 2)
+    await fixture.db.insert(schema).values({ schemaKey: 'article', version: 2, title: ast.title, astJson: JSON.stringify(astV2), jsonSchema: JSON.stringify(v2.jsonSchema), registryJson: JSON.stringify(v2.registry), createdAt: now })
+    await fixture.db.update(schemaActive).set({ activeVersion: 2 }).where(eq(schemaActive.schemaKey, 'article'))
+    const contract = await getContentSchema(fixture.db, 'article', 1)
+    expect(contract.version).toBe(1)
+    const value = validateContentJson(contract.jsonSchema, { title: 'Updated old article' })
+    let row = await fixture.db.select().from(content).where(eq(content.id, 'legacy')).get()
+    await saveContentWorking({ event, db: fixture.db, existing: row, schemaKey: 'article', active: contract, content: value, actorId: null, expectedRevision: row!.currentRevision })
+    row = await fixture.db.select().from(content).where(eq(content.id, 'legacy')).get()
+    expect(row!.schemaVersion).toBe(1)
+    await publishContentWorking({ event, db: fixture.db, existing: row, schemaKey: 'article', active: contract, content: value, actorId: null, expectedRevision: row!.currentRevision })
+    expect((await search('Updated')).items).toMatchObject([{ id: 'legacy', schemaVersion: 1 }])
+    const revisions = await fixture.db.select().from(publicationRevision)
+    expect(revisions).toHaveLength(2)
+    expect(revisions.map(revision => revision.schemaVersion)).toEqual([1, 1])
   })
 
-  it('finds Korean stems and exact technical identifiers with canonical metadata', async () => {
-    seedResult({
-      id: 'school',
-      revision: 'revision-school',
-      rawText: '학교에서 cloudflare code_123',
-      morphText: '학교 먹 cloudflare code_123',
-      title: 'School lunch'
-    })
-
-    await expect(executeKeywordSearch(db, request())).resolves.toMatchObject({
-      availability: 'available',
-      items: [{
-        id: 'school',
-        schemaKey: 'article',
-        title: 'School lunch',
-        to: '/article/school'
-      }]
-    })
-    await expect(executeKeywordSearch(db, request({
-      rawTerms: [],
-      morphTerms: ['먹']
-    }))).resolves.toMatchObject({ items: [{ id: 'school' }] })
-    await expect(executeKeywordSearch(db, request({
-      rawTerms: ['code_123'],
-      morphTerms: []
-    }))).resolves.toMatchObject({ items: [{ id: 'school' }] })
+  it('searches a publication immediately and never exposes its later working draft', async () => {
+    await article('live', 'Published story')
+    const row = await fixture.db.select().from(content).where(eq(content.id, 'live')).get()
+    await saveContentWorking({ event, db: fixture.db, existing: row, schemaKey: 'article', active: { version: 1, registry: v1.registry }, content: { title: 'Secret draft' }, actorId: null, expectedRevision: row!.currentRevision })
+    expect((await search('Published')).items.map(item => item.id)).toEqual(['live'])
+    expect((await search('Secret')).items).toEqual([])
+    expect((await search('서울')).items.map(item => item.id)).toEqual(['live'])
   })
 
-  it('combines exact-set and range filters through enabled published projections', async () => {
-    seedResult({
-      id: 'matching',
-      revision: 'revision-matching',
-      rawText: '학교에서',
-      morphText: '학교',
-      category: 'news',
-      year: 2026
-    })
-    seedResult({
-      id: 'filtered',
-      revision: 'revision-filtered',
-      rawText: '학교에서',
-      morphText: '학교',
-      category: 'guide',
-      year: 2024
-    })
-    const result = await executeKeywordSearch(db, request({
-      filters: [
-        { fieldId: 'field-category', op: 'exact_set', values: ['news', 'release'] },
-        { fieldId: 'field-year', op: 'range', min: 2025 }
-      ]
-    }))
-    expect(result.items.map(item => item.id)).toEqual(['matching'])
+  it('hides private and inactive collections and unpublishes immediately', async () => {
+    await seedSchema('private', false)
+    await article('hidden', 'Hidden story', 'private')
+    await article('visible', 'Visible story')
+    expect((await search('story')).items.map(item => item.id)).toEqual(['visible'])
+    expect((await search('Hidden', {}, 'admin')).items.map(item => item.id)).toEqual(['hidden'])
+    const row = await fixture.db.select().from(content).where(eq(content.id, 'visible')).get()
+    await unpublishContent({ event, db: fixture.db, existing: row, actorId: null, expectedRevision: row!.currentRevision })
+    expect((await search('Visible')).items).toEqual([])
+    await fixture.db.update(schemaActive).set({ status: 'inactive' }).where(eq(schemaActive.schemaKey, 'private'))
+    expect((await search('Hidden', {}, 'admin')).items).toEqual([])
   })
 
-  it('rechecks publication, active schema, anonymous permission, and active generation', async () => {
-    seedResult({
-      id: 'stale',
-      revision: 'revision-stale',
-      rawText: '학교에서',
-      morphText: '학교'
-    })
-    db.sqlite.prepare(`
-      UPDATE content SET published_revision_id = 'revision-new' WHERE id = 'stale'
-    `).run()
-    expect((await executeKeywordSearch(db, request())).items).toEqual([])
-
-    db.sqlite.prepare(`
-      UPDATE content SET published_revision_id = 'revision-stale' WHERE id = 'stale'
-    `).run()
-    db.sqlite.prepare(`
-      UPDATE schema_role SET can_read = 0
-      WHERE schema_key = 'article' AND role_key = 'anonymous'
-    `).run()
-    expect((await executeKeywordSearch(db, request())).items).toEqual([])
-
-    db.sqlite.prepare(`
-      UPDATE schema_role SET can_read = 1
-      WHERE schema_key = 'article' AND role_key = 'anonymous'
-    `).run()
-    db.sqlite.prepare(`DELETE FROM schema_active WHERE schema_key = 'article'`).run()
-    expect((await executeKeywordSearch(db, request())).items).toEqual([])
+  it('paginates equal timestamps without duplicates or missing articles', async () => {
+    for (const id of ['a', 'b', 'c']) await article(id, `Story ${id}`)
+    await fixture.db.run(sql`UPDATE content_listing SET updated_at = 100 WHERE projection_scope = 'published'`)
+    const first = await search('Story', { limit: 2 })
+    const second = await search('Story', { limit: 2, cursor: first.nextCursor })
+    expect([...first.items, ...second.items].map(item => item.id)).toEqual(['c', 'b', 'a'])
+    expect(second.nextCursor).toBeNull()
   })
 
-  it('gates the global candidate set with the server-resolved role before ranking', async () => {
-    seedResult({
-      id: 'role-gated',
-      revision: 'revision-role-gated',
-      rawText: '학교에서',
-      morphText: '학교'
-    })
-    db.sqlite.prepare(`
-      UPDATE schema_role
-      SET can_read = 0
-      WHERE schema_key = 'article' AND role_key = 'anonymous'
-    `).run()
-    db.sqlite.prepare(`
-      INSERT INTO schema_role (
-        schema_key, role_key, can_read, can_write, can_admin
-      ) VALUES ('article', 'editor', 0, 1, 0)
-    `).run()
-
-    expect((await executeKeywordSearch(db, request())).items).toEqual([])
-    await expect(executeKeywordSearch(
-      db,
-      request(),
-      { roleKey: 'editor', admin: false }
-    )).resolves.toMatchObject({ items: [{ id: 'role-gated' }] })
-    await expect(executeKeywordSearch(
-      db,
-      request(),
-      { roleKey: 'admin', admin: true }
-    )).resolves.toMatchObject({ items: [{ id: 'role-gated' }] })
+  it('applies typed filters to the published projection using enabled stable field IDs', async () => {
+    await article('rated', 'Rated story')
+    expect((await search('Rated', { filters: [{ fieldId: 'rating', op: 'range', min: 2, max: 4 }] })).items).toHaveLength(1)
+    expect((await search('Rated', { filters: [{ fieldId: 'rating', op: 'exact', value: 9 }] })).items).toHaveLength(0)
+    await fixture.db.update(searchConfig).set({ filterable: false }).where(and(eq(searchConfig.schemaKey, 'article'), eq(searchConfig.fieldId, 'rating')))
+    expect((await search('Rated', { filters: [{ fieldId: 'rating', op: 'exact', value: 3 }] })).items).toHaveLength(0)
   })
 
-  it('paginates tied ranks deterministically and rejects cursors after an epoch change', async () => {
-    for (const id of ['a', 'b', 'c']) {
-      seedResult({
-        id,
-        revision: `revision-${id}`,
-        rawText: '학교에서',
-        morphText: '학교'
-      })
+
+  it('serves an anonymous-only homepage from publication snapshots, with or without a staff session', async () => {
+    await seedSchema('private', false)
+    await article('private-home', 'Private homepage story', 'private')
+    await article('public-home', 'Published homepage story')
+    const row = await fixture.db.select().from(content).where(eq(content.id, 'public-home')).get()
+    await saveContentWorking({ event, db: fixture.db, existing: row, schemaKey: 'article', active: { version: 1, registry: v1.registry }, content: { title: 'Unpublished homepage edit' }, actorId: null, expectedRevision: row!.currentRevision })
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    try {
+      const { default: home } = await import('../server/api/delivery/home.get')
+      const response = await (home as any)({ context: {}, node: { res: { setHeader: vi.fn() } } })
+      expect(response.schemas.map((item: any) => item.schemaKey)).toEqual(['article'])
+      expect(response.items.map((item: any) => item.title)).toEqual(['Published homepage story'])
+    } finally {
+      vi.unstubAllGlobals()
     }
-    const first = await executeKeywordSearch(db, request({ limit: 1 }))
-    expect(first.items.map(item => item.id)).toEqual(['a'])
-    expect(first.nextCursor).toBeTruthy()
-    const second = await executeKeywordSearch(db, request({
-      limit: 1,
-      cursor: first.nextCursor
-    }))
-    expect(second.items.map(item => item.id)).toEqual(['b'])
-    const repeated = await executeKeywordSearch(db, request({
-      limit: 1,
-      cursor: first.nextCursor
-    }))
-    expect(repeated.items.map(item => item.id)).toEqual(['b'])
-    await expect(executeKeywordSearch(
-      db,
-      request({ limit: 1, cursor: first.nextCursor }),
-      { roleKey: 'editor', admin: false }
-    )).rejects.toMatchObject({ code: 'stale_cursor', status: 409 })
-
-    db.sqlite.prepare(`
-      UPDATE full_text_control SET query_epoch = query_epoch + 1 WHERE key = 'singleton'
-    `).run()
-    await expect(executeKeywordSearch(db, request({
-      limit: 1,
-      cursor: first.nextCursor
-    }))).rejects.toMatchObject({ code: 'stale_cursor', status: 409 })
   })
 
-  it('reports partial availability without exposing job errors', async () => {
-    seedResult({
-      id: 'ready',
-      revision: 'revision-ready',
-      rawText: '학교에서',
-      morphText: '학교'
-    })
-    db.sqlite.prepare(`
-      INSERT INTO full_text_job (
-        id, identity_key, operation, document_kind, document_id,
-        schema_key, field_id, tokenizer_generation, index_generation,
-        status, checkpoint, attempt_count, available_at, last_error,
-        created_at, updated_at
-      ) VALUES ('failed-job', 'failed-job', 'index', 'content', 'missing',
-        'article', 'field-body', ?, 'failed-generation',
-        'failed', 0, 5, 0, 'private analyzer detail', 0, 0)
-    `).run(KOREAN_SEARCH_TOKENIZER_GENERATION)
-
-    const result = await executeKeywordSearch(db, request())
-    expect(result).toMatchObject({
-      availability: 'partial',
-      indexing: { pending: 0, failed: 1 }
-    })
-    expect(JSON.stringify(result)).not.toContain('private analyzer detail')
+  it('treats SQL and LIKE syntax as literal input and bounds requests', async () => {
+    await article('literal', '100% _ coverage')
+    expect((await search('% _')).items.map(item => item.id)).toEqual(['literal'])
+    expect((await search('\' OR 1=1 --')).items).toEqual([])
+    expect(() => parseKeywordRequest({ contractVersion: 2, query: 'x', limit: -1 })).toThrow()
+    expect(() => parseKeywordRequest({ contractVersion: 1, query: 'x' })).toThrow()
+    await expect(search('x', { cursor: 'invalid' })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(search('a b c d e f g h i')).rejects.toMatchObject({ statusCode: 400 })
   })
 })

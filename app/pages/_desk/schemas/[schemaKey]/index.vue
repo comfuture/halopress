@@ -1331,12 +1331,6 @@ async function confirmPublish() {
                     :disabled="!sortableKinds.has(fieldDraft.kind) || fieldDraft.search.mode === 'off'"
                   />
                 </UFormField>
-                <UFormField label="Full-text" help="Lazy Korean keyword indexing for published content.">
-                  <USwitch
-                    v-model="fieldDraft.search.fullText"
-                    :disabled="!fullTextKinds.has(fieldDraft.kind)"
-                  />
-                </UFormField>
               </div>
             </fieldset>
 
@@ -1492,12 +1486,6 @@ async function confirmPublish() {
                   <USwitch
                     v-model="editDraft.search.sortable"
                     :disabled="!sortableKinds.has(editDraft.kind) || editDraft.search.mode === 'off'"
-                  />
-                </UFormField>
-                <UFormField label="Full-text" help="Lazy Korean keyword indexing for published content.">
-                  <USwitch
-                    v-model="editDraft.search.fullText"
-                    :disabled="!fullTextKinds.has(editDraft.kind)"
                   />
                 </UFormField>
               </div>

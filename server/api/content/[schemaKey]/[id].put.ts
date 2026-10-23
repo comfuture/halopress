@@ -4,7 +4,7 @@ import { readBody } from 'h3'
 import { saveContentWorking } from '../../../cms/content-publication'
 import { parseContentJson } from '../../../cms/content-json'
 import { validateContentJson } from '../../../cms/content-validation'
-import { getActiveSchema } from '../../../cms/repo'
+import { getContentSchema } from '../../../cms/content-schema'
 import { getDb } from '../../../db/db'
 import { content as contentTable } from '../../../db/schema'
 import { getAuthSession } from '../../../utils/auth'
@@ -25,13 +25,12 @@ export default defineEventHandler(async (event) => {
   const expectedRevision = requireExpectedRevision(body?.revision)
 
   const db = await getDb(event)
-  const active = await getActiveSchema(db, schemaKey)
-  if (!active?.registry) throw notFound('Active schema not found')
   const existing = await db.select().from(contentTable).where(and(
     eq(contentTable.schemaKey, schemaKey),
     eq(contentTable.id, id)
   )).get()
   if (!existing) throw notFound('Content not found')
+  const active = await getContentSchema(db, schemaKey, existing.schemaVersion)
 
   const input = body?.content ?? parseContentJson(existing.contentJson)
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw badRequest('Invalid content')

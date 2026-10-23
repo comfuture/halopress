@@ -10,7 +10,7 @@ async function readProjectFile(path: string) {
 
 describe('Desk product copy', () => {
   it.each([
-    ['app/pages/_desk/index.vue', 'Track setup progress and jump back into your work.'],
+    ['app/pages/_desk/index.vue', 'Your publishing workspace.'],
     ['app/pages/_desk/users/index.vue', 'Control who can access your site and what they can do.'],
     ['app/pages/_desk/schemas/index.vue', 'Define the content types and fields your team can publish.'],
     ['app/pages/_desk/schemas/[schemaKey]/index.vue', 'Set up the fields editors will use, then publish your changes.'],

@@ -53,19 +53,11 @@ if (!isAlias && resolvedRoute.documentKind === 'page') {
 const doc = ref<any>(null)
 const schema = ref<any>(null)
 if (!isAlias && !standalonePage.value) {
-  const { data: permission, error: permissionError } = await useFetch<{ canRead: boolean }>(
-    () => `/api/schema/${schemaKey.value}/permission`,
-    { server: true }
-  )
-  if (permissionError.value || !permission.value?.canRead) {
-    applyPrivateNoindex()
-    throw createError({ statusCode: 404, statusMessage: 'Not Found' })
-  }
-
   const result = await useHalopressContent(schemaKey, {
     id,
     status: 'published',
     includeRendering: false,
+    includeSurroundings: false,
     respectStandalonePageClaim: schemaKey.value === PUBLIC_PAGE_ROUTE_PREFIX
   })
   if (result.error.value || !result.content.value) {

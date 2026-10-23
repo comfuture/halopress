@@ -35,7 +35,7 @@ appears in the Desk checklist or blocks its completion.
 
 ## Node production
 
-HaloPress supports Node `^22.19.0 || >=24.11.0 <25`. Node 22's built-in
+HaloPress supports Node `^22.22.3 || ^24.15.0 || >=26.0.0`. Node 22's built-in
 `node:sqlite` API is still marked active development, so upgrades outside those
 ranges are not assumed compatible. Apply the existing migrations before
 starting the generated entry point:
@@ -73,30 +73,10 @@ during pre-install missing-table requests, but legacy-derived and customized
 artifacts must be durably snapshotted before their URLs are advertised.
 
 Node uses the same SQLite connection and filesystem asset adapters as local
-development. It does not open a second search database. Mount persistent storage
-for `.data/halopress.sqlite`, its `-wal` and `-shm` companions, and `.data/r2/`;
-an ephemeral application filesystem will lose content and uploads when the
-instance is replaced. Migration `0011_add_korean_full_text_search.sql` must be
-present before startup. The search runner validates those tables and reports an
-unavailable state instead of silently creating a divergent schema.
-
-The database connection enables WAL, `synchronous=NORMAL`, foreign keys, and a
-5-second busy timeout. Keep the SQLite file and WAL on one host and one local
-filesystem. PostgreSQL, another SQLite driver, network filesystems, and
-multi-host SQLite are unsupported. Include the database, WAL, and immutable
-historical Theme artifacts in a coordinated backup; cached Page/headless
-envelopes may continue to request old Theme digest URLs after a new Theme is
-active.
-
-The Node process starts one long-lived Garu Worker Thread and one durable SQLite
-poller. The poller checks pending or expired leases every second and processes
-at most four jobs per cycle. Publication only nudges it in-process; losing that
-nudge does not lose work. The database poll is the correctness path after a
-restart. `SIGTERM`/Nitro shutdown stops polling, waits for the active cycle, and
-terminates the analyzer thread. The health endpoint
-`GET /__halopress/search/analyzer-health` reports analyzer generation,
-initialization/call timing, Worker-reported RSS, pending-call bounds, and runner
-state without caching.
+development. Mount persistent storage for `.data/halopress.sqlite`, its `-wal`
+and `-shm` companions, and `.data/r2/`. SQLite uses WAL, foreign keys, and a
+5-second busy timeout. Keep the database and WAL on one local filesystem.
+There is no analyzer thread, polling process, or second search database.
 
 ## Cloudflare production
 
@@ -132,3 +112,27 @@ The Site activation requirement advances that version so browsers that dismissed
 the previous checklist receive the new guidance once. Dismissing the current
 widget prevents its initial status request in that browser; it does not mark
 server-side setup tasks complete or change another browser's checklist.
+
+## Upgrading from morphological search
+
+Back up D1 and R2 as usual. Content, immutable schema versions, publication
+revisions, and migration history remain unchanged; the old `full_text_*` tables
+are retained but unused. No data reset or search reindex is required.
+
+The default Wrangler config now points directly at Nitro's Worker entry. Its
+`exports.AnalyzerDurableObject` deletion tombstone retires only the old analyzer
+cache namespace when a deployment is explicitly performed. A fresh installation
+creates no Durable Object. Deletion of that namespace is permanent; its cache is
+not article storage. Follow Cloudflare's [class lifecycle documentation](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/).
+
+If an existing search Queue still targets this Worker or a historical auxiliary
+search Worker, remove that old consumer through the Cloudflare dashboard before
+upgrading. Remove the old search cron and auxiliary Worker after verifying the
+new installation. The deployment script does not delete Workers or Queues in
+your account. Custom Wrangler configs must use the same Nitro entry, remove old
+search bindings/triggers/rules, and explicitly retire the analyzer class. Keep
+D1/R2 identities and environment bindings intact.
+
+The keyword endpoint now requires contract version 2 with a plain `query`.
+Morphological tokens, analyzer capabilities, ranking, and search-index operations
+are removed. See [search](search.md) for the replacement contract.

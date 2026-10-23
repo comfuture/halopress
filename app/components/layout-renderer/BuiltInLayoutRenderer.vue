@@ -93,11 +93,12 @@ if (import.meta.client) {
 }
 const copyright = computed(() => presentation.value.footer.copyright
   || `© ${new Date().getUTCFullYear()} ${presentation.value.general.siteName}`)
-const headerUi = computed(() => {
-  if (presentation.value.shell.headerVariant === 'minimal') return { root: 'border-b-0' }
-  if (presentation.value.shell.headerVariant === 'centered') return { left: 'md:flex-1', center: 'md:flex-none', right: 'md:flex-1 md:justify-end' }
-  return {}
-})
+const headerUi = computed(() => ({
+  left: 'shrink-0 lg:flex-none',
+  center: presentation.value.shell.headerVariant === 'centered' ? 'min-w-0 flex-1 justify-center' : 'min-w-0 flex-1',
+  right: 'shrink-0 lg:flex-none',
+  ...(presentation.value.shell.headerVariant === 'minimal' ? { root: 'border-b-0' } : {})
+}))
 
 const isAdmin = computed(() => session.value?.user?.role === 'admin' && session.value.user.accountType === 'staff')
 function toggleVisitorColorMode() {
@@ -139,7 +140,7 @@ const accountItems = computed<DropdownMenuItem[][]>(() => {
         </NuxtLink>
       </template>
 
-      <UNavigationMenu v-if="navigationItems.length" :items="navigationItems" class="hidden md:flex" />
+      <UNavigationMenu v-if="navigationItems.length" :items="navigationItems" class="hidden min-w-0 max-w-full md:flex" :ui="{ list: 'overflow-x-auto', item: 'shrink-0' }" />
 
       <template #right>
         <ClientOnly>

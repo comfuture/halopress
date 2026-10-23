@@ -34,13 +34,12 @@ const { confirm } = useConfirmDialog()
 const schemaKey = computed(() => String(route.params.schemaKey))
 const id = computed(() => String(route.params.id))
 
-const [schemaResult, docResult, permissionResult] = await Promise.all([
-  useFetch<any>(() => `/api/schema/${schemaKey.value}/active`),
-  useFetch<any>(() => `/api/content/${schemaKey.value}/${id.value}`),
+const [docResult, permissionResult] = await Promise.all([
+  useFetch<any>(() => `/api/content/${schemaKey.value}/${id.value}`, { query: { includeSchema: '1', rendering: '0' } }),
   useFetch<ContentPermission>(() => `/api/schema/${schemaKey.value}/permission`)
 ])
-const { data: schema } = schemaResult
 const { data: doc, refresh: refreshDoc } = docResult
+const schema = computed(() => doc.value?.schema ?? null)
 const { data: permission } = permissionResult
 
 const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([

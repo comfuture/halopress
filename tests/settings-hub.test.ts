@@ -66,7 +66,7 @@ describe('Settings navigation and ownership', () => {
     expect(access).toContain('<SettingsAuthenticationPanel')
     expect(access).toContain('<SettingsMembershipPanel')
     expect(operations).toContain('section="operations"')
-    expect(operations).toContain('<SettingsSearchIndexingPanel')
+    expect(operations).toContain('Articles and their public listings are saved together.')
   })
 
   it('keeps authentication and membership APIs independent inside one workflow', async () => {

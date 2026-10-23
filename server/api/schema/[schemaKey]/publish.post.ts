@@ -2,10 +2,8 @@ import { readBody } from 'h3'
 import { desc, eq } from 'drizzle-orm'
 import { getDb } from '../../../db/db'
 import { compileSchemaAst } from '../../../cms/compiler'
-import { syncContentListing } from '../../../cms/content-listing'
 import { getDraft, getPublishedSchema } from '../../../cms/repo'
 import { getKindChanges, migrateSchemaContent } from '../../../cms/migrate'
-import { syncSearchIndexForSchema } from '../../../cms/search-index'
 import { schema as schemaTable } from '../../../db/schema'
 import { requireAdmin } from '../../../utils/auth'
 import { badRequest, notFound } from '../../../utils/http'
@@ -14,7 +12,6 @@ import { assertSchemaKeyCanBePersisted, assertSchemaKeyCanBePublished } from '..
 import { assertExpectedRevision, requireExpectedRevision } from '../../../cms/document-revisions'
 import { getTrustedRequestOrigin } from '../../../utils/request-origin'
 import { queueWidgetCacheInvalidation } from '../../../utils/widget-cache'
-import { queueFullTextReconcile } from '../../../utils/full-text-queue'
 import { assertPublicRouteAvailable } from '../../../cms/public-routes'
 import { commitSchemaPublication } from '../../../cms/schema-publication'
 import {
@@ -114,7 +111,6 @@ export default defineEventHandler(async (event) => {
   }
   const active = await getPublishedSchema(db, schemaKey, { includeInactive: true })
   const kindChanges = getKindChanges(active?.ast ?? null, ast)
-  const listingChanged = JSON.stringify(active?.registry?.listing ?? null) !== JSON.stringify(compiled.registry.listing ?? null)
 
   const now = new Date()
 
@@ -164,16 +160,9 @@ export default defineEventHandler(async (event) => {
     migrated = result.updated
   }
 
-  const searchIndex = await syncSearchIndexForSchema({ db, schemaKey, registry: compiled.registry })
-
-  if (listingChanged && !(body?.migrate && kindChanges.length)) {
-    await syncContentListing({ db, schemaKey, onlyMissing: false })
-  }
-
   // Dynamic Menu sources depend on the exact active search configuration,
   // including changes that do not alter listing fields or migrate content.
   queueWidgetCacheInvalidation(event, `schema:${schemaKey}`)
-  queueFullTextReconcile(event)
 
-  return { ok: true, schemaKey, version: nextVersion, migrated, searchIndexed: searchIndex.indexed }
+  return { ok: true, schemaKey, version: nextVersion, migrated }
 })

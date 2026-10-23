@@ -36,7 +36,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   {
     id: 'operations',
     label: 'Operations',
-    description: 'Background indexing health and recovery controls.',
+    description: 'Publishing and delivery operations.',
     icon: 'i-lucide-activity',
     to: '/_desk/settings/operations'
   }

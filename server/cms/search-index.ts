@@ -1,11 +1,10 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Db } from '../db/db'
-import { content as contentTable, contentSearchData } from '../db/schema'
+import { contentSearchData } from '../db/schema'
 import { executeDbStatement } from '../db/transaction'
 import type { DbStatement } from '../db/transaction'
 import type { SchemaRegistry } from './types'
 import { coerceSearchValue, isSearchEnabled, normalizeSearchConfig, searchDataTypeForKind } from './search-helpers'
-import { parseContentJson } from './content-json'
 
 export type SearchIndexValue = {
   fieldId: string
@@ -144,34 +143,4 @@ export async function deleteContentSearchDataForFields(args: {
           eq(contentSearchData.projectionScope, args.projectionScope)
         )
       : inArray(contentSearchData.fieldId, args.fieldIds)), args.statements)
-}
-
-export async function syncSearchIndexForSchema(args: {
-  db: Db
-  schemaKey: string
-  registry: SchemaRegistry
-  onlyFieldIds?: string[]
-}) {
-  const rows = await args.db
-    .select({
-      id: contentTable.id,
-      contentJson: contentTable.contentJson
-    })
-    .from(contentTable)
-    .where(eq(contentTable.schemaKey, args.schemaKey))
-
-  let indexed = 0
-  for (const row of rows) {
-    await upsertContentSearchData({
-      db: args.db,
-      contentId: row.id,
-      registry: args.registry,
-      content: parseContentJson(row.contentJson),
-      onlyFieldIds: args.onlyFieldIds,
-      projectionScope: 'working'
-    })
-    indexed += 1
-  }
-
-  return { indexed }
 }

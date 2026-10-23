@@ -1,287 +1,68 @@
 <script setup lang="ts">
-import type { ButtonProps } from '@nuxt/ui'
+import type { HalopressItem } from '~/composables/useHalopressQuery'
 
-const [{ data }, { presentation }] = await Promise.all([
-  useFetch<{ items: Array<{ schemaKey: string; title?: string; activeVersion: number }> }>('/api/schema/list'),
+type Collection = { schemaKey: string, title: string, activeVersion: number }
+const [{ data, error }, { presentation }] = await Promise.all([
+  useFetch<{ schemas: Collection[], items: HalopressItem[] }>('/api/delivery/home'),
   useSitePresentation()
 ])
-const schemas = computed(() => data.value?.items ?? [])
-
-const schemaLinks = computed(() =>
-  schemas.value.map((schema) => ({
-    label: `${schema.title || schema.schemaKey} · v${schema.activeVersion}`,
-    to: `/${schema.schemaKey}/`,
-    icon: 'i-lucide-folder'
-  }))
-)
-
-const heroLinks = [
-  { label: 'Open Desk', to: '/_desk', color: 'primary' },
-  { label: 'View Collections', to: '/#collections', variant: 'outline' }
-] satisfies ButtonProps[]
-
-const highlightFeatures = [
-  {
-    title: 'Schema-first',
-    description: 'Define content once, ship to every channel.',
-    icon: 'i-lucide-layers'
-  },
-  {
-    title: 'Versioned content',
-    description: 'Promote drafts with confidence and audit changes.',
-    icon: 'i-lucide-git-branch'
-  },
-  {
-    title: 'Composable delivery',
-    description: 'Render collections anywhere with predictable APIs.',
-    icon: 'i-lucide-panel-top'
-  }
-]
-
-const curationSchema = computed(() => schemas.value[0]?.schemaKey || null)
-const curationField = 'featured'
-const curationValues = ['home']
-const showCuration = computed(() => Boolean(curationSchema.value))
-const showHaloPressBrandArtwork = computed(() =>
-  presentation.value.general.siteName === 'HaloPress' && !presentation.value.general.logoUrl
-)
+const schemas = computed(() => data.value?.schemas ?? [])
+const items = computed(() => data.value?.items ?? [])
+const featured = computed(() => items.value[0])
+const remaining = computed(() => items.value.slice(1))
+const collectionName = (key: string) => schemas.value.find(schema => schema.schemaKey === key)?.title || key
+const itemPath = (item: HalopressItem) => item.publicPath || `/${item.schemaKey}/${item.id}`
+useSeoMeta({ title: () => presentation.value.general.siteName, description: () => presentation.value.general.description })
 </script>
 
 <template>
-  <UContainer>
-    <UPage class="space-y-8">
-      <template #left>
-        <UPageAside>
-          <UPageLinks title="Schemas" :links="schemaLinks" />
-          <UAlert v-if="schemaLinks.length === 0" title="No schemas yet"
-            description="Open Desk to publish your first schema." icon="i-lucide-info" variant="subtle"
-            class="mt-4" />
-        </UPageAside>
-      </template>
-      <template #right />
+  <UContainer class="py-12 sm:py-20">
+    <header class="mb-12 grid gap-6 border-b border-default pb-10 md:grid-cols-[1fr_auto] md:items-end">
+      <div class="max-w-3xl">
+        <p class="mb-4 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-primary">
+          <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" /> The latest
+        </p>
+        <h1 class="text-4xl font-semibold tracking-tight text-highlighted sm:text-6xl">{{ presentation.general.siteName }}</h1>
+        <p v-if="presentation.general.description" class="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{{ presentation.general.description }}</p>
+      </div>
+      <UButton to="/search" icon="i-lucide-search" color="neutral" variant="outline" class="justify-self-start">Find a story</UButton>
+    </header>
 
-      <UPageBody>
-        <UPageHero
-          :title="presentation.general.siteName"
-          headline="Schema-driven publishing"
-          description="Design schemas once, publish structured content everywhere, and keep teams aligned with clear versions."
-          :links="heroLinks"
-          :orientation="showHaloPressBrandArtwork ? 'horizontal' : 'vertical'"
-          :ui="showHaloPressBrandArtwork
-            ? {
-                container: 'gap-10 py-12 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,0.72fr)]',
-                wrapper: 'text-left',
-                links: 'justify-start'
-              }
-            : { container: 'py-12 sm:py-16' }"
-        >
-          <AppBrandArtwork
-            v-if="showHaloPressBrandArtwork"
-            class="aspect-square w-full max-w-lg rounded-2xl border border-default shadow-lg"
-            loading="eager"
-            fetchpriority="high"
-          />
-        </UPageHero>
-
-        <UPageSection title="Recent updates" description="Latest published entries by schema.">
-          <UPageGrid v-if="schemas.length" class="gap-6">
-            <RecentItems
-              v-for="schema in schemas"
-              :key="schema.schemaKey"
-              :schema="schema.schemaKey"
-              :title="schema.title || schema.schemaKey"
-              subtitle="Recently published"
-              :view-all-to="`/${schema.schemaKey}/`"
-              sort="-created"
-            >
-              <template #default="{ items, pending, error, title, subtitle, viewAllTo, viewAllLabel, linkBase }">
-                <UCard>
-                  <template #header>
-                    <div class="flex items-start justify-between gap-4">
-                      <div class="min-w-0">
-                        <p v-if="subtitle" class="text-xs text-muted">{{ subtitle }}</p>
-                        <h3 class="text-base font-semibold truncate">{{ title }}</h3>
-                      </div>
-                      <UButton
-                        v-if="viewAllTo"
-                        :to="viewAllTo"
-                        size="xs"
-                        variant="outline"
-                        color="neutral"
-                        trailing-icon="i-lucide-arrow-right"
-                      >
-                        {{ viewAllLabel }}
-                      </UButton>
-                    </div>
-                  </template>
-
-                  <div class="space-y-3">
-                    <div v-if="pending && items.length === 0" class="space-y-3">
-                      <div v-for="n in 3" :key="n" class="flex items-center gap-3">
-                        <USkeleton class="h-12 w-12 rounded-md" />
-                        <div class="flex-1 space-y-2">
-                          <USkeleton class="h-4 w-2/3" />
-                          <USkeleton class="h-3 w-1/2" />
-                        </div>
-                      </div>
-                    </div>
-
-                    <UAlert
-                      v-else-if="error"
-                      title="Unable to load"
-                      description="Please try again in a moment."
-                      icon="i-lucide-alert-circle"
-                      color="neutral"
-                      variant="subtle"
-                    />
-
-                    <UAlert
-                      v-else-if="items.length === 0"
-                      title="No items yet"
-                      description="Publish content from Desk to populate the widgets."
-                      icon="i-lucide-info"
-                      variant="subtle"
-                    />
-
-                    <div v-else class="space-y-3">
-                      <NuxtLink
-                        v-for="item in items"
-                        :key="item.id"
-                        :to="item.publicPath || `${linkBase}/${item.id}`"
-                        class="group flex items-center gap-3 rounded-md border border-default px-3 py-2 transition hover:bg-elevated/60"
-                      >
-                        <UAvatar
-                          :src="item.image || undefined"
-                          icon="i-lucide-image"
-                          size="lg"
-                          class="shrink-0 rounded-md"
-                        />
-                        <div class="min-w-0">
-                          <div class="text-sm font-medium text-highlighted truncate group-hover:underline">
-                            {{ item.title || item.id }}
-                          </div>
-                          <p v-if="item.description" class="text-xs text-muted line-clamp-2">
-                            {{ item.description }}
-                          </p>
-                        </div>
-                      </NuxtLink>
-                    </div>
-                  </div>
-                </UCard>
-              </template>
-            </RecentItems>
-          </UPageGrid>
-
-          <UAlert
-            v-else
-            title="No recent items"
-            description="Publish content from Desk to populate the widgets."
-            icon="i-lucide-info"
-            variant="subtle"
-            class="mt-6"
-          />
-        </UPageSection>
-
-        <UPageSection title="Curated picks" description="Curations based on a field value filter.">
-          <div v-if="showCuration">
-            <CurationItems
-              :schema="curationSchema!"
-              :field="curationField"
-              :values="curationValues"
-              subtitle="Curated selection"
-            >
-              <template #default="{ items, pending, error, title, subtitle, linkBase }">
-                <UCard>
-                  <template #header>
-                    <div class="flex items-start justify-between gap-4">
-                      <div class="min-w-0">
-                        <p v-if="subtitle" class="text-xs text-muted">{{ subtitle }}</p>
-                        <h3 class="text-base font-semibold truncate">{{ title }}</h3>
-                      </div>
-                    </div>
-                  </template>
-
-                  <div class="space-y-3">
-                    <div v-if="pending && items.length === 0" class="space-y-3">
-                      <div v-for="n in 3" :key="n" class="flex items-center gap-3">
-                        <USkeleton class="h-12 w-12 rounded-md" />
-                        <div class="flex-1 space-y-2">
-                          <USkeleton class="h-4 w-2/3" />
-                          <USkeleton class="h-3 w-1/2" />
-                        </div>
-                      </div>
-                    </div>
-
-                    <UAlert
-                      v-else-if="error"
-                      title="Unable to load"
-                      description="Please try again in a moment."
-                      icon="i-lucide-alert-circle"
-                      color="neutral"
-                      variant="subtle"
-                    />
-
-                    <UAlert
-                      v-else-if="items.length === 0"
-                      title="No curated items"
-                      description="Nothing matched the curations yet."
-                      icon="i-lucide-info"
-                      variant="subtle"
-                    />
-
-                    <div v-else class="space-y-3">
-                      <NuxtLink
-                        v-for="item in items"
-                        :key="item.id"
-                        :to="item.publicPath || `${linkBase}/${item.id}`"
-                        class="group flex items-center gap-3 rounded-md border border-default px-3 py-2 transition hover:bg-elevated/60"
-                      >
-                        <UAvatar
-                          :src="item.image || undefined"
-                          icon="i-lucide-image"
-                          size="lg"
-                          class="shrink-0 rounded-md"
-                        />
-                        <div class="min-w-0">
-                          <div class="text-sm font-medium text-highlighted truncate group-hover:underline">
-                            {{ item.title || item.id }}
-                          </div>
-                          <p v-if="item.description" class="text-xs text-muted line-clamp-2">
-                            {{ item.description }}
-                          </p>
-                        </div>
-                      </NuxtLink>
-                    </div>
-                  </div>
-                </UCard>
-              </template>
-            </CurationItems>
+    <UAlert v-if="error" title="Unable to load stories" description="Please refresh to try again." icon="i-lucide-circle-alert" color="error" variant="subtle" />
+    <div v-else class="grid gap-12 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-16">
+      <section class="min-w-0 space-y-10" aria-label="Latest stories">
+        <UBlogPost v-if="featured" :title="featured.title || 'Untitled'" :description="featured.description || undefined" :to="itemPath(featured)" :badge="collectionName(featured.schemaKey)" :date="featured.updatedAt" variant="naked" :ui="{ title: 'text-3xl sm:text-4xl font-semibold tracking-tight', description: 'text-base leading-relaxed', body: 'p-0 pt-6' }">
+          <template v-if="featured.image" #header>
+            <AssetImage :src="featured.image" :alt="featured.title || ''" preset="content" sizes="(max-width: 1024px) 100vw, 800px" class="aspect-[16/9] w-full rounded-xl object-cover" loading="eager" />
+          </template>
+        </UBlogPost>
+        <div v-if="remaining.length" class="border-t border-default">
+          <div v-for="item in remaining" :key="item.id" class="border-b border-default py-8">
+            <UBlogPost :title="item.title || 'Untitled'" :description="item.description || undefined" :date="item.updatedAt" :to="itemPath(item)" :badge="{ label: collectionName(item.schemaKey), color: 'neutral', variant: 'soft' }" variant="naked" :ui="{ body: 'p-0', title: 'text-xl font-semibold tracking-tight' }" />
           </div>
-
-          <UAlert
-            v-else
-            title="Curation not configured"
-            description="Publish a schema to render curated picks."
-            icon="i-lucide-info"
-            variant="subtle"
-            class="mt-6"
-          />
-        </UPageSection>
-
-        <UPageSection title="Why HaloPress" description="Everything you need to move from schema to delivery."
-          :features="highlightFeatures" />
-
-        <UPageSection id="collections" title="Collections" description="Active schemas published in this tenant.">
-          <UPageGrid>
-            <UPageCard v-for="s in schemas" :key="s.schemaKey" :title="s.title || s.schemaKey"
-              :description="`v${s.activeVersion}`" :to="`/${s.schemaKey}/`" icon="i-lucide-folder" />
-          </UPageGrid>
-
-          <UAlert v-if="schemas.length === 0" title="No schemas published yet"
-            description="Go to Desk → Schemas to publish your first schema." icon="i-lucide-info" variant="subtle"
-            class="mt-6" />
-        </UPageSection>
-      </UPageBody>
-    </UPage>
+        </div>
+        <div v-if="!items.length" class="rounded-xl border border-dashed border-default px-8 py-16 text-center">
+          <UIcon name="i-lucide-book-open" class="mb-4 size-8 text-dimmed" />
+          <h2 class="text-xl font-semibold text-highlighted">The next story starts here.</h2>
+          <p class="mt-3 text-sm text-muted">Published stories will appear here. Check back soon.</p>
+        </div>
+      </section>
+      <aside class="space-y-8 border-t border-default pt-8 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0" aria-label="Browse collections">
+        <div>
+          <h2 class="mb-4 text-xs font-semibold uppercase tracking-widest text-muted">Explore collections</h2>
+          <nav class="divide-y divide-default" aria-label="Collections">
+            <NuxtLink v-for="schema in schemas" :key="schema.schemaKey" :to="`/${schema.schemaKey}/`" class="group flex items-center justify-between gap-3 py-4 font-medium text-highlighted transition-colors hover:text-primary">
+              {{ schema.title }}<UIcon name="i-lucide-arrow-up-right" class="size-4 text-dimmed group-hover:text-primary" />
+            </NuxtLink>
+          </nav>
+          <p v-if="!schemas.length" class="text-sm leading-relaxed text-muted">Collections will appear as new stories are published.</p>
+        </div>
+        <div class="rounded-xl bg-elevated/50 p-5">
+          <UIcon name="i-lucide-rss" class="mb-3 size-5 text-primary" />
+          <h2 class="text-sm font-medium text-highlighted">A space for good stories.</h2>
+          <p class="mt-2 text-sm leading-relaxed text-muted">Thoughtfully written. Simply published.</p>
+        </div>
+      </aside>
+    </div>
   </UContainer>
 </template>

@@ -51,7 +51,7 @@ describe('approved HaloPress brand application', () => {
 
     expect(artwork).toContain('/branding/halopress-brand-artwork-light.png')
     expect(artwork).toContain('/branding/halopress-brand-artwork-dark.png')
-    expect(home).toContain('<AppBrandArtwork')
+    expect(home).toContain('/api/delivery/home')
     expect(desk).toContain('<AppBrandArtwork')
     expect(desk).toContain('<AppLogo')
     expect(source('app/pages/login.vue')).toContain('<AppLogo')

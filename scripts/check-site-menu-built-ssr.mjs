@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { access, mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,7 +11,7 @@ import { EncryptJWT } from 'jose'
 
 const projectRoot = resolve(import.meta.dirname, '..')
 const wranglerConfig = join(projectRoot, 'wrangler.jsonc')
-const workerEntry = join(projectRoot, 'workers/search/src/main-entry.ts')
+const workerEntry = join(projectRoot, '.output/server/index.mjs')
 const publicAssets = join(projectRoot, '.output/public')
 const packageManager = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 const readyTimeoutMs = 30_000
@@ -1124,7 +1124,8 @@ async function assertDynamicMenuPreview(origin) {
 async function assertCompiledSiteThemeAdapter(origin, html) {
   const hrefs = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(match => match[1])
   const stylesheets = await Promise.all(hrefs.map(async href => fetch(new URL(href, origin)).then(response => response.text())))
-  const css = stylesheets.join('\n')
+  const inlineStyles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(match => match[1])
+  const css = [...stylesheets, ...inlineStyles].join('\n')
   assert.match(
     css,
     /body\.site-theme-adapter\[data-halo-theme-enabled=(?:true|"true")\]\[data-halo-color-mode=(?:dark|"dark")\]/,
@@ -1159,7 +1160,8 @@ async function assertCompiledSiteThemeAdapter(origin, html) {
 async function assertCompiledLayoutRenderer(origin, html) {
   const hrefs = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(match => match[1])
   const stylesheets = await Promise.all(hrefs.map(async href => fetch(new URL(href, origin)).then(response => response.text())))
-  const css = stylesheets.join('\n')
+  const inlineStyles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(match => match[1])
+  const css = [...stylesheets, ...inlineStyles].join('\n')
   assert.ok(css.includes('.layout-runtime-grid'), 'Expected built responsive Layout renderer CSS')
   assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'Expected the mobile four-column Layout grid')
   assert.match(css, /@media\s*\((?:min-width:640px|width>=640px)\)/, 'Expected the source-owned tablet breakpoint')
@@ -1264,6 +1266,21 @@ function assertRenderedNuxtFixture(html) {
   )
 }
 
+async function assertCorePublishingDelivery(origin) {
+  const response = await fetch(`${origin}/api/delivery/home`)
+  assert.equal(response.status, 200)
+  const home = await response.json()
+  assert.ok(home.schemas.some(schema => schema.schemaKey === 'article'))
+  assert.ok(home.items.some(item => item.title === 'Published Content Detail'))
+  assert.ok(!JSON.stringify(home).includes('Working Content marker'))
+  const search = await fetch(`${origin}/search?q=Published`)
+  assert.equal(search.status, 200)
+  const html = await search.text()
+  assert.ok(html.includes('Published Content Detail'), 'Search results must be in the initial SSR HTML')
+  assert.ok(html.includes('3 results'), 'Expected all published titles to match without an indexing job')
+  assert.ok(!html.includes('Working Content marker'))
+}
+
 async function main() {
   await Promise.all([access(workerEntry), access(publicAssets)])
   const stateDirectory = await mkdtemp(join(tmpdir(), 'halopress-site-menu-built-ssr-'))
@@ -1305,6 +1322,7 @@ async function main() {
     assert.equal(response.status, 200, `Expected public route SSR to succeed, received ${response.status}`)
     assert.equal(response.headers.get('x-powered-by'), 'Nuxt')
     assertRenderedMenu(html)
+    await assertCorePublishingDelivery(origin)
     assert.ok(html.includes('data-halo-theme-enabled="true"'), 'Expected anonymous SSR to enable the Theme shell adapter')
     const themeHref = new URL(themeManifest.stylesheetUrl).pathname
     assert.ok(html.includes(themeHref), 'Expected anonymous SSR to load the exact Theme digest CSS')
@@ -1338,6 +1356,9 @@ async function main() {
     console.log('Built Site/Layout/Theme SSR smoke passed: typed recent/tag/fixed/contextual Menus, both orientations, private previews, ready/fallback public routes, collection/detail, isolated Page editor, responsive CSS, ETags, immutable CSS, root modes, and Nuxt menus rendered correctly.')
     if (process.env.HALOPRESS_SITE_MENU_BROWSER_HOLD === '1') {
       console.log(`Browser acceptance fixture ready at ${origin}`)
+      if (process.env.HALOPRESS_BROWSER_COOKIE_PATH) {
+        await writeFile(process.env.HALOPRESS_BROWSER_COOKIE_PATH, await authenticatedCookie('127.0.0.1'), { mode: 0o600 })
+      }
       await new Promise(resolveStop => {
         process.once('SIGINT', resolveStop)
         process.once('SIGTERM', resolveStop)

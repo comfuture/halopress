@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import {
-  isFilterableFieldKind,
-  isFullTextFieldKind
+  isFilterableFieldKind
 } from '~~/shared/search-field-capabilities'
 import {
-  applyFullTextFieldIds,
-  fullTextFieldIds,
   setFieldFilterable,
   type SchemaSearchField
 } from '~/utils/schema-search-configuration'
@@ -18,22 +15,8 @@ const emit = defineEmits<{
   (event: 'update:modelValue', value: SchemaSearchField[]): void
 }>()
 
-const fullTextOptions = computed(() => props.modelValue
-  .filter(field => !field.system && isFullTextFieldKind(field.kind))
-  .map(field => ({
-    label: field.title || field.key,
-    value: field.id,
-    description: `${field.key} · ${field.kind}`
-  })))
-
-const selectedFullTextIds = computed(() => fullTextFieldIds(props.modelValue))
 const filterableFields = computed(() => props.modelValue
   .filter(field => !field.system && isFilterableFieldKind(field.kind)))
-
-function updateFullText(value: unknown) {
-  const ids = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
-  emit('update:modelValue', applyFullTextFieldIds(props.modelValue, ids))
-}
 
 function updateFilterable(fieldId: string, enabled: boolean) {
   emit('update:modelValue', setFieldFilterable(props.modelValue, fieldId, enabled))
@@ -48,30 +31,12 @@ function searchMode(field: SchemaSearchField) {
   <section class="min-w-0 space-y-5" aria-labelledby="schema-search-configuration-heading">
     <div>
       <h2 id="schema-search-configuration-heading" class="text-sm font-semibold text-highlighted">
-        Search configuration
+        Filter configuration
       </h2>
       <p class="mt-1 text-sm text-muted">
-        Review search coverage across the Schema. These values stay in the Schema draft until you publish it.
+        Configure typed filters across the Schema. These values stay in the Schema draft until you publish it.
       </p>
     </div>
-
-    <UFormField
-      label="Full-text fields"
-      description="Choose every text field whose published values should contribute to full-text search."
-    >
-      <USelectMenu
-        :model-value="selectedFullTextIds"
-        :items="fullTextOptions"
-        value-key="value"
-        label-key="label"
-        multiple
-        searchable
-        class="w-full"
-        placeholder="Select full-text fields"
-        aria-label="Full-text fields"
-        @update:model-value="updateFullText"
-      />
-    </UFormField>
 
     <div class="space-y-2">
       <div>

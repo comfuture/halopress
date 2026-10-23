@@ -9,65 +9,28 @@ const projectRoot = resolve(import.meta.dirname, '..')
 async function readProjectFiles() {
   const [
     packageText,
-    searchPackageText,
     lockfile,
     authPatch,
     nuxtConfig,
-    deployScript,
-    durablePreflightScript,
-    durableValidationScript
+    deployScript
   ] = await Promise.all([
     readFile(resolve(projectRoot, 'package.json'), 'utf8'),
-    readFile(resolve(projectRoot, 'workers/search/package.json'), 'utf8'),
     readFile(resolve(projectRoot, 'pnpm-lock.yaml'), 'utf8'),
     readFile(resolve(projectRoot, 'patches/next-auth@4.24.14.patch'), 'utf8'),
     readFile(resolve(projectRoot, 'nuxt.config.ts'), 'utf8'),
-    readFile(resolve(projectRoot, 'scripts/deploy-cloudflare.sh'), 'utf8'),
-    readFile(resolve(projectRoot, 'scripts/preflight-cloudflare-durable-search.sh'), 'utf8'),
-    readFile(resolve(projectRoot, 'scripts/validate-cloudflare-durable-search.sh'), 'utf8')
+    readFile(resolve(projectRoot, 'scripts/deploy-cloudflare.sh'), 'utf8')
   ])
 
   return {
     packageJson: JSON.parse(packageText),
-    searchPackageJson: JSON.parse(searchPackageText),
     lockfile,
     authPatch,
     nuxtConfig,
-    deployScript,
-    durablePreflightScript,
-    durableValidationScript
+    deployScript
   }
 }
 
 describe('dependency security contracts', () => {
-  it('runs analyzer asset preparation through a Node 22-compatible TypeScript loader', async () => {
-    const {
-      searchPackageJson,
-      lockfile,
-      deployScript,
-      durablePreflightScript,
-      durableValidationScript
-    } = await readProjectFiles()
-    const deploymentScripts = [
-      deployScript,
-      durablePreflightScript,
-      durableValidationScript
-    ]
-
-    expect(searchPackageJson.scripts).toMatchObject({
-      build: 'tsx scripts/prepare-assets.mjs',
-      test: 'tsx scripts/prepare-assets.mjs && vitest run',
-      typecheck: 'tsx scripts/prepare-assets.mjs && tsc --noEmit -p tsconfig.json'
-    })
-    expect(searchPackageJson.devDependencies.tsx).toBe('^4.23.1')
-    expect(lockfile).toContain('workers/search:\n')
-    expect(lockfile).toContain('      tsx:\n        specifier: ^4.23.1\n        version: 4.23.1')
-    for (const script of deploymentScripts) {
-      expect(script).toContain('pnpm --filter @halopress/search-worker exec tsx scripts/prepare-assets.mjs')
-      expect(script).not.toContain('node workers/search/scripts/prepare-assets.mjs')
-    }
-  })
-
   it('keeps the patched Sidebase Auth.js bridge exact and removes the Next.js peer tree', async () => {
     const { packageJson, lockfile, authPatch } = await readProjectFiles()
 
@@ -122,11 +85,11 @@ describe('dependency security contracts', () => {
   it('keeps the validated Nuxt UI and Nuxt release contracts', async () => {
     const { packageJson, lockfile } = await readProjectFiles()
 
-    expect(packageJson.engines.node).toBe('^22.19.0 || >=24.11.0 <25')
-    expect(packageJson.dependencies['@nuxt/ui']).toBe('^4.10.0')
-    expect(packageJson.dependencies.nuxt).toBe('^4.5.1')
-    expect(lockfile).toContain('\'@nuxt/ui\':\n        specifier: ^4.10.0\n        version: 4.10.0')
-    expect(lockfile).toContain('nuxt:\n        specifier: ^4.5.1\n        version: 4.5.1')
+    expect(packageJson.engines.node).toBe('^22.22.3 || ^24.15.0 || >=26.0.0')
+    expect(packageJson.dependencies['@nuxt/ui']).toBe('^4.12.0')
+    expect(packageJson.dependencies.nuxt).toBe('^4.6.2')
+    expect(lockfile).toContain('\'@nuxt/ui\':\n        specifier: ^4.12.0\n        version: 4.12.0')
+    expect(lockfile).toContain('nuxt:\n        specifier: ^4.6.2\n        version: 4.6.2')
   })
 
   it('pre-bundles the Nuxt UI ProseMirror graph as a single instance', async () => {

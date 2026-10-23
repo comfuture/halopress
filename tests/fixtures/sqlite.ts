@@ -62,6 +62,17 @@ export async function createTestSqliteDb(options: {
 
   return {
     db: drizzleProxy(callback as any, { schema: tables }),
+    raw: {
+      prepare(query: string) {
+        return {
+          bind(...params: unknown[]) {
+            return {
+              async all<T>() { return { results: sqlite.prepare(query).all(...params) as T[] } }
+            }
+          }
+        }
+      }
+    },
     path,
     close: () => sqlite.close()
   }

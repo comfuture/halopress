@@ -199,36 +199,9 @@ describe('publication transitions', () => {
         eq(publicationRevision.documentKind, 'content'),
         eq(publicationRevision.documentId, 'article-1')
       ))).toHaveLength(2)
-      expect(await db.select({
-        operation: fullTextJob.operation,
-        fieldId: fullTextJob.fieldId,
-        targetRevisionId: fullTextJob.targetRevisionId,
-        status: fullTextJob.status
-      }).from(fullTextJob).where(eq(fullTextJob.documentId, 'article-1'))
-        .orderBy(asc(fullTextJob.createdAt))).toEqual([
-        {
-          operation: 'index',
-          fieldId: 'article-title',
-          targetRevisionId: firstRevisionId,
-          status: 'pending'
-        },
-        {
-          operation: 'index',
-          fieldId: 'article-title',
-          targetRevisionId: revisions.find((revision: any) => revision.id !== firstRevisionId)!.id,
-          status: 'pending'
-        },
-        {
-          operation: 'remove',
-          fieldId: '*',
-          targetRevisionId: revisions.find((revision: any) => revision.id !== firstRevisionId)!.id,
-          status: 'pending'
-        }
-      ])
-      expect(await db.select({
-        queryEpoch: fullTextControl.queryEpoch
-      }).from(fullTextControl).where(eq(fullTextControl.key, 'singleton')).get())
-        .toEqual({ queryEpoch: 4 })
+      expect(await db.select().from(fullTextJob)).toEqual([])
+      expect(await db.select({ queryEpoch: fullTextControl.queryEpoch }).from(fullTextControl).get())
+        .toEqual({ queryEpoch: 1 })
     } finally {
       fixture.close()
     }

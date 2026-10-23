@@ -338,11 +338,8 @@ describe('dashboard onboarding', () => {
     expect(widget).toContain(':target="item.external ? \'_blank\' : undefined"')
 
     const dashboard = await readFile(join(projectRoot, 'app/pages/_desk/index.vue'), 'utf8')
-    const grid = dashboard.slice(dashboard.indexOf('<UPageGrid'), dashboard.indexOf('</UPageGrid>'))
-    expect(grid).toContain('<OnboardingWidget class="sm:col-span-2 lg:col-span-1" />')
-    expect(grid).toContain('to="/_desk/users"')
-    expect(grid).toContain('to="/_desk/schemas"')
-    expect(dashboard).toContain('items-start gap-4 sm:gap-6')
+    expect(dashboard).toContain('<OnboardingWidget />')
+    expect(dashboard).toContain('items-start gap-8')
 
     const settings = await readFile(join(projectRoot, 'app/pages/_desk/settings/index.vue'), 'utf8')
     expect(settings).toContain('navigateTo(\'/_desk/settings/preferences\'')

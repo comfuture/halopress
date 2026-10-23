@@ -51,7 +51,7 @@ together so a new site can move from deployment to its first article in one path
 - **Schema Studio** — draft, validate, and publish versioned content schemas.
 - **Editorial Desk** — create structured content and pages with rich-text editing.
 - **Media library** — upload, replace, browse, and deliver assets.
-- **Search and collections** — index published content and expose public collection
+- **Search and collections** — search published titles/summaries and expose public collection
   and detail views.
 - **People and permissions** — credentials authentication, optional Google OAuth,
   users, roles, and per-schema access.
@@ -88,8 +88,10 @@ keeping the content contract clear between them.
 Published content and pages point to immutable revisions. Editors can save a new
 working draft, preview it through an authenticated private route, discard it, or
 publish it without changing the last good anonymous response in the meantime.
-Publishing promotes the working revision and its search, listing, reference, and
-asset projections together.
+Publishing promotes the working revision and its listing, typed filter, reference,
+and asset projections together. Keyword search reads those committed listings directly.
+Existing articles keep their stored Schema version when a new version is published;
+saving or republishing an article never silently upgrades its structure.
 
 Standalone pages use the same page document renderer in Desk preview and public
 delivery. The initial public route is `/p/:id`, backed by the published-only
@@ -203,23 +205,13 @@ pnpm db:studio # Open Drizzle Studio
 
 ## Cloudflare deployment details
 
-HaloPress runs as a Cloudflare Worker with:
+HaloPress deploys one Nitro Worker, one D1 database (`DB`), and one R2 media
+bucket (`CONTENT_ASSETS`). Static assets come from `.output/public`.
+`NUXT_AUTH_SECRET` is generated securely on the first deployment.
 
-- D1 binding: `DB`
-- R2 binding: `CONTENT_ASSETS`
-- Queue producer: `SEARCH_INDEX_QUEUE`
-- Queue consumer and five-minute scheduled reconciler
-- SQLite-backed Durable Object: `SEARCH_ANALYZER_DO`
-- Static assets: `.output/public`
-- Code-owned Worker entry composing Nitro `fetch`, `queue`, and `scheduled`
-- Automatically managed Worker secret: `NUXT_AUTH_SECRET`
-
-Korean full-text indexing and raw-query tokenization run in a same-script
-`AnalyzerDurableObject`. The model and compiled Wasm are immutable deploy-time
-modules; D1 remains authoritative for outbox jobs, leases, checkpoints,
-generations, and the search index. See the [full-text search operations
-guide](docs/full-text-search.md) for topology, recovery, quotas, costs, and D1
-smoke tests.
+No search Worker, Queue, cron, Durable Object analyzer, browser Wasm, or Node
+background process is needed. Search runs directly against published titles and
+summaries with optional typed filters. See the [search contract](docs/search.md).
 
 Local development uses Nuxt Image's `ipx` provider and proxies dynamic
 `/assets` URLs through the local application. Workers Builds automatically use
@@ -232,19 +224,18 @@ broken thumbnail. The default Wrangler configuration also enables
 `global_fetch_strictly_public` so Cloudflare's image service can fetch an original
 asset from the same Worker without error 1042.
 
-The Nuxt build may already have run before the deploy script in Workers Builds,
-while terminal deployments build during `wrangler deploy`. Both paths preserve the
-same publishing guarantee:
+Workers Builds and terminal deployment share the same order:
 
-1. resolve or create the configured D1 database;
-2. apply all remote D1 migrations;
-3. create or reuse the search Queue;
-4. deploy, invoke, and delete an isolated real-Garu Durable Object probe;
-5. publish the main Worker and pass its same-script analyzer activation gate;
-6. remove the historical auxiliary search Worker after activation succeeds.
+1. preserve an existing auth secret or prepare a new strong secret;
+2. resolve or create the configured D1 database;
+3. apply all remote D1 migrations;
+4. deploy the Nitro Worker and its D1/R2 bindings.
 
-The first public Worker version therefore never runs against an unmigrated
-database.
+Database and publication history are retained on upgrades. The default Wrangler
+configuration declares a tombstone for the retired `AnalyzerDurableObject` cache.
+Review the [upgrade notes](docs/deployment.md#upgrading-from-morphological-search)
+when replacing an older deployment; this refactor does not deploy or remove remote
+resources from your account automatically.
 
 ### One-click deployment notes
 
@@ -261,12 +252,8 @@ Builds. When deployment completes, open the generated `/_install` URL. Start wit
 email/password enabled and create the password administrator first; Google OAuth
 can be added afterward.
 
-The defaults are `halopress` for D1 and `halopress-content-assets` for R2. The
-deployment wrapper derives the Queue name from the effective main Worker name
-selected in the generated Wrangler configuration, by `--name`, or by `--env`.
-Long derived names are shortened deterministically to Cloudflare's 63-character
-resource-name limit. Give D1 and R2 site-specific names when one account hosts
-multiple HaloPress installations.
+The defaults are `halopress` for D1 and `halopress-content-assets` for R2.
+Give them site-specific names when one account hosts multiple installations.
 
 ### Deploy from a terminal
 
@@ -299,11 +286,7 @@ D1 preparation and Worker deployment:
 pnpm deploy:cf -- --env staging --config wrangler.staging.jsonc
 ```
 
-An explicit `--name` is authoritative for the main Worker. Set
-`HALOPRESS_SEARCH_QUEUE_NAME` only to adopt an existing Queue. During the
-one-time migration, `HALOPRESS_LEGACY_SEARCH_WORKER_NAME` identifies a
-historically customized Worker to delete after activation. Ordinary build
-environment variables do not override the main Worker identity.
+An explicit `--name` selects the Worker. No auxiliary search resources are provisioned.
 
 Custom Wrangler configuration files passed to `deploy:cf` must use JSON or JSONC.
 TOML cannot be safely normalized by the deployment preparation step; convert an
@@ -318,8 +301,8 @@ migrations:
 pnpm deploy:cf -- --dry-run
 ```
 
-Dry-run topology changes are temporary: the Wrangler file is restored
-byte-for-byte when the command exits, including after a failed dry-run.
+A dry run does not create resources, apply migrations, inspect remote secrets,
+or modify the Wrangler configuration.
 
 Run the preparation step independently for diagnostics:
 
