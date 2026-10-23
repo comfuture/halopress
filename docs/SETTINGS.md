@@ -6,6 +6,12 @@ Desk navigation follows the same ownership boundary. `/_desk/settings/**` contai
 
 Desk color mode is stored as a browser cookie and applied through Nuxt color mode when the Desk layout mounts. It never reads or writes `site.presentation`, Theme documents, Layouts, Menus, or portable rendering artifacts. Public Site color-mode ownership remains with the active Theme or preserved built-in presentation contract.
 
+The Site landing page is the builder. Choose a ready-made Classic, Editorial, or Library Layout (or a saved Layout), inspect the real public content in a private preview, and click a navigation placement to edit its menu in a side panel. Starter selection creates and assigns a Layout in one action, reusing unchanged starters without replacing customized documents. The homepage and search inherit the same Site default as content routes; explicit Page/Schema assignments retain priority.
+
+Primary Site navigation is **Build, Appearance, Settings**. Appearance starts with coordinated styles; detailed colors, typography, and spacing are optional. Settings puts identity and branding first and folds compatibility controls away. Existing Layout/Menu resource routes remain available from contextual customization links.
+
+Navigation editing uses published Page and public Collection pickers rather than internal IDs. Labels, destinations, ordering, removal, and optional external links can be changed directly. Saved nested/automatic items survive quick editing. Automatic-link creation is hidden under **Advanced**, with examples for recent stories and section pages, a source/order/preview guide, and optional filters and decorations. The advanced menu editor previews unsaved results and explains why page-context lists can be empty on the homepage.
+
 The shared section registry in `shared/settings-sections.ts` owns only implemented Desk routes. Each implemented server section must:
 
 1. define a strict, versioned schema and safe defaults in `shared/`;

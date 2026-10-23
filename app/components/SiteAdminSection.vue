@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { BreadcrumbItem, NavigationMenuItem } from '@nuxt/ui'
 import {
-  SITE_ADMIN_SECTIONS,
+  SITE_ADMIN_PRIMARY_SECTIONS,
   findSiteAdminSection,
   isSiteAdminRouteActive,
   type SiteAdminSectionId
@@ -42,7 +42,7 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => [
       }])
 ])
 
-const navigationItems = computed<NavigationMenuItem[]>(() => SITE_ADMIN_SECTIONS
+const navigationItems = computed<NavigationMenuItem[]>(() => SITE_ADMIN_PRIMARY_SECTIONS
   .filter(section => enabled.value || section.id === 'general')
   .map(section => ({
   label: section.label,
@@ -70,8 +70,8 @@ defineSlots<{
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-6xl space-y-6 pb-10">
-        <UBreadcrumb :items="breadcrumbItems" aria-label="Site location" />
+      <div class="mx-auto w-full space-y-4 pb-4" :class="section === 'overview' ? 'max-w-screen-2xl' : 'max-w-6xl'">
+        <UBreadcrumb v-if="section !== 'overview'" :items="breadcrumbItems" aria-label="Site location" />
 
         <div v-if="!generalSection && verifyingMode" class="space-y-3" aria-busy="true" aria-label="Loading Site mode">
           <USkeleton class="h-24 w-full" />
@@ -91,7 +91,7 @@ defineSlots<{
               Try again
             </UButton>
             <UButton to="/_desk/site/general" icon="i-lucide-settings">
-              Open Site General
+              Open Site Settings
             </UButton>
           </template>
         </UAlert>
@@ -99,14 +99,14 @@ defineSlots<{
         <UAlert
           v-else-if="!generalSection && !enabled"
           title="Site features are disabled"
-          description="Enable Site features in General to use Themes, HaloPress Layouts, and Menus. Existing presentation settings, content, and pages are preserved."
+          description="Enable Site features in Settings, then choose a layout and add your content. Your existing site and CMS content are preserved."
           color="neutral"
           variant="subtle"
           icon="i-lucide-circle-off"
         >
           <template #actions>
             <UButton to="/_desk/site/general" icon="i-lucide-settings">
-              Open Site General
+              Open Site Settings
             </UButton>
           </template>
         </UAlert>

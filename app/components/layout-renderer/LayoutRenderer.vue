@@ -7,7 +7,8 @@ import type { LayoutElement } from '~~/shared/site-layout'
 type ReadyProjection = Extract<LayoutRenderProjection, { status: 'ready' }>
 type ElementView = { element: ResolvedLayoutElement }
 
-const props = defineProps<{ projection: ReadyProjection }>()
+const props = defineProps<{ projection: ReadyProjection, editableMenus?: boolean }>()
+const emit = defineEmits<{ editMenu: [menuId: string] }>()
 const route = useRoute()
 const colorMode = useColorMode()
 
@@ -164,6 +165,18 @@ useHead(() => ({
             data-layout-element="menu"
             :aria-label="view.element.props.menu.status === 'ready' ? view.element.props.menu.name : 'Site navigation'"
           >
+            <UButton
+              v-if="editableMenus"
+              color="primary"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-pencil"
+              class="mb-2"
+              :aria-label="`Edit ${view.element.props.menu.status === 'ready' ? view.element.props.menu.name : 'navigation'} here`"
+              @click="emit('editMenu', view.element.props.menuSetId)"
+            >
+              {{ menuItems(view.element).length ? 'Edit navigation' : 'Add navigation here' }}
+            </UButton>
             <UNavigationMenu
               v-if="menuItems(view.element).length"
               :items="menuItems(view.element)"

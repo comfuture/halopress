@@ -2,18 +2,21 @@
 import type { FormErrorEvent } from '@nuxt/ui'
 import {
   SITE_THEME_FONT_OPTIONS,
+  adaptLegacyAppearanceToSiteTheme,
   defaultSiteTheme,
   siteThemeAccessibilityWarnings,
   siteThemeSchema,
   type SiteTheme,
   type SiteThemeColorMode
 } from '~~/shared/site-theme'
+import { SITE_THEME_PRESETS, siteThemePresetTokens } from '~~/shared/site-presentation'
 
 definePageMeta({ layout: 'desk' })
 
 const toast = useToast()
 const previewOpen = ref(false)
 const saveStatus = ref('')
+const fineTuneOpen = ref(false)
 const {
   data,
   pending,
@@ -71,6 +74,12 @@ const colorModes: Array<{ key: SiteThemeColorMode, label: string }> = [
   { key: 'dark', label: 'Dark colors' }
 ]
 const fontOptions = [...SITE_THEME_FONT_OPTIONS]
+function applyStartingStyle(key: keyof typeof SITE_THEME_PRESETS) {
+  working.value = adaptLegacyAppearanceToSiteTheme({ ...siteThemePresetTokens(key), colorMode: working.value.colorMode })
+}
+function matchesStartingStyle(key: keyof typeof SITE_THEME_PRESETS) {
+  return JSON.stringify(working.value) === JSON.stringify(adaptLegacyAppearanceToSiteTheme({ ...siteThemePresetTokens(key), colorMode: working.value.colorMode }))
+}
 
 function openPreview() {
   previewOpen.value = true
@@ -96,8 +105,10 @@ async function save() {
   }
 }
 
-function focusFirstError(event: FormErrorEvent) {
+async function focusFirstError(event: FormErrorEvent) {
   saveStatus.value = 'Theme validation failed. Correct the highlighted field before publishing.'
+  fineTuneOpen.value = true
+  await nextTick()
   const id = event.errors[0]?.id
   if (!id || typeof document === 'undefined') return
   document.getElementById(id)?.focus()
@@ -119,8 +130,8 @@ async function discardAndReload() {
 <template>
   <SiteAdminSection
     section="themes"
-    title="Themes"
-    description="Edit and publish the one active, portable HaloPress Theme."
+    title="Appearance"
+    description="Choose a starting style, then adjust the details you care about."
   >
     <template #actions>
       <UButton
@@ -173,42 +184,30 @@ async function discardAndReload() {
         icon="i-lucide-copy-check"
       />
 
-      <UPageCard
-        title="Active theme"
-        :description="`Contract v${data?.contractVersion ?? 1} · revision ${data?.revision?.slice(0, 12) ?? 'unavailable'}`"
-        icon="i-lucide-palette"
-        variant="outline"
-      >
-        <div class="space-y-2 text-sm">
-          <p class="font-medium text-highlighted">Published stylesheet</p>
-          <a
-            v-if="data?.stylesheetUrl"
-            :href="data.stylesheetUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="break-all text-primary underline underline-offset-2"
-          >
-            {{ data.stylesheetUrl }}
-          </a>
-          <p class="text-muted">Revisioned CSS is immutable; the current manifest revalidates when this Theme is published.</p>
-        </div>
-      </UPageCard>
+
 
       <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.72fr)]">
         <UForm
           :schema="siteThemeSchema"
           :state="working"
-          class="space-y-8"
+          class="space-y-5"
           :disabled="Boolean(error) || saving"
           @submit="save"
           @error="focusFirstError"
         >
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Color preference</legend>
+          <fieldset class="space-y-3 border-b border-default pb-4">
+            <legend class="font-semibold text-highlighted">Choose a starting style</legend>
+            <p class="text-sm text-muted">Apply a coordinated set of colors and type. Your changes go live when you save.</p>
+            <div class="flex flex-wrap gap-2">
+              <UButton v-for="(preset, key) in SITE_THEME_PRESETS" :key="key" type="button" :aria-pressed="matchesStartingStyle(key)" :color="matchesStartingStyle(key) ? 'primary' : 'neutral'" :variant="matchesStartingStyle(key) ? 'soft' : 'outline'" :disabled="saving || Boolean(error)" @click="applyStartingStyle(key)">{{ preset.label }}</UButton>
+            </div>
+          </fieldset>
+          <fieldset class="space-y-3 border-b border-default pb-4">
+            <legend class="text-base font-semibold text-highlighted">Color preference</legend>
             <UFormField
               name="colorMode"
               label="Default color mode"
-              description="System follows the consumer's preferred color scheme; explicit light and dark always win."
+              description="Follow the visitor's device, or always use light or dark colors."
               required
             >
               <USelect
@@ -224,12 +223,15 @@ async function discardAndReload() {
             </UFormField>
           </fieldset>
 
+          <details :open="fineTuneOpen" class="border-b border-default pb-4" @toggle="fineTuneOpen = ($event.target as HTMLDetailsElement).open">
+            <summary class="cursor-pointer font-medium text-muted">Fine-tune colors, typography & spacing</summary>
+            <div class="mt-5 space-y-6">
           <fieldset
             v-for="mode in colorModes"
             :key="mode.key"
-            class="space-y-4 rounded-lg border border-muted p-4 sm:p-5"
+            class="space-y-3 border-b border-default pb-4"
           >
-            <legend class="px-2 text-base font-semibold text-highlighted">{{ mode.label }}</legend>
+            <legend class="text-base font-semibold text-highlighted">{{ mode.label }}</legend>
             <div class="grid gap-4 sm:grid-cols-2">
               <UFormField
                 v-for="field in colorFields"
@@ -258,8 +260,8 @@ async function discardAndReload() {
             </div>
           </fieldset>
 
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Typography</legend>
+          <fieldset class="space-y-3 border-b border-default pb-4">
+            <legend class="text-base font-semibold text-highlighted">Typography</legend>
             <div class="grid gap-4 sm:grid-cols-2">
               <UFormField name="typography.bodyFontFamily" label="Body font family" description="Predefined local and system stacks never load a remote font." required>
                 <USelect v-model="working.typography.bodyFontFamily" :items="fontOptions" value-key="value" class="w-full" />
@@ -279,8 +281,8 @@ async function discardAndReload() {
             </div>
           </fieldset>
 
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Radius scale</legend>
+          <fieldset class="space-y-3 border-b border-default pb-4">
+            <legend class="text-base font-semibold text-highlighted">Radius scale</legend>
             <p class="text-sm text-muted">Values are rem units and must remain ordered from control through large.</p>
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <UFormField v-for="key in (['control', 'sm', 'md', 'lg'] as const)" :key="key" :name="`radii.${key}`" :label="key === 'control' ? 'Control' : key.toUpperCase()" required>
@@ -289,8 +291,8 @@ async function discardAndReload() {
             </div>
           </fieldset>
 
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Portable layout tokens</legend>
+          <fieldset class="space-y-3 border-b border-default pb-4">
+            <legend class="text-base font-semibold text-highlighted">Portable layout tokens</legend>
             <div class="grid gap-4 sm:grid-cols-2">
               <UFormField name="spacing.block" label="Block gap (rem)" required>
                 <UInputNumber v-model="working.spacing.block" :min="0.25" :max="4" :step="0.0625" class="w-full" />
@@ -307,12 +309,17 @@ async function discardAndReload() {
             </div>
           </fieldset>
 
-          <div
+            </div>
+          </details>
+
+          <details
             v-if="workingWarnings.length || structuralValidationMessage"
-            class="space-y-3"
+            :open="Boolean(structuralValidationMessage)"
+            class="space-y-3 border-b border-default pb-4"
             aria-label="Theme accessibility warnings"
             aria-live="polite"
           >
+            <summary class="cursor-pointer text-sm font-medium text-muted">Readability checks · {{ workingWarnings.length }} suggestions</summary>
             <UAlert
               v-if="structuralValidationMessage"
               title="Draft validation required"
@@ -330,7 +337,7 @@ async function discardAndReload() {
               variant="subtle"
               icon="i-lucide-scan-eye"
             />
-          </div>
+          </details>
 
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-5">
             <div class="space-y-1 text-sm" aria-live="polite">
@@ -338,7 +345,7 @@ async function discardAndReload() {
                 {{ saveStatus }}
               </p>
               <p class="text-muted">
-                {{ isDirty ? 'Unsaved custom token changes.' : 'Published Theme is up to date.' }}
+                {{ isDirty ? 'Unsaved appearance changes.' : 'Your appearance is up to date.' }}
               </p>
             </div>
             <div class="flex gap-2">
@@ -346,7 +353,7 @@ async function discardAndReload() {
                 {{ isDirty ? 'Discard and reload' : 'Reload published' }}
               </UButton>
               <UButton type="submit" icon="i-lucide-save" :loading="saving" :disabled="!isDirty || Boolean(error)">
-                Publish active Theme
+                Save appearance
               </UButton>
             </div>
           </div>
@@ -354,12 +361,18 @@ async function discardAndReload() {
 
         <aside class="sticky top-4 hidden space-y-3 lg:block" aria-label="Published Theme preview">
           <div>
-            <h2 class="font-semibold text-highlighted">Published portable preview</h2>
-            <p class="text-sm text-muted">This isolated frame loads the current digest artifact, not unsaved local CSS.</p>
+            <h2 class="font-semibold text-highlighted">Current appearance</h2>
+            <p class="text-sm text-muted">Save to see your changes in this preview.</p>
           </div>
           <SiteThemeArtifactPreview />
         </aside>
       </div>
+      <details class="border-t border-default pt-3 text-sm">
+        <summary class="cursor-pointer text-muted">Published theme details</summary>
+        <h2 class="sr-only">Active theme</h2>
+        <p class="mt-2 text-xs text-muted">Revision {{ data?.revision?.slice(0, 12) ?? 'unavailable' }}</p>
+        <a v-if="data?.stylesheetUrl" :href="data.stylesheetUrl" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block break-all text-xs text-primary underline">Published stylesheet</a>
+      </details>
     </div>
 
     <USlideover

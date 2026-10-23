@@ -46,7 +46,7 @@ export const layoutDiagnosticSchema = z.object({
 
 export const layoutRenderContextSchema = z.object({
   visibility: z.enum(['public', 'preview']),
-  documentKind: z.enum(['page', 'schema', 'content']),
+  documentKind: z.enum(['site', 'page', 'schema', 'content']),
   documentId: layoutIdSchema,
   schemaKey: layoutIdSchema.nullable(),
   schemaVersion: z.number().int().min(1).nullable(),

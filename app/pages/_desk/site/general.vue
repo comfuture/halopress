@@ -194,8 +194,8 @@ async function refreshAll() {
 <template>
   <SiteAdminSection
     section="general"
-    title="General"
-    description="Configure Site availability, public identity, defaults, and built-in compatibility fallbacks."
+    title="Site settings"
+    description="Give your site a name and a recognizable identity."
   >
     <template #actions>
       <UButton
@@ -209,15 +209,101 @@ async function refreshAll() {
       </UButton>
     </template>
 
-    <div class="space-y-6">
-      <section id="site-features" class="scroll-mt-6 space-y-5 rounded-lg border border-default p-5">
+    <div class="space-y-5">
+      <UAlert
+        v-if="error"
+        title="Site settings are unavailable"
+        :description="error.statusMessage || 'Refresh the page and try again.'"
+        color="error"
+        variant="subtle"
+        icon="i-lucide-circle-alert"
+      />
+      <UAlert
+        v-if="data?.malformedStoredValue"
+        title="Stored site settings are invalid"
+        description="Safe HaloPress defaults are active. Saving this form will replace the invalid value."
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-shield-alert"
+      />
+      <UAlert
+        v-if="data?.missingAssetIds.length"
+        title="Some branding assets are unavailable"
+        :description="`Public fallbacks are active for: ${data.missingAssetIds.join(', ')}`"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-image-off"
+      />
+
+      <UForm :state="state" class="space-y-5" @submit="save">
+        <fieldset class="space-y-5">
+          <legend class="text-base font-semibold text-highlighted">
+            Site identity
+          </legend>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <UFormField label="Site name" name="siteName" required>
+              <UInput v-model="state.general.siteName" class="w-full" maxlength="120" />
+            </UFormField>
+            <UFormField label="Language" name="locale" description="Use en for English or ko-KR for Korean.">
+              <UInput v-model="state.general.locale" class="w-full" placeholder="en" />
+            </UFormField>
+            <UFormField label="Description" name="description" class="sm:col-span-2">
+              <UTextarea v-model="state.general.description" class="w-full" :rows="3" maxlength="320" />
+            </UFormField>
+          </div>
+        </fieldset>
+
+        <fieldset class="space-y-5">
+          <legend class="text-base font-semibold text-highlighted">
+            Branding assets
+          </legend>
+          <div class="grid gap-6 md:grid-cols-3">
+            <CmsAssetPicker v-model="state.general.logoAssetId" label="Header logo" />
+            <CmsAssetPicker v-model="state.general.faviconAssetId" label="Favicon" />
+            <CmsAssetPicker v-model="state.general.socialImageAssetId" label="Default social image" />
+          </div>
+          <p class="text-sm text-muted">
+            Missing or cleared assets fall back to the built-in HaloPress identity. In-use branding assets cannot be deleted or replaced until they are cleared here.
+          </p>
+        </fieldset>
+
+        <details class="border-t border-default pt-4">
+          <summary class="cursor-pointer text-sm font-medium text-muted">Built-in layout options</summary>
+        <fieldset class="space-y-5">
+          <legend class="text-base font-semibold text-highlighted">
+            Built-in shell compatibility
+          </legend>
+          <p class="text-sm text-muted">
+            These values remain the fallback when no composed HaloPress Layout is assigned. New public composition belongs in Layouts and Menus.
+          </p>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <UFormField label="Content width">
+              <USelect v-model="state.shell.width" :items="['default', 'wide', 'centered']" class="w-full" />
+            </UFormField>
+            <UFormField label="Header variant">
+              <USelect v-model="state.shell.headerVariant" :items="['standard', 'centered', 'minimal']" class="w-full" />
+            </UFormField>
+            <USwitch v-model="state.shell.showDeskLink" label="Show Desk link" />
+            <USwitch v-model="state.shell.showColorMode" label="Show color mode control" />
+          </div>
+        </fieldset>
+        </details>
+
+        <div class="flex justify-end border-t border-muted pt-5">
+          <UButton type="submit" icon="i-lucide-save" :loading="saving">
+            Save site settings
+          </UButton>
+        </div>
+      </UForm>
+
+      <section id="site-features" class="scroll-mt-4 space-y-4 border-t border-default pt-5">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="max-w-2xl space-y-1">
             <h2 class="font-semibold text-highlighted">
               Site features
             </h2>
             <p class="text-sm text-muted">
-              Enable the Desk area for Themes, HaloPress Layouts, and Menus. Disabling it hides those tools without deleting Site resources, presentation settings, content, or pages.
+              Turn on site building tools. Turning them off keeps your content and saved designs.
             </p>
           </div>
           <UBadge :color="modeBadge.color" variant="soft">
@@ -246,7 +332,7 @@ async function refreshAll() {
           <USwitch
             v-model="modeState.enabled"
             label="Enable Site features"
-            description="Show the Site area in Desk and allow Site administration routes."
+            description="Choose layouts and manage navigation in the Site builder."
             :disabled="modeControlsDisabled"
           />
           <div class="flex justify-end border-t border-muted pt-5">
@@ -257,7 +343,11 @@ async function refreshAll() {
         </UForm>
       </section>
 
-      <section class="space-y-5 rounded-lg border border-default p-5">
+      <details class="border-t border-default pt-4">
+        <summary class="cursor-pointer font-medium text-muted">Advanced & compatibility settings</summary>
+        <p class="mt-2 text-sm text-muted">Optional controls for custom assignments and the built-in fallback.</p>
+        <div class="mt-5 space-y-6">
+      <section class="space-y-4 border-b border-default pb-5">
         <div class="space-y-1">
           <h2 class="font-semibold text-highlighted">
             Default public Layout
@@ -303,90 +393,7 @@ async function refreshAll() {
         </UForm>
       </section>
 
-      <UAlert
-        v-if="error"
-        title="Site settings are unavailable"
-        :description="error.statusMessage || 'Refresh the page and try again.'"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
-      />
-      <UAlert
-        v-if="data?.malformedStoredValue"
-        title="Stored site settings are invalid"
-        description="Safe HaloPress defaults are active. Saving this form will replace the invalid value."
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-shield-alert"
-      />
-      <UAlert
-        v-if="data?.missingAssetIds.length"
-        title="Some branding assets are unavailable"
-        :description="`Public fallbacks are active for: ${data.missingAssetIds.join(', ')}`"
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-image-off"
-      />
-
-      <UForm :state="state" class="space-y-8" @submit="save">
-        <fieldset class="space-y-5">
-          <legend class="text-base font-semibold text-highlighted">
-            General
-          </legend>
-          <div class="grid gap-5 sm:grid-cols-2">
-            <UFormField label="Site name" name="siteName" required>
-              <UInput v-model="state.general.siteName" class="w-full" maxlength="120" />
-            </UFormField>
-            <UFormField label="Locale" name="locale" description="Use a BCP 47 language tag such as en or ko-KR.">
-              <UInput v-model="state.general.locale" class="w-full" placeholder="en" />
-            </UFormField>
-            <UFormField label="Description" name="description" class="sm:col-span-2">
-              <UTextarea v-model="state.general.description" class="w-full" :rows="3" maxlength="320" />
-            </UFormField>
-          </div>
-        </fieldset>
-
-        <fieldset class="space-y-5">
-          <legend class="text-base font-semibold text-highlighted">
-            Branding assets
-          </legend>
-          <div class="grid gap-6 md:grid-cols-3">
-            <CmsAssetPicker v-model="state.general.logoAssetId" label="Header logo" />
-            <CmsAssetPicker v-model="state.general.faviconAssetId" label="Favicon" />
-            <CmsAssetPicker v-model="state.general.socialImageAssetId" label="Default social image" />
-          </div>
-          <p class="text-sm text-muted">
-            Missing or cleared assets fall back to the built-in HaloPress identity. In-use branding assets cannot be deleted or replaced until they are cleared here.
-          </p>
-        </fieldset>
-
-        <fieldset class="space-y-5">
-          <legend class="text-base font-semibold text-highlighted">
-            Built-in shell compatibility
-          </legend>
-          <p class="text-sm text-muted">
-            These values remain the fallback when no composed HaloPress Layout is assigned. New public composition belongs in Layouts and Menus.
-          </p>
-          <div class="grid gap-5 sm:grid-cols-2">
-            <UFormField label="Content width">
-              <USelect v-model="state.shell.width" :items="['default', 'wide', 'centered']" class="w-full" />
-            </UFormField>
-            <UFormField label="Header variant">
-              <USelect v-model="state.shell.headerVariant" :items="['standard', 'centered', 'minimal']" class="w-full" />
-            </UFormField>
-            <USwitch v-model="state.shell.showDeskLink" label="Show Desk link" />
-            <USwitch v-model="state.shell.showColorMode" label="Show color mode control" />
-          </div>
-        </fieldset>
-
-        <div class="flex justify-end border-t border-muted pt-5">
-          <UButton type="submit" icon="i-lucide-save" :loading="saving">
-            Save site settings
-          </UButton>
-        </div>
-      </UForm>
-
-      <section id="built-in-appearance" class="scroll-mt-6 space-y-5 rounded-lg border border-default p-5">
+      <section id="built-in-appearance" class="scroll-mt-4 space-y-4 border-t border-default pt-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="max-w-2xl space-y-1">
             <h2 class="font-semibold text-highlighted">
@@ -446,7 +453,7 @@ async function refreshAll() {
         </UForm>
       </section>
 
-      <section id="built-in-footer" class="scroll-mt-6 space-y-5 rounded-lg border border-default p-5">
+      <section id="built-in-footer" class="scroll-mt-4 space-y-4 border-t border-default pt-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="max-w-2xl space-y-1">
             <h2 class="font-semibold text-highlighted">
@@ -480,7 +487,7 @@ async function refreshAll() {
         </div>
 
         <div class="space-y-3">
-          <fieldset v-for="(link, index) in state.footer.links" :key="link.id" class="rounded-lg border border-default p-4">
+          <fieldset v-for="(link, index) in state.footer.links" :key="link.id" class="border-t border-default pt-4">
             <legend class="sr-only">Footer link {{ index + 1 }}</legend>
             <div class="mb-3 flex justify-end">
               <UButton type="button" icon="i-lucide-trash-2" color="error" variant="ghost" aria-label="Remove footer link" @click="removeFooterLink(index)" />
@@ -495,6 +502,8 @@ async function refreshAll() {
           </UButton>
         </div>
       </section>
+        </div>
+      </details>
     </div>
   </SiteAdminSection>
 </template>

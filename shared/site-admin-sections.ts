@@ -27,22 +27,22 @@ export type SiteAdminNavigation = {
 export const SITE_ADMIN_SECTIONS: readonly SiteAdminSection[] = [
   {
     id: 'overview',
-    label: 'Overview',
-    description: 'Site feature status and presentation summary.',
+    label: 'Build',
+    description: 'Choose a layout and connect your content.',
     icon: 'i-lucide-layout-dashboard',
     to: '/_desk/site'
   },
   {
     id: 'general',
-    label: 'General',
-    description: 'Site availability, identity, defaults, and built-in fallback settings.',
+    label: 'Settings',
+    description: 'Site name, branding, and availability.',
     icon: 'i-lucide-settings-2',
     to: '/_desk/site/general'
   },
   {
     id: 'themes',
-    label: 'Themes',
-    description: 'Reusable visual tokens for independently rendered content.',
+    label: 'Appearance',
+    description: 'Colors, typography, and visual details.',
     icon: 'i-lucide-palette',
     to: '/_desk/site/themes'
   },
@@ -62,7 +62,13 @@ export const SITE_ADMIN_SECTIONS: readonly SiteAdminSection[] = [
   }
 ] as const
 
-export const SITE_ADMIN_CHILD_SECTIONS = SITE_ADMIN_SECTIONS.filter(section => section.id !== 'overview')
+export const SITE_ADMIN_PRIMARY_SECTIONS = [
+  findSiteAdminSection('overview'),
+  findSiteAdminSection('themes'),
+  findSiteAdminSection('general')
+]
+
+export const SITE_ADMIN_CHILD_SECTIONS = SITE_ADMIN_PRIMARY_SECTIONS.filter(section => section.id !== 'overview')
 
 export function findSiteAdminSection(id: SiteAdminSectionId) {
   return SITE_ADMIN_SECTIONS.find(section => section.id === id)!
@@ -70,6 +76,8 @@ export function findSiteAdminSection(id: SiteAdminSectionId) {
 
 export function isSiteAdminRouteActive(path: string, section: SiteAdminSection) {
   if (section.id === 'overview') return path === section.to
+    || path === '/_desk/site/layouts' || path.startsWith('/_desk/site/layouts/')
+    || path === '/_desk/site/menus' || path.startsWith('/_desk/site/menus/')
   return path === section.to || path.startsWith(`${section.to}/`)
 }
 

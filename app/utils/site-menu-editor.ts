@@ -210,9 +210,9 @@ export function siteMenuItemIdForValidationPath(
 export function siteMenuAuthoredItemLabel(item: SiteMenuItem | SiteMenuChild) {
   if (!isSiteMenuDynamicItem(item)) return item.label
   return item.source.type === 'schemaQuery'
-    ? `${item.source.schemaKey || 'Content'} query`
+    ? `Recent stories · ${item.source.schemaKey || 'Choose a collection'}`
     : item.source.scope.type === 'currentParent'
-      ? 'Current Page siblings'
+      ? 'Related pages'
       : `Pages under ${item.source.scope.prefix}`
 }
 
@@ -220,7 +220,7 @@ export function siteMenuDestinationSummary(item: SiteMenuItem | SiteMenuChild) {
   if (isSiteMenuDynamicItem(item)) {
     if (item.source.type === 'schemaQuery') {
       const filters = item.source.filters.length
-      return `Content query · ${item.source.schemaKey || 'Schema required'} · ${filters} ${filters === 1 ? 'filter' : 'filters'} · up to ${item.source.limit}`
+      return `Automatic links · ${item.source.schemaKey || 'Choose a collection'} · ${filters} ${filters === 1 ? 'filter' : 'filters'} · up to ${item.source.limit}`
     }
     const scope = item.source.scope.type === 'currentParent'
       ? 'Current Page parent'

@@ -1281,6 +1281,52 @@ async function assertCorePublishingDelivery(origin) {
   assert.ok(!html.includes('Working Content marker'))
 }
 
+async function assertSiteSetupDelivery(origin) {
+  const cookie = await authenticatedCookie('127.0.0.1')
+  const anonymous = await fetch(`${origin}/api/preview/site?selection=preset:header-footer-justified`)
+  assert.equal(anonymous.status, 401, 'Site editing previews must require an administrator')
+  assert.match(anonymous.headers.get('cache-control'), /private/)
+
+  for (const selection of ['preset:desk', 'saved:../unsafe']) {
+    const response = await fetch(`${origin}/api/preview/site?selection=${encodeURIComponent(selection)}`, { headers: { Cookie: cookie } })
+    assert.equal(response.status, 400, 'Preview selections must stay within the semantic Layout contract')
+  }
+  const preview = await fetch(`${origin}/api/preview/site?selection=preset:header-footer-justified`, { headers: { Cookie: cookie } })
+  assert.equal(preview.status, 200)
+  const projection = await preview.json()
+  assert.equal(projection.status, 'ready')
+  assert.equal(projection.context.visibility, 'preview')
+  assert.equal(projection.context.documentKind, 'site')
+  assert.equal(projection.layoutId, 'starter-preview')
+
+  const assignment = await fetch(`${origin}/api/settings/site-layout`, {
+    method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ layoutId: 'built-runtime-layout' })
+  })
+  assert.equal(assignment.status, 200)
+  for (const path of ['/', '/search?q=Published']) {
+    const response = await fetch(`${origin}${path}`)
+    const html = await response.text()
+    assert.equal(response.status, 200)
+    assert.ok(html.includes('data-layout-renderer'), `${path} must inherit the Site default`)
+    assert.ok(html.includes('built-runtime-layout'))
+    assert.ok(!html.includes('Edit navigation'), 'Public SSR must not expose editing controls')
+  }
+  const builder = await fetch(`${origin}/_desk/site`, { headers: { Cookie: cookie } })
+  assert.equal(builder.status, 200)
+  const builderHtml = await builder.text()
+  assert.ok(builderHtml.includes('Choose a layout') && builderHtml.includes('Your site, in place'))
+  assert.match(builderHtml, /src="\/_preview\/site\?selection=&amp;revision=0-0"/, 'The initial preview selection must match client setup without SSR child mutation')
+
+  const frame = await fetch(`${origin}/_preview/site?selection=preset:header-footer-justified`, { headers: { Cookie: cookie } })
+  const frameHtml = await frame.text()
+  assert.equal(frame.status, 200)
+  assert.equal(frame.headers.get('cache-control'), 'private, no-store')
+  assert.match(frame.headers.get('content-security-policy'), /frame-ancestors 'self'/)
+  assert.ok(frameHtml.includes('Edit navigation'), 'Private previews must expose menu editing at actual placements')
+  assert.ok(frameHtml.includes('Published Content Detail'))
+}
+
 async function main() {
   await Promise.all([access(workerEntry), access(publicAssets)])
   const stateDirectory = await mkdtemp(join(tmpdir(), 'halopress-site-menu-built-ssr-'))
@@ -1348,6 +1394,7 @@ async function main() {
 
     const layoutPageHtml = await assertPersistedLayoutSurfaces(origin)
     await assertCompiledLayoutRenderer(origin, layoutPageHtml)
+    await assertSiteSetupDelivery(origin)
 
     const verticalResponse = await fetch(`http://127.0.0.1:${port}/_site-menu-ssr-fixture`)
     const verticalHtml = await verticalResponse.text()

@@ -182,12 +182,12 @@ describe('Site Theme app and mode boundaries', () => {
 
   it('exposes an accessible single active editor with live draft status and numeric controls', async () => {
     const editor = await readFile(resolve(root, 'app/pages/_desk/site/themes.vue'), 'utf8')
-    expect(editor).toContain('title="Active theme"')
+    expect(editor).toContain('Published theme details')
     expect(editor.match(/<UForm\b/g)).toHaveLength(1)
     expect(editor).toContain('name="colorMode"')
     expect(editor).toContain('<UInputNumber')
     expect(editor).toContain('aria-live="polite"')
-    expect(editor).toContain('isDirty ? \'Unsaved custom token changes.\'')
+    expect(editor).toContain('isDirty ? \'Unsaved appearance changes.\'')
     expect(editor).toContain('<p v-if="saveStatus"')
     expect(editor).toContain('{{ saveStatus }}')
     expect(editor).toContain('The Theme changed elsewhere. Refresh before saving again.')

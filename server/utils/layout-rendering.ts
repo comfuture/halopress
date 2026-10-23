@@ -44,6 +44,7 @@ import {
   resolvePublishedPageLayout,
   resolvePublishedSchemaLayout,
   resolveSchemaVersionLayout,
+  resolveSiteLayout,
   resolveWorkingPageLayout
 } from './layout-assignments'
 import { resolvePublicLayoutMenus } from './site-menus'
@@ -324,7 +325,9 @@ export function resolvePublicLayoutRendering(
     event,
     context,
     resolveContext: () => resolvePublishedLayoutContext(event, context),
-    resolveAssignment: (publishedContext) => publishedContext.documentKind === 'page'
+    resolveAssignment: (publishedContext) => publishedContext.documentKind === 'site'
+      ? resolveSiteLayout(event)
+      : publishedContext.documentKind === 'page'
       ? resolvePublishedPageLayout(event, publishedContext.documentId)
       : publishedContext.documentKind === 'schema'
         ? resolvePublishedSchemaLayout(event, publishedContext.documentId)
@@ -337,7 +340,7 @@ export function resolvePublicLayoutRendering(
 }
 
 async function resolvePublishedLayoutContext(event: H3Event, context: LayoutRenderContext) {
-  if (context.documentKind === 'page') return context
+  if (context.documentKind === 'page' || context.documentKind === 'site') return context
   const db = await getDb(event)
   if (context.documentKind === 'schema') {
     const active = await db.select({ schemaVersion: schemaActiveTable.activeVersion })
@@ -354,6 +357,7 @@ async function resolvePublishedLayoutContext(event: H3Event, context: LayoutRend
 }
 
 async function resolvePublicOutline(event: H3Event, context: LayoutRenderContext) {
+  if (context.documentKind === 'site') return []
   const db = await getDb(event)
   if (context.documentKind === 'page') {
     const page = await getPublishedPage(db, context.documentId)

@@ -377,6 +377,10 @@ async function resolveCandidates(event: H3Event, candidates: LayoutAssignmentCan
   return resolveLayoutAssignmentCandidates(true, [...candidates, await siteCandidate(db)])
 }
 
+export function resolveSiteLayout(event: H3Event): Promise<ResolvedLayoutAssignment> {
+  return resolveCandidates(event, [])
+}
+
 export async function resolvePublishedPageLayout(event: H3Event, pageId: string): Promise<ResolvedLayoutAssignment> {
   const db = await getDb(event)
   const row = await db.select({ publishedRevisionId: pageTable.publishedRevisionId })

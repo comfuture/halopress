@@ -3,6 +3,7 @@ import { listActiveSchemas } from '../../cms/repo'
 import { getDb } from '../../db/db'
 import { content, contentListing, publicationRevision, publicRoute, schemaActive, schemaRole } from '../../db/schema'
 import { applyLifecyclePublicDeliveryHeaders } from '../../utils/delivery-policy'
+import { resolvePublicLayoutRendering } from '../../utils/layout-rendering'
 
 export default defineEventHandler(async (event) => {
   const db = await getDb(event)
@@ -40,5 +41,9 @@ export default defineEventHandler(async (event) => {
     .orderBy(desc(contentListing.updatedAt), desc(contentListing.contentId))
     .limit(12)
   applyLifecyclePublicDeliveryHeaders(event)
-  return { schemas, items }
+  const layout = await resolvePublicLayoutRendering(event, {
+    visibility: 'public', documentKind: 'site', documentId: 'home',
+    schemaKey: null, schemaVersion: null, canonicalPath: '/'
+  })
+  return { schemas, items, layout }
 })

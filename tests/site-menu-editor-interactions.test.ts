@@ -153,8 +153,8 @@ describe('Site menu rendered editor behavior', () => {
     })).toMatchObject({ position: 2 })
     expect(commitSiteMenuItemCreation(items, pageDraft, 'parent')).toMatchObject({ position: 1 })
     expect(countSiteMenuDynamicSources(items)).toBe(2)
-    expect(siteMenuAuthoredItemLabel(queryDraft)).toBe('article query')
-    expect(siteMenuDestinationSummary(queryDraft)).toContain('Content query · article')
+    expect(siteMenuAuthoredItemLabel(queryDraft)).toBe('Recent stories · article')
+    expect(siteMenuDestinationSummary(queryDraft)).toContain('Automatic links · article')
     expect(siteMenuDestinationSummary(pageDraft)).toContain('Page list · Direct children of /')
   })
 

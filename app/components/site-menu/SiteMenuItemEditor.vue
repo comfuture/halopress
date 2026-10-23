@@ -13,6 +13,9 @@ const props = defineProps<{
   validationIssues?: SiteMenuValidationIssue[]
   autofocusLabel?: boolean
 }>()
+const { data: destinations, pending: destinationsPending, error: destinationsError } = useSiteMenuSourceOptions()
+const pageChoices = computed(() => (destinations.value?.pages ?? []).map(page => ({ label: page.title, value: page.id })))
+const collectionChoices = computed(() => (destinations.value?.schemas ?? []).map(schema => ({ label: schema.label, value: schema.schemaKey })))
 
 function errorAt(suffix: string) {
   return validationMessageForPath(props.validationIssues ?? [], `${props.pathPrefix}.${suffix}`)
@@ -102,6 +105,36 @@ const badge = computed({
       />
     </UFormField>
 
+
+
+    <UFormField v-if="model.destination.type === 'page'" name="destination.pageId" label="Page" description="Choose a published page from your CMS." required class="min-w-0 sm:col-span-2" :error="errorAt('destination.pageId')">
+      <USelectMenu v-model="model.destination.pageId" :items="pageChoices" value-key="value" :loading="destinationsPending" :disabled="Boolean(destinationsError)" class="w-full" placeholder="Choose a page" :data-validation-path="`${pathPrefix}.destination.pageId`" />
+    </UFormField>
+    <UFormField v-if="model.destination.type === 'collection'" name="destination.schemaKey" label="Collection" description="Choose a public collection from your CMS." required class="min-w-0 sm:col-span-2" :error="errorAt('destination.schemaKey')">
+      <USelectMenu v-model="model.destination.schemaKey" :items="collectionChoices" value-key="value" :loading="destinationsPending" :disabled="Boolean(destinationsError)" class="w-full" placeholder="Choose a collection" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
+    </UFormField>
+    <p v-if="destinationsError && ['page', 'collection'].includes(model.destination.type)" class="sm:col-span-2 text-sm text-error">CMS destinations could not be loaded. Reload before changing this link.</p>
+    <template v-if="model.destination.type === 'content'">
+      <UFormField name="destination.schemaKey" label="Schema key" required class="min-w-0" :error="errorAt('destination.schemaKey')">
+        <UInput v-model="model.destination.schemaKey" class="w-full" placeholder="article" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
+      </UFormField>
+      <UFormField name="destination.contentId" label="Content ID" required class="min-w-0" :error="errorAt('destination.contentId')">
+        <UInput v-model="model.destination.contentId" class="w-full" placeholder="welcome" :data-validation-path="`${pathPrefix}.destination.contentId`" />
+      </UFormField>
+    </template>
+    <template v-if="model.destination.type === 'external'">
+      <UFormField name="destination.url" label="External URL" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.url')">
+        <UInput v-model="model.destination.url" type="url" class="w-full" placeholder="https://example.com" :data-validation-path="`${pathPrefix}.destination.url`" />
+      </UFormField>
+      <USwitch
+        v-model="model.destination.newWindow"
+        label="Open in a new window"
+        class="sm:col-span-2"
+      />
+    </template>
+    <details class="sm:col-span-2 border-t border-default pt-3">
+      <summary class="cursor-pointer text-sm font-medium text-muted">Advanced · icon, badge & identifier</summary>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
     <UFormField
       name="value"
       label="Stable value"
@@ -148,30 +181,7 @@ const badge = computed({
         :data-validation-path="`${pathPrefix}.badge`"
       />
     </UFormField>
-
-    <UFormField v-if="model.destination.type === 'page'" name="destination.pageId" label="Page ID" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.pageId')">
-      <UInput v-model="model.destination.pageId" class="w-full" placeholder="about" :data-validation-path="`${pathPrefix}.destination.pageId`" />
-    </UFormField>
-    <UFormField v-if="model.destination.type === 'collection'" name="destination.schemaKey" label="Schema key" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.schemaKey')">
-      <UInput v-model="model.destination.schemaKey" class="w-full" placeholder="article" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
-    </UFormField>
-    <template v-if="model.destination.type === 'content'">
-      <UFormField name="destination.schemaKey" label="Schema key" required class="min-w-0" :error="errorAt('destination.schemaKey')">
-        <UInput v-model="model.destination.schemaKey" class="w-full" placeholder="article" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
-      </UFormField>
-      <UFormField name="destination.contentId" label="Content ID" required class="min-w-0" :error="errorAt('destination.contentId')">
-        <UInput v-model="model.destination.contentId" class="w-full" placeholder="welcome" :data-validation-path="`${pathPrefix}.destination.contentId`" />
-      </UFormField>
-    </template>
-    <template v-if="model.destination.type === 'external'">
-      <UFormField name="destination.url" label="External URL" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.url')">
-        <UInput v-model="model.destination.url" type="url" class="w-full" placeholder="https://example.com" :data-validation-path="`${pathPrefix}.destination.url`" />
-      </UFormField>
-      <USwitch
-        v-model="model.destination.newWindow"
-        label="Open in a new window"
-        class="sm:col-span-2"
-      />
-    </template>
+      </div>
+    </details>
   </div>
 </template>

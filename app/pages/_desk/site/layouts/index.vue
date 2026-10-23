@@ -252,7 +252,7 @@ function handleCreateAfterLeave() {
       <li
         v-for="layout in data.items"
         :key="layout.id"
-        class="rounded-lg border border-default bg-default p-4"
+        class="border-b border-default py-3"
         :data-layout-row="layout.id"
       >
         <div class="flex flex-wrap items-center justify-between gap-4">

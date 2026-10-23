@@ -33,7 +33,7 @@ describe('Desk navigation', () => {
     ])
     expect(groups.flat().find(item => item.label === 'Site')).toMatchObject({
       to: '/_desk/site',
-      children: [{ label: 'General', to: '/_desk/site/general' }]
+      children: [{ label: 'Settings', to: '/_desk/site/general' }]
     })
     expect(groups.flat().some(item => item.label === 'Back to Site')).toBe(false)
     expect(groups.flat().some(item => item.label === 'Viewer')).toBe(false)
@@ -48,7 +48,7 @@ describe('Desk navigation', () => {
       to: '/',
       icon: 'i-lucide-arrow-left'
     }])
-    expect(groups.flat().find(item => item.label === 'Site')?.children).toHaveLength(4)
+    expect(groups.flat().find(item => item.label === 'Site')?.children).toHaveLength(2)
     expect(groups[2]?.[0]).not.toHaveProperty('target')
   })
 
@@ -58,7 +58,7 @@ describe('Desk navigation', () => {
     const contentGroups = navigation(true, '/_desk/content/article/entry-1')
 
     expect(siteGroups[0]?.[4]).toMatchObject({ label: 'Site', active: true })
-    expect(siteGroups[0]?.[4]?.children?.find(item => item.label === 'Layouts')).toMatchObject({ active: true })
+    expect(siteGroups[0]?.[4]?.children?.map(item => item.label)).toEqual(['Appearance', 'Settings'])
     expect(settingsGroups[1]?.[2]).toMatchObject({ label: 'Settings', active: true })
     expect(settingsGroups[1]?.[2]?.children?.find(item => item.label === 'Authentication & membership'))
       .toMatchObject({ active: true })

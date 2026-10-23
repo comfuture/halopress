@@ -26,14 +26,14 @@ describe('Site administration foundation', () => {
       '/_desk/site/layouts',
       '/_desk/site/menus'
     ])
-    expect(SITE_ADMIN_CHILD_SECTIONS.map(section => section.label)).toEqual(['General', 'Themes', 'Layouts', 'Menus'])
+    expect(SITE_ADMIN_CHILD_SECTIONS.map(section => section.label)).toEqual(['Appearance', 'Settings'])
     expect(new Set(SITE_ADMIN_SECTIONS.map(section => section.to)).size).toBe(SITE_ADMIN_SECTIONS.length)
   })
 
   it('keeps General reachable when disabled and marks exact or deep routes when enabled', () => {
     expect(buildSiteAdminNavigation('/_desk/site/general', false)).toMatchObject({
       active: true,
-      children: [{ label: 'General', to: '/_desk/site/general', active: true }]
+      children: [{ label: 'Settings', to: '/_desk/site/general', active: true }]
     })
 
     const overview = buildSiteAdminNavigation('/_desk/site', true)
@@ -43,16 +43,14 @@ describe('Site administration foundation', () => {
       value: 'site',
       active: true,
       children: [
-        { label: 'General', to: '/_desk/site/general', active: false },
-        { label: 'Themes', to: '/_desk/site/themes', active: false },
-        { label: 'Layouts', to: '/_desk/site/layouts', active: false },
-        { label: 'Menus', to: '/_desk/site/menus', active: false }
+        { label: 'Appearance', to: '/_desk/site/themes', active: false },
+        { label: 'Settings', to: '/_desk/site/general', active: false }
       ]
     })
 
     const deepLayout = buildSiteAdminNavigation('/_desk/site/layouts/layout-1/edit', true)
     expect(deepLayout?.active).toBe(true)
-    expect(deepLayout?.children.map(child => child.active)).toEqual([false, false, true, false])
+    expect(deepLayout?.children.map(child => child.active)).toEqual([false, false])
     expect(buildSiteAdminNavigation('/_desk/site-other', true)?.active).toBe(false)
     expect(isSiteAdminRouteActive('/_desk/site/themes-extra', findSiteAdminSection('themes'))).toBe(false)
   })
@@ -84,7 +82,7 @@ describe('Site administration foundation', () => {
     }
     expect(pages[0]).not.toContain('navigateTo(')
     expect(component).toContain('Site features are disabled')
-    expect(component).toContain('Open Site General')
+    expect(component).toContain('Open Site Settings')
     expect(component).toContain('aria-label="Site location"')
     expect(component).toContain('aria-label="Site sections"')
     expect(component).toContain('generalSection || (enabled && !verifyingMode && !error)')
@@ -132,27 +130,14 @@ describe('Site administration foundation', () => {
       readFile(resolve(root, 'app/pages/_desk/site/menus/[menuId].vue'), 'utf8')
     ])
 
-    expect(overview).toContain('useSiteThemeStatus()')
-    expect(overview).toContain('useLayoutResourceStatus()')
-    expect(overview).toContain('useSiteLayoutAssignmentSettings()')
-    expect(overview).not.toContain('useSitePresentationStatus()')
-    expect(overview).not.toContain('await useSitePresentationSettings()')
-    expect(overview).not.toContain('Not available yet')
-    expect(overview).not.toContain('Default Layout: none')
-    expect(overview).not.toContain('saveTheme')
-    expect(overview).not.toContain('saveLayoutAssignment')
-    expect(overview).toContain('Retry unavailable status')
-    expect(overview).toContain('retryUnavailableStatus')
-    expect(overview).toContain('Promise.allSettled(refreshes)')
-    expect(overview).toContain('data-site-overview-resource="theme"')
-    expect(overview).toContain('data-site-overview-resource="layouts"')
-    expect(overview).toContain('aria-live="polite"')
-    expect(overview).toContain('menuSetCount')
-    expect(overview).toContain('menuLinkSummary')
+    expect(overview).toContain('<SiteSetupLayoutPicker')
+    expect(overview).toContain('<SiteSetupPreview')
+    expect(overview).toContain('<SiteSetupNavigation')
     expect(overview).toContain('useSiteMenusStatus()')
-    expect(overview).toContain('/_desk/site/themes')
-    expect(overview).toContain('/_desk/site/layouts')
+    expect(overview).toContain('navigationDirty.value')
+    expect(overview).toContain('@edit-menu="selectMenu"')
     expect(overview).toContain('/_desk/site/menus')
+    expect(overview).toContain('<UDropdownMenu')
     expect(themes).toContain('Active theme')
     expect(themes).toContain('<UForm')
     expect(themes).toContain('<UInputNumber')

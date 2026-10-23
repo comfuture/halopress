@@ -122,7 +122,7 @@ const previewRequestSnapshot = computed(() => working.value
   : '')
 const previewIsStale = computed(() => Boolean(previewResult.value && previewSnapshot.value !== previewRequestSnapshot.value))
 const previewPageItems = computed(() => [
-  { label: 'No Page context', value: noPreviewPageContext },
+  { label: 'Homepage / no page selected', value: noPreviewPageContext },
   ...(sourceOptions.value?.pages ?? []).map(page => ({
     label: `${page.title} · ${page.path}`,
     value: page.id
@@ -363,7 +363,7 @@ async function runPreview() {
   <SiteAdminSection
     section="menus"
     title="Edit menu"
-    description="Arrange a compact menu preview and edit one selected link at a time."
+    description="Advanced navigation: arrange links, submenus, and automatic lists."
   >
     <template #actions>
       <SiteMenuItemCreateModal
@@ -392,6 +392,11 @@ async function runPreview() {
     </template>
 
     <div class="space-y-6">
+      <div class="border-b border-default pb-4 text-sm leading-relaxed">
+        <p class="font-medium text-highlighted">Build the links readers will use</p>
+        <p class="mt-1 text-muted">Add a single link to a collection or page. For a list that updates as you publish, open Advanced when adding a link. Preview the result below; if it is empty, check that content is published and the collection is public. Lists that follow the current page need an example page selected.</p>
+        <UButton to="/_desk/site" variant="link" class="mt-2 px-0">Edit navigation on the site preview</UButton>
+      </div>
       <UButton to="/_desk/site/menus" icon="i-lucide-arrow-left" color="neutral" variant="ghost">
         Back to menu sets
       </UButton>
@@ -438,7 +443,7 @@ async function runPreview() {
         :aria-labelledby="`menu-editor-${working.id}`"
         :data-menu-editor-id="working.id"
       >
-        <div class="rounded-lg border border-default p-4 sm:p-5">
+        <div class="border-b border-default pb-4">
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="min-w-0 flex-1 space-y-2">
               <h2
@@ -463,7 +468,7 @@ async function runPreview() {
                   data-menu-name-input
                 />
               </UFormField>
-              <p class="break-all text-xs text-muted">Stable menu ID: {{ working.id }}</p>
+              <details class="text-xs text-muted"><summary class="cursor-pointer">Technical details</summary><p class="mt-1 break-all">Stable menu ID: {{ working.id }}</p></details>
             </div>
             <UBadge :color="working.canDelete ? 'neutral' : 'info'" variant="soft">
               {{ working.canDelete ? 'Unreferenced' : `Used by ${working.usage.length}` }}
@@ -482,15 +487,15 @@ async function runPreview() {
 
         <UAlert
           v-if="working.usage.length"
-          title="Deletion is guarded"
-          :description="`Used by: ${working.usage.map(item => item.label).join(', ')}`"
+          title="This menu is in use"
+          description="Saving updates every place that uses this menu. To remove the menu itself, first disconnect it in the layout editor."
           color="info"
           variant="subtle"
           icon="i-lucide-link"
         />
 
         <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)] lg:items-start">
-          <section class="min-w-0 space-y-4 rounded-lg border border-default p-3 sm:p-4" aria-labelledby="menu-items-heading">
+          <section class="min-w-0 space-y-4 border-t border-default pt-4" aria-labelledby="menu-items-heading">
             <div>
               <div>
                 <h3 id="menu-items-heading" class="font-semibold text-highlighted">Menu items</h3>
@@ -525,7 +530,7 @@ async function runPreview() {
             />
           </section>
 
-          <aside v-if="isDesktop" class="sticky top-4 min-w-0 rounded-lg border border-default p-4" aria-label="Selected menu item details">
+          <aside v-if="isDesktop" class="sticky top-4 min-w-0 border-l border-default pl-4" aria-label="Selected menu item details">
             <SiteMenuDetailEditor
               v-if="selectedSelection"
               v-model="selectedItem"
@@ -547,12 +552,12 @@ async function runPreview() {
           </aside>
         </div>
 
-        <section class="space-y-4 rounded-lg border border-default p-3 sm:p-4" aria-labelledby="menu-preview-heading" data-menu-authenticated-preview>
+        <section class="space-y-4 border-t border-default pt-4" aria-labelledby="menu-preview-heading" data-menu-authenticated-preview>
           <UDashboardToolbar :ui="{ right: 'ml-auto' }">
             <template #left>
               <div>
-                <h3 id="menu-preview-heading" class="font-semibold text-highlighted">Authenticated public preview</h3>
-                <p class="text-sm text-muted">Resolves this unsaved typed document through the public Menu compiler. Responses are private and not stored.</p>
+                <h3 id="menu-preview-heading" class="font-semibold text-highlighted">What readers will see</h3>
+                <p class="text-sm text-muted">Check your unsaved links here. Automatic lists use published content; an example page lets you test links that follow the page being read.</p>
               </div>
             </template>
             <template #right>
@@ -570,7 +575,7 @@ async function runPreview() {
           </UDashboardToolbar>
 
           <div class="grid min-w-0 gap-3 sm:grid-cols-2">
-            <UFormField label="Orientation" description="Uses the same safe NavigationMenu adapter as Layout rendering.">
+            <UFormField label="Orientation" description="Check links as a horizontal row or a vertical sidebar list.">
               <USelect
                 v-model="previewOrientation"
                 :items="orientationItems"
@@ -579,7 +584,7 @@ async function runPreview() {
                 data-menu-preview-orientation
               />
             </UFormField>
-            <UFormField label="Example canonical Page" description="Required to resolve Current Page parent sources contextually.">
+            <UFormField label="Example page" description="Choose a page to test automatic lists that follow the page being read.">
               <USelect
                 v-model="previewPageId"
                 :items="previewPageItems"
@@ -623,10 +628,10 @@ async function runPreview() {
             icon="i-lucide-refresh-cw"
           />
 
-          <div v-if="previewResult" class="space-y-3 rounded-lg border border-muted bg-elevated/30 p-4" data-menu-preview-result>
+          <div v-if="previewResult" class="space-y-3 border-y border-default py-3" data-menu-preview-result>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <p class="text-sm text-muted">
-                {{ previewResult.context ? `Canonical context: ${previewResult.context.canonicalPath}` : 'No Page context selected' }}
+                {{ previewResult.context ? `Previewing on: ${previewResult.context.canonicalPath}` : 'Previewing on the homepage' }}
               </p>
               <UBadge color="neutral" variant="soft">{{ previewResult.menu.document.items.length }} resolved items</UBadge>
             </div>
@@ -651,10 +656,10 @@ async function runPreview() {
               <div
                 v-for="diagnostic in previewResult.diagnostics"
                 :key="diagnostic.sourceId"
-                class="flex flex-wrap items-start justify-between gap-3 rounded-md border border-muted p-3"
+                class="flex flex-wrap items-start justify-between gap-3 border-l-2 border-default pl-3"
               >
                 <div class="min-w-0">
-                  <p class="break-all text-sm font-medium text-highlighted">{{ diagnostic.sourceId }}</p>
+                  <p class="text-sm font-medium text-highlighted">Automatic links</p>
                   <p class="text-xs text-muted">{{ diagnostic.message }}</p>
                 </div>
                 <UBadge :color="diagnostic.status === 'ready' ? 'success' : diagnostic.status === 'empty' || diagnostic.status === 'context-unavailable' ? 'neutral' : 'warning'" variant="soft">
@@ -674,7 +679,7 @@ async function runPreview() {
 
         <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
 
-        <div class="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-default/95 p-4 shadow-lg backdrop-blur">
+        <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-default bg-default/95 py-3 backdrop-blur">
           <p class="text-sm" :class="isDirty ? 'text-warning' : 'text-muted'">
             {{ isDirty ? 'Unsaved menu changes' : 'All menu changes are saved' }}
           </p>
