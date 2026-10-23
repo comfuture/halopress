@@ -173,17 +173,11 @@ async function removeMenu(resource: SiteMenuAdminResource) {
   <SiteAdminSection
     section="menus"
     title="Menus"
-    description="Advanced navigation for headers, footers, and sidebars."
   >
     <div class="space-y-6">
-      <div class="border-b border-default pb-4 text-sm leading-relaxed">
-        <h2 class="font-semibold text-highlighted">A menu belongs to a place on your site</h2>
-        <p class="mt-2 text-muted">Starter layouts already use Main navigation. Create another menu for a footer or sidebar, then place it in the layout editor. Add single links first; automatic lists are under Advanced when adding a link.</p>
-        <UButton to="/_desk/site" icon="i-lucide-arrow-left" variant="link" class="mt-2 px-0">Back to Site builder</UButton>
-      </div>
       <UDashboardToolbar :ui="{ right: 'ml-auto' }" data-menu-list-toolbar>
         <template #left>
-          <p class="text-sm text-muted">{{ data?.items.length ?? 0 }} saved {{ data?.items.length === 1 ? 'menu' : 'menus' }}</p>
+          <UButton to="/_desk/site" icon="i-lucide-arrow-left" color="neutral" variant="ghost">Site</UButton>
         </template>
         <template #right>
           <UButton
@@ -201,7 +195,6 @@ async function removeMenu(resource: SiteMenuAdminResource) {
         v-if="wideCreateOverlay"
         :open="createOpen"
         title="Add menu set"
-        description="Create a named menu set that Site layouts can reference by its stable ID."
         :dismissible="!creating"
         :close="creating ? false : true"
         :ui="{ footer: 'justify-end' }"
@@ -235,7 +228,6 @@ async function removeMenu(resource: SiteMenuAdminResource) {
         v-else
         :open="createOpen"
         title="Add menu set"
-        description="Create a named menu set that Site layouts can reference by its stable ID."
         side="right"
         :dismissible="!creating"
         :close="creating ? false : true"

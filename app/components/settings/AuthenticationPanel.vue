@@ -123,15 +123,12 @@ function discardChanges() {
 </script>
 
 <template>
-  <section id="authentication" class="scroll-mt-6 space-y-6 rounded-lg border border-default p-5" aria-labelledby="authentication-heading">
+  <section id="authentication" class="scroll-mt-6 space-y-5 border-b border-default pb-6" aria-labelledby="authentication-heading">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">
         <h2 id="authentication-heading" class="text-lg font-semibold text-highlighted">
           Authentication
         </h2>
-        <p class="text-sm text-muted">
-          Configure Google sign-in while keeping password access and explicit account linking.
-        </p>
       </div>
       <UButton color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="pending" @click="refresh()">
         Refresh authentication
@@ -153,9 +150,6 @@ function discardChanges() {
               <h3 id="google-sign-in-heading" class="text-base font-semibold text-highlighted">
                 Google sign-in
               </h3>
-              <p class="text-sm text-muted">
-                Allow active users to sign in through a stable Google account identity. New accounts follow the Membership admission policy.
-              </p>
             </div>
             <UBadge :color="statusColor" variant="soft">
               {{ statusLabel }}

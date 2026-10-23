@@ -192,8 +192,8 @@ describe('Layout assignment editor integration', () => {
     expect(presentation).toContain('<LayoutAssignmentSelect')
     expect(presentation).toContain('v-model="layoutId"')
     expect(presentation).toContain('else delete next.layoutId')
-    expect(presentation).toContain('Public routes keep their published assignment until then.')
-    expect(presentation).toContain('follows the current revision of the selected Layout')
+    expect(presentation).toContain('Layout changes apply on publish.')
+    expect(presentation).toContain('layoutId.value !== (props.publishedPresentation?.layoutId ?? null)')
   })
 
   it('includes Page assignments in dirty snapshots, save/publish payloads, and Inspector plumbing', async () => {
@@ -222,8 +222,7 @@ describe('Layout assignment editor integration', () => {
     expect(panel).toContain('const layoutId = defineModel<string | null>(\'layoutId\', { default: null })')
     expect(panel).toContain('v-model:layout-id="layoutId"')
     expect(properties).toContain('<LayoutAssignmentSelect')
-    expect(properties).toContain('Working and published Layout assignments differ.')
-    expect(properties).toContain('Public delivery keeps the published assignment until you publish again.')
-    expect(properties).toContain('follow the current Layout revision')
+    expect(properties).toContain('Layout changes apply on publish.')
+    expect(properties).toContain('layoutId.value !== (props.publishedLayoutId ?? null)')
   })
 })

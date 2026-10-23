@@ -1315,7 +1315,7 @@ async function assertSiteSetupDelivery(origin) {
   const builder = await fetch(`${origin}/_desk/site`, { headers: { Cookie: cookie } })
   assert.equal(builder.status, 200)
   const builderHtml = await builder.text()
-  assert.ok(builderHtml.includes('Choose a layout') && builderHtml.includes('Your site, in place'))
+  assert.ok(builderHtml.includes('Choose a layout') && builderHtml.includes('Interactive site layout preview'))
   assert.match(builderHtml, /src="\/_preview\/site\?selection=&amp;revision=0-0"/, 'The initial preview selection must match client setup without SSR child mutation')
 
   const frame = await fetch(`${origin}/_preview/site?selection=preset:header-footer-justified`, { headers: { Cookie: cookie } })

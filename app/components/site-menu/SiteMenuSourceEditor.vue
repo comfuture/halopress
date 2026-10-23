@@ -280,11 +280,11 @@ const pageSort = computed({
 
 <template>
   <div class="space-y-5" data-menu-source-editor>
-    <div class="border-l-2 border-default pl-3 text-sm leading-relaxed">
-      <p class="font-medium text-highlighted">{{ model.source.type === 'schemaQuery' ? 'Automatically list published stories' : 'Automatically list pages in a section' }}</p>
+    <details class="text-sm leading-relaxed">
+      <summary class="cursor-pointer font-medium text-muted">How automatic links work</summary>
       <p class="mt-1 text-muted">{{ model.source.type === 'schemaQuery' ? 'For example, show the five newest news stories. Their titles become links, and the list updates whenever you publish. A collection link instead opens the full collection.' : 'For example, list the pages directly inside /about/. New published pages appear automatically. A single page link always points to one page.' }}</p>
       <p class="mt-2 text-xs text-muted">Choose a source → set the order and number of links → check the resolved menu preview before saving.</p>
-    </div>
+    </details>
     <UAlert
       v-if="optionsError"
       title="Collections and pages could not be loaded"
@@ -299,7 +299,6 @@ const pageSort = computed({
         <UFormField
           name="source.schemaKey"
           label="Collection"
-          description="Choose a public collection. Private or inactive collections are not listed."
           required
           class="min-w-0 sm:col-span-2"
           :error="errorAt('source.schemaKey')"
@@ -543,10 +542,10 @@ const pageSort = computed({
     <details class="border-t border-default pt-3">
       <summary class="cursor-pointer text-sm font-medium text-muted">Decorate the links (optional)</summary>
     <div class="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
-      <UFormField name="source.icon" label="Link icon" description="Use the same icon for each generated link." class="min-w-0" :error="errorAt('source.icon')">
+      <UFormField name="source.icon" label="Link icon" class="min-w-0" :error="errorAt('source.icon')">
         <USelect v-model="sourceIcon" :items="iconItems" value-key="value" class="w-full" :data-validation-path="`${pathPrefix}.source.icon`" />
       </UFormField>
-      <UFormField name="source.badge" label="Link badge" description="A short label shown next to each generated link." class="min-w-0" :error="errorAt('source.badge')">
+      <UFormField name="source.badge" label="Link badge" class="min-w-0" :error="errorAt('source.badge')">
         <UInput v-model="sourceBadge" class="w-full" maxlength="24" placeholder="New" :data-validation-path="`${pathPrefix}.source.badge`" />
       </UFormField>
     </div>

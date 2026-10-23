@@ -10,7 +10,6 @@ import {
 const props = defineProps<{
   section: SiteAdminSectionId
   title: string
-  description: string
 }>()
 
 const route = useRoute()
@@ -46,7 +45,6 @@ const navigationItems = computed<NavigationMenuItem[]>(() => SITE_ADMIN_PRIMARY_
   .filter(section => enabled.value || section.id === 'general')
   .map(section => ({
   label: section.label,
-  description: section.description,
   icon: section.icon,
   to: section.to,
   active: isSiteAdminRouteActive(route.path, section)
@@ -62,7 +60,7 @@ defineSlots<{
 <template>
   <UDashboardPanel :id="`desk-site-${section}`">
     <template #header>
-      <DeskNavbar :title="title" :description="description">
+      <DeskNavbar :title="title">
         <template v-if="$slots.actions && (generalSection || (enabled && !verifyingMode && !error))" #actions>
           <slot name="actions" />
         </template>

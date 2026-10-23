@@ -21,7 +21,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   name: 'layoutId',
   label: 'Layout',
-  description: 'Assignments follow the current Layout revision.',
+  description: undefined,
   placeholder: 'Use inherited or built-in Layout',
   disabled: false,
   modeEnabled: undefined

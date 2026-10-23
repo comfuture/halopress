@@ -244,7 +244,7 @@ const columns = computed<TableColumn<UserRow>[]>(() => ([
 <template>
   <UDashboardPanel id="desk-users">
     <template #header>
-      <DeskNavbar title="Users" description="Control who can access your site and what they can do.">
+      <DeskNavbar title="Users">
         <template #actions>
           <div class="flex items-center gap-2">
             <UBadge variant="soft" color="neutral">

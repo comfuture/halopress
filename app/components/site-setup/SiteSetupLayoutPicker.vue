@@ -25,7 +25,7 @@ const selected = computed(() => selection.value || currentChoice.value)
 // from SSR child setup would change parent markup before client hydration.
 watch(selection, value => emit('preview', value))
 const selectionItems = computed(() => [
-  starterLayouts.map(starter => ({ label: starter.label, value: `preset:${starter.key}`, description: starter.description, icon: starter.icon })),
+  starterLayouts.map(starter => ({ label: starter.label, value: `preset:${starter.key}`, icon: starter.icon })),
   ready.value.filter(resource => !starterLayouts.some(starter => matchesStarterLayout(resource, starter.key)))
     .map(resource => ({ label: resource.name, value: `saved:${resource.id}`, icon: 'i-lucide-panels-top-left' })),
   [{ label: 'Built-in layout', value: 'built-in', icon: 'i-lucide-layout-template' }]
@@ -51,7 +51,7 @@ async function apply() {
     await saveLayoutAssignment(layoutId)
     selection.value = ''
     emit('saved')
-    toast.add({ title: 'Layout applied', description: 'Your homepage and pages using the site default now use this layout.', color: 'success' })
+    toast.add({ title: 'Layout applied', color: 'success' })
   } catch (error: any) {
     saveError.value = error?.data?.statusMessage || 'Could not apply the layout. Your current layout is still selected. Try again.'
   } finally {
@@ -74,9 +74,9 @@ async function apply() {
           <USelectMenu :model-value="selected" :items="selectionItems" value-key="value" :search-input="false" placeholder="Choose a layout" :disabled="applying" class="w-52 sm:w-60" @update:model-value="selection = $event" />
         </UFormField>
         <UButton v-if="changed" size="sm" :loading="applying" icon="i-lucide-check" @click="apply">Apply layout</UButton>
+        <UBadge v-if="changed" color="neutral" variant="subtle">Preview</UBadge>
         <UButton v-if="!changed && current?.status === 'ready'" :to="`/_desk/site/layouts/${encodeURIComponent(current.id)}`" class="hidden sm:inline-flex" size="sm" icon="i-lucide-sliders-horizontal" color="neutral" variant="ghost">Customize</UButton>
       </div>
-      <p v-if="changed" class="text-xs text-muted">Preview only · Apply to update your site. Current: {{ current?.name || 'Built-in layout' }}.</p>
       <p v-if="assignment?.malformedStoredValue || (assignment?.storedLayoutId && current?.status !== 'ready')" class="text-sm text-warning" role="alert">The selected layout needs repair. Choose another layout to continue.</p>
       <p v-if="current?.status === 'ready' && !hasMainMenu" class="text-sm text-muted">This layout has custom navigation. Add the main menu in Customize to use your main navigation links.</p>
       <p v-if="saveError" class="text-sm text-error" role="alert">{{ saveError }}</p>

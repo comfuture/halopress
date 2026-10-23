@@ -30,7 +30,6 @@ const emit = defineEmits<{
     <UFormField
       name="name"
       label="Menu name"
-      description="Names are Unicode-aware and unique regardless of case."
       required
       :error="errorMessage"
     >

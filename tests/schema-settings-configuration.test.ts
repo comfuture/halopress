@@ -238,7 +238,7 @@ describe('Schema Settings configuration contracts', () => {
     expect(inventory).toMatch(/<\/UPageCard>\s*[\s\S]*<UDropdownMenu/)
 
     expect(schemaEditor).not.toContain('<CmsSchemaPresentationEditor')
-    expect(schemaEditor).toContain('Public presentation is configured in Settings')
+    expect(schemaEditor).toContain('Open presentation Settings')
     expect(schemaEditor).toContain('useUnsavedNavigationGuard(isDirty')
     expect(schemaEditor).toContain('for (const key of Object.keys(state.presentation)) delete')
     expect(shared).not.toContain('analyzer')

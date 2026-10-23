@@ -47,12 +47,11 @@ describe('approved HaloPress brand application', () => {
   it('uses the approved artwork and mark across public, auth, install, and Desk surfaces', () => {
     const artwork = source('app/components/AppBrandArtwork.vue')
     const home = source('app/pages/index.vue')
-    const desk = source('app/pages/_desk/index.vue')
+    const desk = source('app/layouts/desk.vue')
 
     expect(artwork).toContain('/branding/halopress-brand-artwork-light.png')
     expect(artwork).toContain('/branding/halopress-brand-artwork-dark.png')
     expect(home).toContain('/api/delivery/home')
-    expect(desk).toContain('<AppBrandArtwork')
     expect(desk).toContain('<AppLogo')
     expect(source('app/pages/login.vue')).toContain('<AppLogo')
     expect(source('app/pages/signup.vue')).toContain('<AppLogo')

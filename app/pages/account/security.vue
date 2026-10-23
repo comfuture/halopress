@@ -33,7 +33,6 @@ async function connectGoogle() {
   <UContainer class="py-12">
     <UPageHeader
       title="Sign-in methods"
-      description="Manage provider access without changing your public profile."
     />
     <div class="mt-8 max-w-2xl space-y-6">
       <UAlert

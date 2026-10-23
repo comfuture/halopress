@@ -12,11 +12,9 @@ const props = defineProps<{
 }>()
 
 const layoutDescription = computed(() => {
-  if (!props.hasPublishedRevision) return 'The selected Layout is snapshotted on publish and follows its current revision.'
-  if (layoutId.value !== (props.publishedLayoutId ?? null)) {
-    return 'Working and published Layout assignments differ. Public delivery keeps the published assignment until you publish again.'
-  }
-  return 'Working and published assignments match and follow the current Layout revision.'
+  return props.hasPublishedRevision && layoutId.value !== (props.publishedLayoutId ?? null)
+    ? 'Layout changes apply on publish.'
+    : undefined
 })
 
 const socialImageAsset = computed<string | null>({
@@ -33,8 +31,7 @@ const socialImageAsset = computed<string | null>({
       </UFormField>
 
       <UFormField
-        label="Description"
-        help="Used by search engines and social previews when available."
+        label="SEO description"
       >
         <UTextarea
           v-model="description"
@@ -49,7 +46,6 @@ const socialImageAsset = computed<string | null>({
 
       <UFormField
         label="Canonical path"
-        help="Optional canonical route for this page, such as /about."
       >
         <UInput v-model="publicPath" placeholder="/page-path" class="w-full" :disabled="disabled" />
       </UFormField>
@@ -68,9 +64,6 @@ const socialImageAsset = computed<string | null>({
           label="Social image"
           :disabled="disabled"
         />
-        <p class="text-xs text-muted">
-          Used for link previews such as og:image.
-        </p>
       </div>
     </div>
   </section>

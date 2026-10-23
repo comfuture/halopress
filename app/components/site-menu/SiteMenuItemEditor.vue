@@ -107,10 +107,10 @@ const badge = computed({
 
 
 
-    <UFormField v-if="model.destination.type === 'page'" name="destination.pageId" label="Page" description="Choose a published page from your CMS." required class="min-w-0 sm:col-span-2" :error="errorAt('destination.pageId')">
+    <UFormField v-if="model.destination.type === 'page'" name="destination.pageId" label="Page" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.pageId')">
       <USelectMenu v-model="model.destination.pageId" :items="pageChoices" value-key="value" :loading="destinationsPending" :disabled="Boolean(destinationsError)" class="w-full" placeholder="Choose a page" :data-validation-path="`${pathPrefix}.destination.pageId`" />
     </UFormField>
-    <UFormField v-if="model.destination.type === 'collection'" name="destination.schemaKey" label="Collection" description="Choose a public collection from your CMS." required class="min-w-0 sm:col-span-2" :error="errorAt('destination.schemaKey')">
+    <UFormField v-if="model.destination.type === 'collection'" name="destination.schemaKey" label="Collection" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.schemaKey')">
       <USelectMenu v-model="model.destination.schemaKey" :items="collectionChoices" value-key="value" :loading="destinationsPending" :disabled="Boolean(destinationsError)" class="w-full" placeholder="Choose a collection" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
     </UFormField>
     <p v-if="destinationsError && ['page', 'collection'].includes(model.destination.type)" class="sm:col-span-2 text-sm text-error">CMS destinations could not be loaded. Reload before changing this link.</p>
@@ -138,7 +138,6 @@ const badge = computed({
     <UFormField
       name="value"
       label="Stable value"
-      description="Optional. When blank, the immutable item ID is used."
       class="min-w-0"
       :error="errorAt('value')"
     >
@@ -153,7 +152,6 @@ const badge = computed({
     <UFormField
       name="icon"
       label="Icon"
-      description="Only the supported Lucide catalog is stored."
       class="min-w-0"
       :error="errorAt('icon')"
     >
@@ -169,7 +167,6 @@ const badge = computed({
     <UFormField
       name="badge"
       label="Badge"
-      description="Optional short text or number."
       class="min-w-0 sm:col-span-2"
       :error="errorAt('badge')"
     >

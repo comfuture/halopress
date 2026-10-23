@@ -55,12 +55,6 @@ function paletteItem(item: CommandPaletteItem) {
   } as PagePaletteItem
 }
 
-function modelLabel(item: CommandPaletteItem) {
-  if ((item as any).model === 'editable-unit') return 'Editable unit'
-  if ((item as any).model === 'document-pattern') return 'Editable pattern'
-  return 'Configured block'
-}
-
 const fuse = {
   fuseOptions: {
     ignoreLocation: true,
@@ -99,8 +93,6 @@ const fuse = {
           <UIcon :name="item.icon" class="mt-0.5 size-5 shrink-0 text-primary" />
           <span class="min-w-0 text-left">
             <span class="block text-sm font-medium text-highlighted">{{ item.label }}</span>
-            <UBadge :label="modelLabel(item)" color="neutral" variant="subtle" size="xs" class="mt-1" />
-            <span class="mt-0.5 block text-xs text-muted">{{ item.description }}</span>
           </span>
         </div>
       </template>

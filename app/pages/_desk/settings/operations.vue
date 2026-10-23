@@ -3,7 +3,11 @@ definePageMeta({ layout: 'desk' })
 </script>
 
 <template>
-  <SettingsShell section="operations" title="Operations" description="A small publishing stack, with fewer moving parts.">
-    <UAlert title="Publishing is ready when you are" description="Articles and their public listings are saved together. Search reads published titles and summaries immediately." icon="i-lucide-check-circle" variant="subtle" />
+  <SettingsShell section="operations" title="Operations">
+    <nav class="flex flex-wrap gap-2" aria-label="Publishing tools">
+      <UButton to="/_desk/content" icon="i-lucide-files" color="neutral" variant="outline">Content</UButton>
+      <UButton to="/_desk/schemas" icon="i-lucide-braces" color="neutral" variant="outline">Schemas</UButton>
+      <UButton to="/search" icon="i-lucide-search" color="neutral" variant="outline">Search site</UButton>
+    </nav>
   </SettingsShell>
 </template>

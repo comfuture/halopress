@@ -119,15 +119,12 @@ async function copyInvitation() {
 </script>
 
 <template>
-  <section id="membership" class="scroll-mt-6 space-y-6 rounded-lg border border-default p-5" aria-labelledby="membership-heading">
+  <section id="membership" class="scroll-mt-6 space-y-5 border-b border-default pb-6" aria-labelledby="membership-heading">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="space-y-1">
         <h2 id="membership-heading" class="text-lg font-semibold text-highlighted">
           Membership
         </h2>
-        <p class="text-sm text-muted">
-          Control who can create a public account and which non-administrator role they receive.
-        </p>
       </div>
       <UButton color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="pending || invitationsPending" @click="refreshAll">
         Refresh membership
@@ -137,7 +134,7 @@ async function copyInvitation() {
       <UAlert v-if="error" title="Membership settings are unavailable" :description="error.statusMessage" color="error" variant="subtle" />
       <UForm v-else-if="data" :state="state" class="space-y-7" @submit="save">
         <UFormField label="Registration mode" name="mode" required>
-          <URadioGroup v-model="state.mode" :items="modeItems" variant="card" indicator="end" class="w-full" />
+          <URadioGroup v-model="state.mode" :items="modeItems" indicator="end" class="w-full" />
         </UFormField>
         <UFormField
           label="Default member role"
@@ -154,10 +151,9 @@ async function copyInvitation() {
           variant="subtle"
           icon="i-lucide-shield-alert"
         />
-        <div v-if="state.mode === 'approval'" class="flex items-center justify-between gap-4 rounded-lg border border-muted p-4">
+        <div v-if="state.mode === 'approval'" class="flex items-center justify-between gap-4 border-y border-muted py-3">
           <div>
             <p class="font-medium text-highlighted">Pending approvals</p>
-            <p class="text-sm text-muted">Activate pending accounts from the Users section.</p>
           </div>
           <UButton to="/_desk/users?status=pending" color="neutral" variant="outline" trailing-icon="i-lucide-arrow-right">Review users</UButton>
         </div>
@@ -170,13 +166,12 @@ async function copyInvitation() {
         <span class="sr-only">Loading membership settings</span>
       </div>
 
-      <UCard v-if="data && state.mode === 'invite'" id="invitations" class="scroll-mt-6">
-        <template #header>
+      <section v-if="data && state.mode === 'invite'" id="invitations" class="scroll-mt-6 space-y-4 border-t border-default pt-4" aria-labelledby="invitations-heading">
+        <header>
           <div>
-            <h2 class="font-semibold text-highlighted">Create invitation</h2>
-            <p class="text-sm text-muted">Codes are single-use, email-bound, and stored only as hashes.</p>
+            <h2 id="invitations-heading" class="font-semibold text-highlighted">Create invitation</h2>
           </div>
-        </template>
+        </header>
         <UAlert
           v-if="invitationsError"
           title="Invitations are unavailable"
@@ -215,7 +210,7 @@ async function copyInvitation() {
           </template>
         </UAlert>
         <div v-if="invitations?.items?.length" class="mt-6 space-y-2">
-          <div v-for="invitation in invitations.items" :key="invitation.id" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-muted p-3">
+          <div v-for="invitation in invitations.items" :key="invitation.id" class="flex flex-wrap items-center justify-between gap-3 border-b border-muted py-3">
             <div class="min-w-0">
               <p class="truncate text-sm font-medium text-highlighted">{{ invitation.email }}</p>
               <p class="text-xs text-muted">{{ invitation.roleKey }} · expires {{ formatExpiry(invitation.expiresAt) }}</p>
@@ -223,7 +218,7 @@ async function copyInvitation() {
             <UBadge :color="invitation.status === 'pending' ? 'info' : invitation.status === 'used' ? 'success' : 'neutral'" variant="soft">{{ invitation.status }}</UBadge>
           </div>
         </div>
-      </UCard>
+      </section>
     </div>
   </section>
 </template>

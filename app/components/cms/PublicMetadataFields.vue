@@ -33,17 +33,15 @@ const structuredDataTypes = [
 </script>
 
 <template>
-  <section class="space-y-4 rounded-lg border border-default bg-default p-4">
+  <section class="space-y-4 border-t border-default pt-4">
     <div>
       <h3 class="font-medium text-highlighted">Public route and SEO</h3>
-      <p class="text-xs text-muted">Overrides are published with the canonical route. Blank fields use site and schema defaults.</p>
     </div>
 
     <div class="grid gap-4" :class="compact ? 'grid-cols-1' : 'md:grid-cols-2'">
       <UFormField
         v-if="showPath"
         label="Custom public path"
-        description="Optional. Use a path such as /about or /company/about. Previous published paths remain redirects."
         :class="{ 'md:col-span-2': !compact }"
       >
         <UInput v-model="publicPath" placeholder="Generated from the page title" class="w-full" :disabled="disabled" />
@@ -78,7 +76,6 @@ const structuredDataTypes = [
 
       <UFormField
         label="Social image asset ID"
-        description="Optional asset ID used for Open Graph, Twitter cards, and structured data."
         :class="{ 'md:col-span-2': !compact }"
       >
         <UInput v-model="imageAssetId" placeholder="Asset ID" class="w-full" :disabled="disabled" />

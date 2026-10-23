@@ -434,7 +434,6 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
     <template #header>
       <DeskNavbar
         :title="schema?.title || schemaKey"
-        description="Create, review, and publish entries."
       >
         <template #actions>
           <UButton

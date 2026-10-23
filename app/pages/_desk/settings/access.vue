@@ -8,7 +8,6 @@ const route = useRoute()
   <SettingsShell
     section="access"
     title="Authentication & membership"
-    description="Manage sign-in providers and decide how new public members receive access."
   >
     <div class="space-y-8">
       <SettingsAuthenticationPanel />

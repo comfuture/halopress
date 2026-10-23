@@ -115,11 +115,10 @@ describe('page pattern visual fixtures', () => {
   })
 
   it('uses a real editable Hero content DOM and retains finite configured atoms', async () => {
-    const [hero, faq, logos, palette] = await Promise.all([
+    const [hero, faq, logos] = await Promise.all([
       readFile(resolve(projectRoot, 'app/editor/page/PageHeroNodeView.vue'), 'utf8'),
       readFile(resolve(projectRoot, 'app/components/page-blocks/PageBlockFAQ.vue'), 'utf8'),
-      readFile(resolve(projectRoot, 'app/components/page-blocks/PageBlockLogos.vue'), 'utf8'),
-      readFile(resolve(projectRoot, 'app/components/page-editor/PageBlockPalette.vue'), 'utf8')
+      readFile(resolve(projectRoot, 'app/components/page-blocks/PageBlockLogos.vue'), 'utf8')
     ])
     expect(hero).toContain('<NodeViewContent')
     expect(hero).toContain('data-type="page-hero"')
@@ -132,9 +131,6 @@ describe('page pattern visual fixtures', () => {
     expect(faq).toContain(':unmount-on-hide="false"')
     expect(logos).toContain('grid-cols-2')
     expect(logos).toContain('sm:grid-cols-4')
-    expect(palette).toContain('return \'Editable unit\'')
-    expect(palette).toContain('return \'Editable pattern\'')
-    expect(palette).toContain('return \'Configured block\'')
   })
 
   it('documents copy-on-insert upgrades without rewriting existing pages', async () => {

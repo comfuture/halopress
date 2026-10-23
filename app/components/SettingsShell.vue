@@ -4,7 +4,6 @@ import type { SettingsSectionId } from '~~/shared/settings-sections'
 defineProps<{
   section: SettingsSectionId
   title: string
-  description: string
 }>()
 
 </script>
@@ -12,7 +11,7 @@ defineProps<{
 <template>
   <UDashboardPanel :id="`desk-settings-${section}`">
     <template #header>
-      <DeskNavbar :title="title" :description="description">
+      <DeskNavbar :title="title">
         <template v-if="$slots.actions" #actions>
           <slot name="actions" />
         </template>

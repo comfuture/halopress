@@ -43,3 +43,12 @@ The builder uses primary tabs, one action toolbar, and the site preview as the w
 - Exercised the local browser at 1440 × 1000 and 390 × 844: starter selection and preview, create/apply, Collection and Page picking, labels, destinations, reorder, removal, save/reload, and unsaved-change protection. Menu buttons at real layout placements open the correct editor. Automatic recent-story preview resolved published content; that test draft was discarded.
 - Checked compact navigation and form controls, mobile overflow, and clean navigation after correcting the initial SSR child-emission mismatch.
 - Local demo retains Classic with Home and Article navigation. Existing pages and content were preserved. No schema migration or remote deployment was performed.
+
+## UI principle
+
+Layout carries the explanation: one clear title or control label, related actions alongside their object, and hierarchy through alignment, spacing, and dividers. Avoid default subtitles, repeated instructions, decorative cards, and implementation labels. Keep errors, state changes, publication effects, and requested advanced help beside the affected control. This applies across Desk and the public interface; authored CMS content remains the author's decision.
+
+- Applied to shared Desk headers, overview, Schema presentation and filters, Page and Layout inspectors, navigation editing, preferences, authentication and membership panels, and default public home/search/auth copy.
+- Menu labels and destinations are directly editable on the same row. Automatic-list guidance is available in an explicit help disclosure. Errors, publication effects, recovery guidance, and accessible control names remain available.
+- Lint, typecheck, 112 test files / 804 tests, Cloudflare production build, and built SSR smoke passed. Removed the eleven obsolete assertions that required redundant subtitles.
+- Checked the real desktop interface and 390 px mobile navigation and Schema settings, including destination changes, discard, accessible headings, and page overflow. The local server remains available on port 3000.

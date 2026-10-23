@@ -49,7 +49,7 @@ function handleDeleted() {
 <template>
   <UDashboardPanel id="desk-asset-detail">
     <template #header>
-      <DeskNavbar title="Asset" description="Preview and manage this file.">
+      <DeskNavbar title="Asset">
         <template #actions>
           <UButton color="neutral" variant="outline" icon="i-lucide-arrow-left" to="/_desk/assets">
             Back

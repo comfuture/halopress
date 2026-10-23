@@ -131,12 +131,10 @@ function clear() {
       :disabled="disabled || uploading"
       :interactive="!disabled && !uploading"
       label="Upload image"
-      description="Drag & drop or click to select."
       class="w-full min-h-28"
     />
 
     <div class="flex items-center justify-between">
-      <span class="text-xs text-muted">Or link an existing asset</span>
       <UModal
         v-model:open="paletteOpen"
         title="Select existing asset"

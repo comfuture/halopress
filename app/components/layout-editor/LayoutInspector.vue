@@ -123,8 +123,6 @@ function moveRegion(value: LayoutRegionKey) {
           <UIcon :name="descriptor.icon" class="size-5 text-muted" />
           <h3 class="font-semibold text-highlighted">{{ descriptor.label }}</h3>
         </div>
-        <p class="mt-1 text-sm text-muted">{{ descriptor.summary }}</p>
-        <p class="mt-1 break-all text-xs text-dimmed">Stable ID: {{ selectedElement.id }}</p>
       </div>
 
       <UFormField label="Region">
@@ -235,7 +233,6 @@ function moveRegion(value: LayoutRegionKey) {
     <div v-else class="space-y-5" data-layout-properties-inspector>
       <div>
         <h3 class="font-semibold text-highlighted">Layout properties</h3>
-        <p class="text-sm text-muted">Edit the bounded grid and the selected region. Select an element for typed properties.</p>
       </div>
       <UFormField label="Maximum width">
         <USelect
@@ -271,7 +268,7 @@ function moveRegion(value: LayoutRegionKey) {
             @update:model-value="updateRegionFlow(String($event))"
           />
         </UFormField>
-        <fieldset v-for="viewport in (['mobile', 'tablet', 'desktop'] as LayoutViewport[])" :key="viewport" class="space-y-3 rounded-md border border-muted p-3">
+        <fieldset v-for="viewport in (['mobile', 'tablet', 'desktop'] as LayoutViewport[])" :key="viewport" class="space-y-3 border-t border-muted pt-3">
           <legend class="px-1 text-sm font-medium capitalize text-highlighted">{{ viewport }}</legend>
           <div class="grid grid-cols-3 gap-2">
             <UFormField label="Row">

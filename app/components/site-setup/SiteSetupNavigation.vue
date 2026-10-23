@@ -86,7 +86,7 @@ async function save() {
     await saveMenu(menu.value.id, { name: menu.value.name, document: parsed.data })
     reset()
     emit('saved')
-    toast.add({ title: 'Navigation saved', description: 'Your links are now available on the site.', color: 'success' })
+    toast.add({ title: 'Navigation saved', color: 'success' })
   } catch (error: any) {
     message.value = error?.data?.statusMessage || 'Navigation could not be saved. Your changes are still here. Try again.'
   }
@@ -95,36 +95,31 @@ async function save() {
 
 <template>
   <section aria-labelledby="site-navigation-heading" class="space-y-4">
-    <div class="flex items-start gap-3">
-      <UIcon name="i-lucide-menu" class="mt-1 size-5 shrink-0 text-primary" aria-hidden="true" />
-      <div><h2 id="site-navigation-heading" tabindex="-1" class="text-lg font-semibold text-highlighted">{{ menuId === GLOBAL_SITE_MENU_ID ? 'Main navigation' : menu?.name || 'Navigation' }}</h2><p class="mt-1 text-sm text-muted">These links appear wherever this navigation is placed in your layout.</p></div>
-    </div>
+    <h2 id="site-navigation-heading" tabindex="-1" :class="menuId === GLOBAL_SITE_MENU_ID ? 'sr-only' : 'text-sm font-semibold text-highlighted'">{{ menu?.name || 'Main navigation' }}</h2>
     <UAlert v-if="error || !menu" title="Navigation could not be loaded" description="Try again before editing your saved menu." color="error" variant="subtle">
       <template #actions><UButton color="neutral" variant="outline" @click="refresh()">Try again</UButton></template>
     </UAlert>
     <template v-else>
       <UAlert v-if="menu.malformedStoredValue" title="This menu needs repair" description="Open advanced menus to review the saved links before replacing them." color="warning" variant="subtle" />
-      <UFormField label="Add a page or collection" description="Only published pages and public collections are listed.">
+      <UFormField label="Add a page or collection">
         <USelectMenu v-model="selectedDestination" :items="choices" value-key="value" :search-input="{ placeholder: 'Search pages and collections…' }" placeholder="Choose from your CMS…" icon="i-lucide-plus" :loading="optionsPending" :disabled="disabled || full || Boolean(optionsError)" class="w-full" @update:model-value="addDestination" />
       </UFormField>
       <UAlert v-if="optionsError" title="CMS destinations could not be loaded" color="error" variant="subtle"><template #actions><UButton color="neutral" variant="outline" @click="refreshOptions()">Try again</UButton></template></UAlert>
       <p v-if="options && !options.schemas.length && !options.pages.length" class="text-sm text-muted">Publish a <NuxtLink to="/_desk/pages" class="text-primary underline">page</NuxtLink> or make a collection public to add it here.</p>
       <div v-if="!working.items.length" class="border-y border-dashed border-default py-5 text-center">
-        <UIcon name="i-lucide-menu" class="mb-2 size-6 text-dimmed" /><p class="font-medium text-highlighted">Where should readers go?</p><p class="mt-1 text-sm text-muted">Add your first collection or page above.</p>
+        <p class="text-sm text-muted">No links yet</p>
       </div>
       <ol v-else class="divide-y divide-default" aria-label="Main navigation links">
         <li v-for="(item, index) in working.items" :key="item.id" class="flex flex-wrap items-center gap-3 py-3">
-          <div class="min-w-0 flex-1 basis-40">
+          <div class="grid min-w-0 flex-1 basis-40 gap-2 sm:grid-cols-2">
             <UInput v-if="isSiteMenuStaticItem(item)" v-model="item.label" :aria-label="`Menu label ${index + 1}`" :disabled="disabled" maxlength="80" class="w-full" />
             <p v-else class="text-sm font-medium text-highlighted">Automatic links</p>
-            <p class="mt-1.5 break-all text-xs text-muted">{{ menuItemDestinationLabel(item, options) }}<span v-if="isSiteMenuStaticItem(item) && item.children.length"> · {{ item.children.length }} sublinks preserved</span></p>
-            <details v-if="isSiteMenuStaticItem(item)" class="mt-2 text-xs">
-              <summary class="cursor-pointer text-primary">Change destination</summary>
-              <UInput v-if="item.destination.type === 'external'" v-model="item.destination.url" :aria-label="`Website URL for link ${index + 1}`" :disabled="disabled" class="mt-2 w-full" />
-              <UFormField :label="`Destination for link ${index + 1}`" class="mt-2">
-                <USelectMenu :model-value="menuDestinationValue(item.destination)" :items="choices" value-key="value" placeholder="Choose another page or collection" :disabled="disabled || optionsPending || Boolean(optionsError)" class="w-full" @update:model-value="changeDestination(index, $event)" />
-              </UFormField>
-            </details>
+            <template v-if="isSiteMenuStaticItem(item)">
+              <UInput v-if="item.destination.type === 'external'" v-model="item.destination.url" :aria-label="`Website URL for link ${index + 1}`" :disabled="disabled" class="w-full" />
+              <USelectMenu v-else :model-value="menuDestinationValue(item.destination)" :items="choices" value-key="value" :aria-label="`Destination for link ${index + 1}`" placeholder="Page or collection" :disabled="disabled || optionsPending || Boolean(optionsError)" class="w-full" @update:model-value="changeDestination(index, $event)" />
+              <p v-if="item.children.length" class="text-xs text-muted sm:col-span-2">{{ item.children.length }} sublinks</p>
+            </template>
+            <p v-else class="text-xs text-muted">{{ menuItemDestinationLabel(item, options) }}</p>
           </div>
           <div class="flex items-center gap-0.5">
             <UButton icon="i-lucide-arrow-up" color="neutral" variant="ghost" :aria-label="`Move link ${index + 1} up`" :disabled="disabled || index === 0" @click="move(index, -1)" />
@@ -144,10 +139,10 @@ async function save() {
       </details>
       <UAlert v-if="message" :title="message" color="error" variant="subtle" />
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
-        <span class="text-sm text-muted" aria-live="polite">{{ dirty ? 'Unsaved changes' : `${working.items.length} navigation links` }}</span>
+        <span class="text-sm text-muted" aria-live="polite">{{ dirty ? 'Unsaved changes' : '' }}</span>
         <div class="flex gap-2"><UButton v-if="dirty" color="neutral" variant="ghost" :disabled="saving" @click="reset">Discard</UButton><UButton icon="i-lucide-save" :loading="saving" :disabled="disabled || !dirty" @click="save">Save navigation</UButton></div>
       </div>
-      <p class="text-xs text-muted">Need submenus or automatic links? <NuxtLink :to="`/_desk/site/menus/${menuId}`" class="font-medium text-primary underline underline-offset-2">Open advanced menus</NuxtLink></p>
+      <UButton :to="`/_desk/site/menus/${menuId}`" icon="i-lucide-list-tree" color="neutral" variant="link" size="sm">Advanced menus</UButton>
       <span class="sr-only" role="status">{{ announcement }}</span>
     </template>
   </section>

@@ -195,7 +195,6 @@ async function refreshAll() {
   <SiteAdminSection
     section="general"
     title="Site settings"
-    description="Give your site a name and a recognizable identity."
   >
     <template #actions>
       <UButton
@@ -244,7 +243,7 @@ async function refreshAll() {
             <UFormField label="Site name" name="siteName" required>
               <UInput v-model="state.general.siteName" class="w-full" maxlength="120" />
             </UFormField>
-            <UFormField label="Language" name="locale" description="Use en for English or ko-KR for Korean.">
+            <UFormField label="Language" name="locale">
               <UInput v-model="state.general.locale" class="w-full" placeholder="en" />
             </UFormField>
             <UFormField label="Description" name="description" class="sm:col-span-2">
@@ -332,7 +331,6 @@ async function refreshAll() {
           <USwitch
             v-model="modeState.enabled"
             label="Enable Site features"
-            description="Choose layouts and manage navigation in the Site builder."
             :disabled="modeControlsDisabled"
           />
           <div class="flex justify-end border-t border-muted pt-5">
@@ -345,7 +343,6 @@ async function refreshAll() {
 
       <details class="border-t border-default pt-4">
         <summary class="cursor-pointer font-medium text-muted">Advanced & compatibility settings</summary>
-        <p class="mt-2 text-sm text-muted">Optional controls for custom assignments and the built-in fallback.</p>
         <div class="mt-5 space-y-6">
       <section class="space-y-4 border-b border-default pb-5">
         <div class="space-y-1">
@@ -419,7 +416,7 @@ async function refreshAll() {
 
         <UForm :state="state.appearance" class="space-y-5" @submit="saveBuiltInAppearance">
           <div class="grid gap-5 sm:grid-cols-2">
-            <UFormField label="Theme preset" description="Changing the preset applies its complete token bundle.">
+            <UFormField label="Theme preset">
               <USelect
                 :model-value="state.appearance.preset"
                 :items="presetItems"

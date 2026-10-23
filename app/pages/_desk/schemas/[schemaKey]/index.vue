@@ -979,10 +979,7 @@ async function confirmPublish() {
         :title="isNew ? 'New Schema' : `Schema: ${state.schemaKey}`"
       >
         <template #title>
-          <div class="flex flex-col min-w-0">
-            <UBreadcrumb :items="breadcrumbItems" />
-            <span class="text-xs text-muted truncate">Set up the fields editors will use, then publish your changes.</span>
-          </div>
+          <UBreadcrumb :items="breadcrumbItems" />
         </template>
 
         <template #actions>
@@ -1172,27 +1169,14 @@ async function confirmPublish() {
         </UPageList>
       </section>
 
-      <UAlert
-        v-if="!isNew"
-        title="Public presentation is configured in Settings"
-        description="Choose collection and detail behavior, field roles, Layout inheritance, URLs, and discovery metadata without leaving the shared Schema draft."
-        icon="i-lucide-panels-top-left"
-        variant="subtle"
-      >
-        <template #actions>
-          <UButton :to="`/_desk/schemas/${routeKey}/settings`" color="neutral" variant="outline">
-            Open presentation Settings
-          </UButton>
-        </template>
-      </UAlert>
+      <UButton v-if="!isNew" :to="`/_desk/schemas/${routeKey}/settings`" color="neutral" variant="ghost" icon="i-lucide-panels-top-left">
+        Open presentation Settings
+      </UButton>
 
       <fieldset class="min-w-0 space-y-4">
         <legend class="text-sm font-semibold text-highlighted">
           Listing Fields
         </legend>
-        <p class="text-sm text-muted">
-          Choose the fields used for each content row. Common field names are selected automatically.
-        </p>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <UFormField label="Title field">
@@ -1236,7 +1220,6 @@ async function confirmPublish() {
         <div class="overflow-hidden rounded-lg border border-default" aria-label="Listing row preview">
           <div class="flex items-center justify-between gap-3 border-b border-default bg-elevated/40 px-3 py-2">
             <span class="text-xs font-medium text-highlighted">Row preview</span>
-            <span class="text-xs text-muted">Created is always shown</span>
           </div>
           <div class="flex items-center gap-3 px-3 py-3">
             <div class="size-10 shrink-0" aria-hidden="true">
@@ -1259,7 +1242,6 @@ async function confirmPublish() {
             </div>
             <div class="shrink-0 text-right">
               <p class="text-xs font-medium text-muted">Created</p>
-              <p class="text-xs text-dimmed">Local date and time</p>
             </div>
           </div>
         </div>

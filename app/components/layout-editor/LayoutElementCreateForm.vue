@@ -62,7 +62,6 @@ function updateRegion(value: unknown) {
     <UFormField
       name="regionId"
       label="Region"
-      description="Only regions present in this Layout and valid for this element are available."
       required
     >
       <USelect
@@ -79,7 +78,6 @@ function updateRegion(value: unknown) {
       v-if="descriptor.type === 'menu'"
       name="menuSetId"
       label="Menu set"
-      description="The Layout stores only the stable Menu set ID."
       required
     >
       <USelectMenu

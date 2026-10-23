@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   headingTag?: 'h1' | 'h2' | 'h3'
 }>(), {
   initialQuery: '', schemaKeys: () => [], filters: () => [], operator: 'all',
-  autoSearch: false, title: 'Search', description: 'Find something worth reading.', headingTag: 'h1'
+  autoSearch: false, title: 'Search', description: '', headingTag: 'h1'
 })
 const emit = defineEmits<{ submitted: [query: string] }>()
 const input = ref(props.initialQuery)
@@ -57,14 +57,14 @@ watch(() => JSON.stringify([props.schemaKeys, props.filters, props.operator]), (
   <section class="space-y-6" aria-label="Search published content">
     <div>
       <component :is="headingTag" class="text-2xl font-semibold tracking-tight text-highlighted">{{ title }}</component>
-      <p class="mt-2 text-sm text-muted">{{ description }}</p>
+      <p v-if="description" class="mt-2 text-sm text-muted">{{ description }}</p>
     </div>
     <form role="search" class="flex gap-2" @submit.prevent="submit">
       <UInput v-model="input" type="search" icon="i-lucide-search" size="lg" placeholder="Search titles and summaries…" aria-label="Search titles and summaries" class="min-w-0 flex-1" />
       <UButton type="submit" size="lg" :loading="pending">Search</UButton>
     </form>
-    <p role="status" aria-live="polite" class="text-sm text-muted">
-      {{ pending ? 'Searching…' : submitted ? `${items.length} results` : 'Search published titles and summaries.' }}
+    <p role="status" aria-live="polite" :class="pending || submitted ? 'text-sm text-muted' : 'sr-only'">
+      {{ pending ? 'Searching…' : submitted ? `${items.length} results` : '' }}
     </p>
     <UAlert v-if="error" title="Unable to search" description="Please try again." color="error" variant="subtle">
       <template #actions><UButton color="error" variant="soft" @click="execute()">Retry</UButton></template>

@@ -32,7 +32,7 @@ function navigationSaved() {
 </script>
 
 <template>
-  <SiteAdminSection section="overview" title="Site" description="Choose a layout and connect your pages and collections.">
+  <SiteAdminSection section="overview" title="Site">
     <template #actions><UButton to="/" target="_blank" icon="i-lucide-external-link" color="neutral" variant="outline">View site</UButton></template>
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
       <SiteSetupLayoutPicker @preview="previewSelection = $event" @saved="previewRevision++" />
@@ -48,7 +48,7 @@ function navigationSaved() {
     </div>
     <p v-if="menusError" role="alert" class="text-sm text-error">Navigation is unavailable. Reload the page to try again.</p>
     <SiteSetupPreview ref="preview" :selection="previewSelection" :revision="previewRevision" :menus="menus?.items ?? []" @edit-menu="selectMenu" />
-    <USlideover :open="editorOpen" title="Edit navigation" description="Choose where your readers go next." :dismissible="!navigationBusy" :close="!navigationBusy" :ui="{ content: 'w-full sm:max-w-xl' }" @update:open="setEditorOpen" @after:leave="preview?.focus()">
+    <USlideover :open="editorOpen" title="Navigation" :dismissible="!navigationBusy" :close="!navigationBusy" :ui="{ content: 'w-full sm:max-w-xl' }" @update:open="setEditorOpen" @after:leave="preview?.focus()">
       <template #body><SiteSetupNavigation v-if="editorOpen" :key="selectedMenuId" :menu-id="selectedMenuId" @dirty="navigationDirty = $event" @busy="navigationBusy = $event" @saved="navigationSaved" /></template>
     </USlideover>
   </SiteAdminSection>

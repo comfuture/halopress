@@ -170,31 +170,10 @@ async function publish() {
           data-page-starter-choices
         >
           <div class="w-full max-w-3xl space-y-5">
-            <div class="text-center">
-              <h2 class="text-xl font-semibold text-highlighted">How would you like to start?</h2>
-              <p class="mt-1 text-sm text-muted">Choose a blank canvas or a reviewed, fully editable starter page.</p>
-            </div>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UPageCard>
-                <div class="space-y-4">
-                  <UIcon name="i-lucide-file-plus-2" class="size-7 text-primary" />
-                  <div>
-                    <h3 class="font-semibold text-highlighted">Blank page</h3>
-                    <p class="mt-1 text-sm text-muted">Start with an empty paragraph and add only what you need.</p>
-                  </div>
-                  <UButton label="Start blank" icon="i-lucide-arrow-right" block @click="chooseStarter('blank')" />
-                </div>
-              </UPageCard>
-              <UPageCard>
-                <div class="space-y-4">
-                  <UIcon name="i-lucide-panels-top-left" class="size-7 text-primary" />
-                  <div>
-                    <h3 class="font-semibold text-highlighted">Marketing starter</h3>
-                    <p class="mt-1 text-sm text-muted">Use a reviewed hero, features, proof, FAQ, and closing action.</p>
-                  </div>
-                  <UButton label="Use starter page" icon="i-lucide-sparkles" block @click="chooseStarter('starter')" />
-                </div>
-              </UPageCard>
+            <h2 class="text-center text-xl font-semibold text-highlighted">New page</h2>
+            <div class="flex flex-wrap justify-center gap-3">
+              <UButton label="Start blank" icon="i-lucide-file-plus-2" color="neutral" variant="outline" size="xl" @click="chooseStarter('blank')" />
+              <UButton label="Use starter page" icon="i-lucide-panels-top-left" color="neutral" variant="outline" size="xl" @click="chooseStarter('starter')" />
             </div>
           </div>
         </div>

@@ -248,7 +248,7 @@ async function runLifecycleAction() {
 <template>
   <UDashboardPanel id="desk-schemas">
     <template #header>
-      <DeskNavbar title="Schemas" description="Define the content types and fields your team can publish.">
+      <DeskNavbar title="Schemas">
         <template #actions>
           <UButton to="/_desk/schemas/new" icon="i-lucide-plus" aria-label="New Schema">
             <span class="hidden sm:inline">New Schema</span>
@@ -299,7 +299,6 @@ async function runLifecycleAction() {
         >
           <UPageCard
             :title="schema.title || schema.schemaKey"
-            :description="schema.status === 'inactive' ? `Version ${schema.activeVersion} is retained but unavailable` : `Version ${schema.activeVersion} is live`"
             :to="`/_desk/schemas/${schema.schemaKey}`"
             icon="i-lucide-braces"
             :highlight="schema.status === 'inactive'"
@@ -310,7 +309,7 @@ async function runLifecycleAction() {
                 :color="schema.status === 'inactive' ? 'warning' : 'success'"
                 variant="soft"
                 size="sm"
-                :label="schema.status === 'inactive' ? 'Inactive' : 'Active'"
+                :label="`${schema.status === 'inactive' ? 'Inactive' : 'Active'} · v${schema.activeVersion}`"
               />
             </template>
           </UPageCard>

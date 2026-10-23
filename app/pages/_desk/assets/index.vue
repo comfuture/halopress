@@ -54,7 +54,7 @@ watch(files, async (selected) => {
 <template>
   <UDashboardPanel id="desk-assets">
     <template #header>
-      <DeskNavbar title="Assets" description="Upload and manage files you can reuse across your site.">
+      <DeskNavbar title="Assets">
         <template #actions>
           <UModal v-model:open="uploadOpen" title="Upload assets" description="Add new files to the asset library."
             :ui="{ footer: 'justify-end' }">
@@ -62,8 +62,7 @@ watch(files, async (selected) => {
               Upload
             </UButton>
             <template #body>
-              <UFileUpload v-model="files" multiple accept="image/*" label="Upload images"
-                description="Drag & drop or click to select." :disabled="uploading" :interactive="!uploading"
+              <UFileUpload v-model="files" multiple accept="image/*" label="Upload images" :disabled="uploading" :interactive="!uploading"
                 class="w-full min-h-32" />
               <p v-if="uploading" class="text-xs text-muted mt-2">
                 Uploading…

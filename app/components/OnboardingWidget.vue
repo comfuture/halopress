@@ -61,14 +61,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UCard
-    v-if="isVisible"
-    variant="subtle"
-    aria-labelledby="onboarding-widget-title"
-    :ui="{
-      body: 'p-3 sm:p-3'
-    }"
-  >
+  <section v-if="isVisible" aria-labelledby="onboarding-widget-title" class="border-t border-default pt-3 lg:border-t-0 lg:border-l lg:pl-6 lg:pt-0">
     <header class="flex items-start justify-between gap-2">
       <div class="flex min-w-0 items-baseline gap-2">
         <h2 id="onboarding-widget-title" class="truncate text-sm font-semibold text-highlighted">
@@ -165,5 +158,5 @@ onBeforeUnmount(() => {
       <UIcon name="i-lucide-loader-circle" class="size-5 animate-spin text-muted" />
       <span class="sr-only">Loading onboarding status</span>
     </div>
-  </UCard>
+  </section>
 </template>

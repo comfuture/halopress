@@ -21,11 +21,11 @@ defineExpose({ focus: () => frame.value?.focus() })
 </script>
 
 <template>
-  <section aria-labelledby="site-preview-heading">
-    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-      <h2 id="site-preview-heading" class="text-xs text-muted">Your site, in place <span class="ml-2 hidden sm:inline">· Click a navigation area to edit its links.</span></h2>
-      <div class="flex items-center gap-2"><span v-if="loading" class="text-xs text-muted" role="status">Loading…</span><UButton icon="i-lucide-rotate-cw" aria-label="Reload site preview" color="neutral" variant="ghost" size="sm" @click="refreshKey++" /></div>
+  <section aria-label="Site preview" class="relative">
+    <div class="absolute right-2 top-2 z-10 flex items-center gap-2 bg-default/90">
+      <span v-if="loading" class="px-2 text-xs text-muted" role="status">Loading…</span>
+      <UButton icon="i-lucide-rotate-cw" aria-label="Reload site preview" color="neutral" variant="ghost" size="sm" @click="refreshKey++" />
     </div>
-    <iframe ref="frame" :src="source" title="Interactive site layout preview" class="h-[calc(100dvh-15rem)] min-h-96 w-full border border-default bg-default" @load="loading = false" />
+    <iframe ref="frame" :src="source" title="Interactive site layout preview" class="h-[calc(100dvh-12rem)] min-h-96 w-full border border-default bg-default" @load="loading = false" />
   </section>
 </template>

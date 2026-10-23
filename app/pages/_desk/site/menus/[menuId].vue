@@ -363,7 +363,6 @@ async function runPreview() {
   <SiteAdminSection
     section="menus"
     title="Edit menu"
-    description="Advanced navigation: arrange links, submenus, and automatic lists."
   >
     <template #actions>
       <SiteMenuItemCreateModal
@@ -392,11 +391,6 @@ async function runPreview() {
     </template>
 
     <div class="space-y-6">
-      <div class="border-b border-default pb-4 text-sm leading-relaxed">
-        <p class="font-medium text-highlighted">Build the links readers will use</p>
-        <p class="mt-1 text-muted">Add a single link to a collection or page. For a list that updates as you publish, open Advanced when adding a link. Preview the result below; if it is empty, check that content is published and the collection is public. Lists that follow the current page need an example page selected.</p>
-        <UButton to="/_desk/site" variant="link" class="mt-2 px-0">Edit navigation on the site preview</UButton>
-      </div>
       <UButton to="/_desk/site/menus" icon="i-lucide-arrow-left" color="neutral" variant="ghost">
         Back to menu sets
       </UButton>
@@ -499,9 +493,6 @@ async function runPreview() {
             <div>
               <div>
                 <h3 id="menu-items-heading" class="font-semibold text-highlighted">Menu items</h3>
-                <p class="text-sm text-muted">
-                  Select a summary to edit it. Drag with pointer or touch, or use keyboard move controls.
-                </p>
               </div>
             </div>
 
@@ -557,8 +548,7 @@ async function runPreview() {
             <template #left>
               <div>
                 <h3 id="menu-preview-heading" class="font-semibold text-highlighted">What readers will see</h3>
-                <p class="text-sm text-muted">Check your unsaved links here. Automatic lists use published content; an example page lets you test links that follow the page being read.</p>
-              </div>
+                </div>
             </template>
             <template #right>
               <UButton
@@ -575,7 +565,7 @@ async function runPreview() {
           </UDashboardToolbar>
 
           <div class="grid min-w-0 gap-3 sm:grid-cols-2">
-            <UFormField label="Orientation" description="Check links as a horizontal row or a vertical sidebar list.">
+            <UFormField label="Orientation" >
               <USelect
                 v-model="previewOrientation"
                 :items="orientationItems"
@@ -699,7 +689,6 @@ async function runPreview() {
           v-model:open="mobileEditorOpen"
           side="right"
           :title="selectedSelection ? `Edit ${siteMenuAuthoredItemLabel(selectedSelection.item) || 'menu item'}` : 'Edit menu item'"
-          description="Update the selected link without leaving the ordered menu preview."
           :ui="{ content: 'w-full max-w-xl', body: 'min-h-0 overflow-y-auto' }"
           @after:leave="handleMobileEditorAfterLeave"
         >

@@ -14,12 +14,9 @@ const itemPath = (item: HalopressItem) => item.publicPath || `/${item.schemaKey}
 </script>
 
 <template>
-  <UContainer class="py-12 sm:py-20">
-    <header class="mb-12 grid gap-6 border-b border-default pb-10 md:grid-cols-[1fr_auto] md:items-end">
+  <UContainer class="py-8 sm:py-10">
+    <header class="mb-8 grid gap-6 border-b border-default pb-8 md:grid-cols-[1fr_auto] md:items-end">
       <div class="max-w-3xl">
-        <p class="mb-4 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-primary">
-          <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" /> The latest
-        </p>
         <h1 class="text-4xl font-semibold tracking-tight text-highlighted sm:text-6xl">{{ presentation.general.siteName }}</h1>
         <p v-if="presentation.general.description" class="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{{ presentation.general.description }}</p>
       </div>
@@ -40,24 +37,18 @@ const itemPath = (item: HalopressItem) => item.publicPath || `/${item.schemaKey}
         </div>
         <div v-if="!items.length" class="rounded-xl border border-dashed border-default px-8 py-16 text-center">
           <UIcon name="i-lucide-book-open" class="mb-4 size-8 text-dimmed" />
-          <h2 class="text-xl font-semibold text-highlighted">The next story starts here.</h2>
-          <p class="mt-3 text-sm text-muted">Published stories will appear here. Check back soon.</p>
+          <h2 class="text-xl font-semibold text-highlighted">No stories published yet</h2>
         </div>
       </section>
       <aside class="space-y-8 border-t border-default pt-8 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0" aria-label="Browse collections">
         <div>
-          <h2 class="mb-4 text-xs font-semibold uppercase tracking-widest text-muted">Explore collections</h2>
+          <h2 class="mb-4 text-sm font-medium text-highlighted">Collections</h2>
           <nav class="divide-y divide-default" aria-label="Collections">
             <NuxtLink v-for="schema in schemas" :key="schema.schemaKey" :to="`/${schema.schemaKey}/`" class="group flex items-center justify-between gap-3 py-4 font-medium text-highlighted transition-colors hover:text-primary">
               {{ schema.title }}<UIcon name="i-lucide-arrow-up-right" class="size-4 text-dimmed group-hover:text-primary" />
             </NuxtLink>
           </nav>
           <p v-if="!schemas.length" class="text-sm leading-relaxed text-muted">Collections will appear as new stories are published.</p>
-        </div>
-        <div class="rounded-xl bg-elevated/50 p-5">
-          <UIcon name="i-lucide-rss" class="mb-3 size-5 text-primary" />
-          <h2 class="text-sm font-medium text-highlighted">A space for good stories.</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Thoughtfully written. Simply published.</p>
         </div>
       </aside>
     </div>

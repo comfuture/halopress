@@ -66,7 +66,7 @@ describe('Settings navigation and ownership', () => {
     expect(access).toContain('<SettingsAuthenticationPanel')
     expect(access).toContain('<SettingsMembershipPanel')
     expect(operations).toContain('section="operations"')
-    expect(operations).toContain('Articles and their public listings are saved together.')
+    expect(operations).toContain('to="/_desk/content"')
   })
 
   it('keeps authentication and membership APIs independent inside one workflow', async () => {
@@ -132,7 +132,8 @@ describe('Settings navigation and ownership', () => {
     expect(desk).toContain('useDeskColorMode()')
     expect(desk).not.toContain('useSitePresentation()')
     expect(desk).not.toContain('presentation.value.appearance.colorMode')
-    expect(preferences).toContain('does not change Site Themes')
-    expect(preferences).toContain('<ClientOnly>')
+    expect(preferences).toContain('useDeskColorMode()')
+    expect(preferences).toContain('v-model="preference"')
+    expect(preferences).not.toContain('useSitePresentation')
   })
 })

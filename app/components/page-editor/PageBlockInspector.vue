@@ -211,11 +211,8 @@ function resetAdvanced() {
   <section aria-labelledby="page-editor-properties" class="flex h-full min-h-0 flex-col">
     <div class="border-b border-muted px-4 py-3">
       <h2 id="page-editor-properties" class="text-sm font-semibold text-highlighted">
-        Inspector
+        {{ attrs ? label || 'Block' : 'Inspector' }}
       </h2>
-      <p class="mt-1 text-xs text-muted">
-        {{ attrs ? `Editing ${label || attrs.component}` : 'Select a block on the canvas.' }}
-      </p>
     </div>
 
     <div v-if="!attrs" class="p-4 text-sm text-muted">

@@ -131,7 +131,6 @@ async function discardAndReload() {
   <SiteAdminSection
     section="themes"
     title="Appearance"
-    description="Choose a starting style, then adjust the details you care about."
   >
     <template #actions>
       <UButton
@@ -197,7 +196,6 @@ async function discardAndReload() {
         >
           <fieldset class="space-y-3 border-b border-default pb-4">
             <legend class="font-semibold text-highlighted">Choose a starting style</legend>
-            <p class="text-sm text-muted">Apply a coordinated set of colors and type. Your changes go live when you save.</p>
             <div class="flex flex-wrap gap-2">
               <UButton v-for="(preset, key) in SITE_THEME_PRESETS" :key="key" type="button" :aria-pressed="matchesStartingStyle(key)" :color="matchesStartingStyle(key) ? 'primary' : 'neutral'" :variant="matchesStartingStyle(key) ? 'soft' : 'outline'" :disabled="saving || Boolean(error)" @click="applyStartingStyle(key)">{{ preset.label }}</UButton>
             </div>
@@ -207,7 +205,6 @@ async function discardAndReload() {
             <UFormField
               name="colorMode"
               label="Default color mode"
-              description="Follow the visitor's device, or always use light or dark colors."
               required
             >
               <USelect
@@ -263,13 +260,13 @@ async function discardAndReload() {
           <fieldset class="space-y-3 border-b border-default pb-4">
             <legend class="text-base font-semibold text-highlighted">Typography</legend>
             <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField name="typography.bodyFontFamily" label="Body font family" description="Predefined local and system stacks never load a remote font." required>
+              <UFormField name="typography.bodyFontFamily" label="Body font family" required>
                 <USelect v-model="working.typography.bodyFontFamily" :items="fontOptions" value-key="value" class="w-full" />
               </UFormField>
-              <UFormField name="typography.headingFontFamily" label="Heading font family" description="Headings use a separate safe local or system stack." required>
+              <UFormField name="typography.headingFontFamily" label="Heading font family" required>
                 <USelect v-model="working.typography.headingFontFamily" :items="fontOptions" value-key="value" class="w-full" />
               </UFormField>
-              <UFormField name="typography.fontSizeBase" label="Base size (rem / 1em)" description="Defines the root size used by portable content." required>
+              <UFormField name="typography.fontSizeBase" label="Base size (rem / 1em)" required>
                 <UInputNumber v-model="working.typography.fontSizeBase" :min="0.875" :max="1.25" :step="0.0625" class="w-full" />
               </UFormField>
               <UFormField name="typography.lineHeightBody" label="Body line height" required>
