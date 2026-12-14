@@ -524,6 +524,10 @@ describe('public dynamic Site menu resolution', () => {
       expect(resolved.document.items.map(item => [item.label, item.to])).toEqual([
         ['News', '/article?category=news'], ['Guide', '/article?category=guide']
       ])
+      const combined = dynamicDocument({ ...source, values: ['news', 'guide'], combinedLabel: 'Read both' })
+      expect((await resolvePublicMenuDocument(publicEvent(), combined, context())).document.items)
+        .toMatchObject([{ label: 'Read both', to: '/article?category=guide&category=news' }])
+      expect(await validateSiteMenuDynamicSources(fixture.db, dynamicDocument({ ...source, combinedLabel: 'No choices' }))).toHaveLength(1)
       const subset = dynamicDocument({ ...source, values: ['guide'] })
       const nested = siteMenuDocumentSchema.parse({ version: 1, items: [{
         id: 'parent', label: 'News', destination: { type: 'home' }, children: subset.items

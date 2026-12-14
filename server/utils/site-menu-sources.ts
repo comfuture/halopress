@@ -1,10 +1,13 @@
 import type { H3Event } from 'h3'
 import { and, asc, desc, eq, inArray, isNotNull, ne, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 
+import { collectionHref } from '../../shared/collection-filters'
 import { publicParentPath } from '../../shared/public-routing'
 import {
   isSiteMenuDynamicItem,
   SITE_MENU_MAX_SOURCE_RESULTS,
+  SITE_MENU_MAX_EXACT_SET_VALUES,
+  resolvedSiteMenuTargetSchema,
   SITE_MENU_MAX_ITEMS,
   SITE_MENU_MAX_CHILDREN,
   type SiteMenuChild,
@@ -56,7 +59,7 @@ type SearchConfigRow = typeof searchConfigTable.$inferSelect
 export type SiteMenuSourceCandidate = {
   sourceId: string
   documentKind: 'content' | 'page' | 'schema'
-  option?: { key: string, value: string }
+  option?: { key: string, values: string[] }
   documentId: string
   schemaKey?: string
   label: string
@@ -423,11 +426,21 @@ function resolveFieldOptions(
     throw new InvalidSiteMenuSourceError('Use distinct field values')
   }
   if (values.length > SITE_MENU_MAX_SOURCE_RESULTS) throw new InvalidSiteMenuSourceError('Choose a smaller subset of options')
-  return values.map(value => {
+  const selected = values.map(value => {
     const option = options.get(value)
     if (!option || !value.trim() || value.length > 256) throw new InvalidSiteMenuSourceError('Replace removed or invalid options')
-    return { key: field.key, label: boundedLabel(option.label || value), value }
+    return { key: field.key, label: boundedLabel(option.label || value), values: [value] }
   })
+  if (source.combinedLabel && (!source.values || values.length > SITE_MENU_MAX_EXACT_SET_VALUES)) {
+    throw new InvalidSiteMenuSourceError('Choose up to 10 options for one link')
+  }
+  const links = source.combinedLabel ? [{ key: field.key, label: source.combinedLabel, values }] : selected
+  for (const link of links) {
+    if (!resolvedSiteMenuTargetSchema.safeParse(collectionHref(source.schemaKey, { [field.key]: link.values })).success) {
+      throw new InvalidSiteMenuSourceError('This link is too long. Choose fewer options.')
+    }
+  }
+  return links
 }
 
 export async function validateSiteMenuDynamicSources(
@@ -788,9 +801,9 @@ export async function resolveSiteMenuDynamicSources(args: {
       if (item.source.type === 'fieldOptions') {
         const source = item.source
         const candidates: SiteMenuSourceCandidate[] = resolveFieldOptions(source, preparedSchemaByKey.get(source.schemaKey))
-          .map(({ key, label, value }) => ({
+          .map(({ key, label, values }) => ({
             sourceId: item.id, documentKind: 'schema', documentId: source.schemaKey,
-            option: { key, value }, label, icon: source.icon, badge: source.badge
+            option: { key, values }, label, icon: source.icon, badge: source.badge
           }))
         return { item, candidates, diagnostic: diagnostic(item, 'ready', candidates.length, `Resolved ${candidates.length} field options.`) }
       }

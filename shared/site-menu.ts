@@ -131,6 +131,7 @@ export const siteMenuSourceSchema = z.discriminatedUnion('type', [
   z.object({
     version: z.literal(1),
     type: z.literal('fieldOptions'),
+    combinedLabel: z.string().trim().min(1).max(80).optional(),
     schemaKey: siteMenuSchemaKeySchema,
     fieldId: siteMenuFieldIdSchema,
     values: z.array(z.string().min(1).max(256)).min(1).max(SITE_MENU_MAX_SOURCE_RESULTS).optional(),

@@ -836,7 +836,7 @@ function resolveDynamicLeaves(args: {
     const route = args.publicRouteMap.get(routeIdentityKey(candidate.documentKind, candidate.documentId))
     if (!route || (candidate.documentKind === 'content' && route.schemaKey !== candidate.schemaKey)) continue
     const to = candidate.documentKind === 'schema' && candidate.option
-      ? collectionHref(route.documentId, { [candidate.option.key]: [candidate.option.value] })
+      ? collectionHref(route.documentId, { [candidate.option.key]: candidate.option.values })
       : route.path
     const identity = dynamicResultIdentity(args.item.id, candidate.documentKind, candidate.option ? to : candidate.documentId)
     if (args.staticIds.has(identity) || args.staticValues.has(identity)

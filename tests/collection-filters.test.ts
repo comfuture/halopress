@@ -41,9 +41,10 @@ describe('automatic collection URLs', () => {
       version: 1,
       items: [{ id: 'a', label: 'Topics', value: 'a', to: '/', children: ['foo', 'bar', 'f'].map(value => ({
         id: value, label: value, value, to: '/article?topic=' + value
-      })) }]
+      })) }, { id: 'all', label: 'All', value: 'all', to: '/article', children: [] }]
     }, '/article?topic=bar&topic=foo&region=seoul')
     expect(menu[0]?.active).toBe(true)
+    expect(menu[1]?.active).toBe(false)
     expect(menu[0]?.children?.map(item => item.active)).toEqual([true, true, false])
     expect(menu[0]?.children?.[0]?.external).toBe(false)
   })

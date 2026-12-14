@@ -1429,6 +1429,33 @@ async function assertSiteTemplates(origin) {
   assert.ok(html.includes('한강을 따라 달리는 첫 마라톤') && html.includes('/bulletin?category=sports'))
   assert.ok(html.includes('/branding/content-lists.js'))
   assert.ok(!html.includes('작은 도서관'))
+  const weekly = await post('/api/page', {
+    title: 'Weekly', publicPath: '/weekly',
+    content: { type: 'doc', content: [{
+      type: 'contentList',
+      attrs: {
+        id: 'weekly', schemaKey: 'bulletin', limit: 2, navigation: 'pages',
+        placements: [
+          { id: 'note', after: 1, kind: 'text', text: 'From the editor' },
+          { id: 'feature', after: 1, kind: 'page', pageId: active.pageIds.sports }
+        ]
+      }
+    }] }
+  })
+  await post('/api/page/' + weekly.id + '/publish', { revision: 1 })
+  const first = await (await fetch(origin + '/weekly')).text()
+  assert.match(first, /From the editor[\s\S]*현장 소식/)
+  const next = first.match(/data-feed-page rel="next" href="([^"]+)"/)?.[1]
+  assert.ok(next)
+  const nextUrl = new URL(next, origin + '/weekly')
+  assert.equal(nextUrl.pathname, '/weekly')
+  assert.ok(nextUrl.searchParams.has('list.weekly'))
+  const second = await (await fetch(nextUrl)).text()
+  assert.doesNotMatch(second, /From the editor|현장 소식/)
+  assert.match(second, /data-feed-page rel="prev"/)
+  const invalid = await fetch(origin + '/bulletin?category=missing', { method: 'HEAD' })
+  assert.equal(invalid.status, 400)
+  assert.match(invalid.headers.get('cache-control'), /private/)
   const restored = await post(base + '/rollback', { token: active.token })
   assert.equal(restored.active, null)
   assert.ok(!(await (await fetch(origin)).text()).includes('data-design="newspaper"'))

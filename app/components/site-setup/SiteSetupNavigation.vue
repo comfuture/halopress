@@ -23,7 +23,7 @@ function optionSource(source: Extract<SiteMenuSource, { type: 'fieldOptions' }>)
   const schema = options.value?.schemas.find(item => item.schemaKey === source.schemaKey)
   const field = schema?.fields.find(item => item.fieldId === source.fieldId && item.kind === 'enum' && item.filterable)
   const label = field ? [schema?.label, field.label].join(' · ') : 'Check the published field'
-  return { field, label, count: source.values?.length ?? field?.enumValues.length ?? 0 }
+  return { field, label, count: source.combinedLabel != null ? 1 : source.values?.length ?? field?.enumValues.length ?? 0 }
 }
 function available(items: SiteMenuChild[], limit: number, editing?: string) {
   const used = items.reduce((sum, item) => {
@@ -38,7 +38,9 @@ const groupCapacity = computed(() => targetParent.value
   : available(working.value.items, SITE_MENU_MAX_ITEMS))
 const canAddGroup = computed(() => {
   if (!grouping.value) return false
-  const { field, count } = optionSource(grouping.value)
+  const group = grouping.value
+  if (group.combinedLabel != null && (!group.combinedLabel.trim() || !group.values?.length || group.values.length > 10)) return false
+  const { field, count } = optionSource(group)
   return Boolean(field && !field.filterIssue && count && count <= groupCapacity.value)
 })
 function startGroup() {
@@ -157,7 +159,7 @@ async function save() {
           <USelect v-model="parent" :items="parentItems" class="w-full" />
         </UFormField>
         <div class="flex gap-2">
-          <UButton :disabled="!canAddGroup || disabled" @click="addGroup">Add links</UButton>
+          <UButton :disabled="!canAddGroup || disabled" @click="addGroup">{{ grouping.combinedLabel != null ? 'Add link' : 'Add links' }}</UButton>
           <UButton variant="ghost" color="neutral" @click="grouping = undefined">Cancel</UButton>
         </div>
       </section>
