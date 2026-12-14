@@ -13,9 +13,8 @@ type Body = { id: string, content: unknown }
 export type ListStory = Pick<Result['items'][number], 'path' | 'title' | 'description' | 'category' | 'image' | 'createdAt'>
 
 export function renderListStory(row: ListStory) {
-  const image = row.image && /^\/assets\/[\w-]+\/raw$/.test(row.image)
-    ? `<img loading="lazy" src="${escape(row.image)}" alt="">`
-: ''
+  const imagePath = row.image && /^\/assets\/[\w-]+\/raw$/.test(row.image) && row.image
+  const image = imagePath ? `<img loading="lazy" src="${escape(imagePath)}" alt="">` : ''
   const date = row.createdAt.toISOString().slice(0, 10)
   return `<a class="halo-story" href="${escape(publicPathToHref(row.path))}">${image}<div>
     <small>${row.category ? escape(row.category) + ' · ' : ''}<time datetime="${date}">${date}</time></small>
@@ -61,7 +60,7 @@ async function renderList(ctx: Context, list: ContentList, options: StandaloneOp
       if (slot.kind === 'banner' && ctx.assets.has(slot.assetId)) html = banner(slot)
       if (slot.kind === 'page' && path.length <= 3 && !path.includes(slot.pageId)) {
         const target = ctx.pages.get(slot.pageId)
-        if (target) {
+        if (target?.content) {
           const prefix = 'insert-' + createHash('sha256').update(JSON.stringify([path, list.id, slot.id])).digest('hex').slice(0, 24)
           html = await renderBody(ctx, target, { ...options, headingIdPrefix: prefix }, [...path, target.id], preview)
           html = html.replace(/<(\/?)(h1)(?=[ >])/g, '<$1h2')
@@ -86,7 +85,7 @@ async function renderBody(ctx: Context, body: Body, options: StandaloneOptions &
       const invalid = error instanceof Error && error.message === 'Invalid Content List cursor'
       const text = invalid ? 'Invalid page.' : 'Stories are temporarily unavailable.'
       const retry = invalid ? 'Start over' : 'Retry'
-      fragments.set(list.id, renderListShell(list, `<p role="status">${text} <a href="?">${retry}</a></p>`, path.length > 1))
+      fragments.set(list.id, renderListShell(list, `<p role="status">${text} <a href="${escape(ctx.resetHref(list))}">${retry}</a></p>`, path.length > 1))
     }
   }
   return createPortablePageRenderingForStandaloneV2(body.content, options, fragments).html

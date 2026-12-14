@@ -23,10 +23,10 @@ type Story = Pick<typeof listing.$inferSelect, 'contentId' | 'title' | 'descript
   category: string | null
 }
 
-async function loadPages(db: Db, ids: string[]) {
+async function loadPages(db: Db, ids: string[], includeBodies = true) {
   if (!ids.length) return []
   const rows: { id: string, path: string, json: string }[] = await db.select({
-    id: page.id, path: publicRoute.path, json: publicationRevision.contentJson
+    id: page.id, path: publicRoute.path, json: includeBodies ? publicationRevision.contentJson : sql`'null'`
   }).from(page)
     .innerJoin(publicationRevision, and(
       eq(publicationRevision.id, page.publishedRevisionId),
@@ -43,6 +43,7 @@ async function loadPages(db: Db, ids: string[]) {
 // Preview and publication reject broken references. Live reads omit a withdrawn insert.
 async function resources(db: Db, root: PageBody, strict: boolean) {
   const pages = new Map<string, PageReference>()
+  const moreIds = new Set<string>()
   const assetIds = new Set<string>()
   const keys = new Set<string>()
   const filtered = new Set<string>()
@@ -54,7 +55,7 @@ async function resources(db: Db, root: PageBody, strict: boolean) {
       for (const list of contentLists(body.content)) {
         keys.add(list.schemaKey)
         if (list.filters.length) filtered.add(list.schemaKey)
-        if (list.morePageId) ids.add(list.morePageId)
+        if (list.morePageId) moreIds.add(list.morePageId)
         for (const slot of list.placements) {
           if (slot.kind === 'banner') assetIds.add(slot.assetId)
           if (slot.kind === 'page') ids.add(slot.pageId)
@@ -69,6 +70,11 @@ async function resources(db: Db, root: PageBody, strict: boolean) {
     for (const id of next) visited.add(id)
     for (const body of loaded) pages.set(body.id, body)
   }
+  // A More destination is a link. It must not consume the linked Page's
+  // resources or cause a false embed cycle.
+  const links = [...moreIds].filter(id => !pages.has(id))
+  if (links.length > 12) throw badRequest('Too many More links')
+  for (const link of await loadPages(db, links, false)) pages.set(link.id, link)
   let nodes = 0
   let count = 0
   function walk(body: PageBody, path: string[]) {
@@ -181,9 +187,9 @@ async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cur
     contentId: listing.contentId, title: listing.title, description: listing.description, image: listing.image,
     createdAt: listing.createdAt, path: publicRoute.path,
     category: labelId
-? sql<string | null>`(select text from content_search_data where content_id = ${listing.contentId}
+      ? sql<string | null>`(select text from content_search_data where content_id = ${listing.contentId}
       and projection_scope = 'published' and field_id = ${labelId})`
-: sql`null`
+      : sql`null`
   }).from(listing)
     .innerJoin(content, and(eq(content.id, listing.contentId), eq(content.schemaKey, listing.schemaKey)))
     .innerJoin(publicationRevision, and(eq(publicationRevision.id, content.publishedRevisionId),
@@ -195,15 +201,28 @@ async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cur
       eq(listing.schemaKey, list.schemaKey), eq(listing.projectionScope, 'published'),
       eq(listing.status, 'published'), ne(content.status, 'deleted'), ...conditions,
       cursor
-? or(cmp(listing.createdAt, new Date(cursor[2])),
-        and(eq(listing.createdAt, new Date(cursor[2])), cmp(listing.contentId, cursor[3])))
-: undefined
+        ? or(
+            cmp(listing.createdAt, new Date(cursor[2])),
+            and(eq(listing.createdAt, new Date(cursor[2])), cmp(listing.contentId, cursor[3]))
+          )
+        : undefined
     )).orderBy(order(listing.createdAt), order(listing.contentId)).limit(list.limit + 1).offset(list.skip)
   return rows
 }
 
 export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false) {
-  const data = await resources(db, root, preview)
+  let data: Resources
+  try {
+    data = await resources(db, root, preview)
+  } catch (error) {
+    // A separately republished insert can push the enclosing Page over its
+    // budget. Drop embeds on this request while preserving the Page's own feeds.
+    if (preview || !(error instanceof Error) || !('statusCode' in error) || error.statusCode !== 400) throw error
+    const content = contentLists(root.content).map(list => ({
+      type: 'contentList', attrs: { ...list, placements: list.placements.filter(slot => slot.kind !== 'page') }
+    }))
+    data = await resources(db, { ...root, content: { type: 'doc', content } }, false)
+  }
   const cache = new Map<string, Promise<Story[]>>()
   async function query(list: ContentList, embedded: boolean) {
     const { label, more } = resolveSource(data, list)
@@ -230,7 +249,7 @@ export async function prepareLists(db: Db, root: PageBody, url: URL, preview = f
       else if (row && (forward !== reverse ? hasMore : cursor)) {
         href.searchParams.set(param, JSON.stringify([scope, direction, row.createdAt.getTime(), row.contentId]))
       } else return
-      return href.search + '#feed-' + list.id
+      return (href.search || '?') + '#feed-' + list.id
     }
     const target = list.morePageId && data.pages.get(list.morePageId)
     return {
@@ -238,5 +257,10 @@ export async function prepareLists(db: Db, root: PageBody, url: URL, preview = f
       more: list.morePageId ? (target ? publicPathToHref(target.path) : undefined) : more
     }
   }
-  return { ...data, query }
+  function resetHref(list: ContentList) {
+    const href = new URL(url)
+    href.searchParams.delete('list.' + list.id)
+    return (href.search || '?') + '#feed-' + list.id
+  }
+  return { ...data, query, resetHref }
 }

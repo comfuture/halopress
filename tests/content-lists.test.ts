@@ -4,7 +4,7 @@ import { contentListSchema, contentLists } from '../shared/content-list'
 import { normalizePageContent } from '../server/cms/page-content'
 import { extractDocumentAssetIds } from '../server/cms/asset-refs'
 import { prepareLists, validatePageLists } from '../server/cms/content-lists'
-import { renderPageWithLists } from '../server/site/content-lists'
+import { previewList, renderPageWithLists } from '../server/site/content-lists'
 import { createStandalonePageRendering } from '../server/utils/standalone-document-renderer'
 import { runMigrations } from '../server/utils/install'
 import {
@@ -170,5 +170,41 @@ describe('published Page lists', () => {
       { ...node, attrs: { ...list, placements: [] } }
     ] } })).rejects.toThrow(/publicly readable/)
     expect(await renderPageWithLists(db, body, { origin }, initial)).not.toContain('/post/post-22')
+  })
+
+  it('previews the same filtered fragment as the published reader and tracks publication changes', async () => {
+    const { db } = fixture
+    const preview = await previewList(db, list, { origin })
+    const html = await renderPageWithLists(db, body, { origin }, new URL('/news', origin))
+    // Page-scoped cursors and heading anchors differ between preview and the published Page.
+    const entries = (value: string) => value.match(/href="\/post\/post-\d+"/g)
+    expect(entries(html)).toHaveLength(10)
+    expect(entries(html)).toEqual(entries(preview))
+    expect(preview).toContain('Published feature')
+    expect(preview).toContain('Advertisement')
+    await db.update(content).set({ publishedRevisionId: null }).where(eq(content.id, 'post-22'))
+    await db.update(contentSearchData).set({ text: 'arts' }).where(eq(contentSearchData.contentId, 'post-21'))
+    await db.update(asset).set({ status: 'uploading' })
+    const next = await renderPageWithLists(db, body, { origin }, initial)
+    expect(next).not.toContain('post-22')
+    expect(next).not.toContain('post-21')
+    expect(next).not.toContain('Advertisement')
+    expect(next).toContain('post-20')
+    await expect(previewList(db, list, { origin })).rejects.toThrow(/ready image/)
+  })
+
+  it('retains the other list cursor on failure and isolates incompatible selections', async () => {
+    const { db } = fixture
+    const first = await prepareLists(db, body, initial)
+    const url = new URL((await first.query(list, false)).next!, initial)
+    const other = { ...list, id: 'other', filters: [{ ...filter, values: ['removed'] }] }
+    const mixed = { ...body, content: { type: 'doc', content: [node, { ...node, attrs: other }] } }
+    await expect(validatePageLists(db, mixed)).rejects.toThrow(/valid options/)
+    const rendered = await renderPageWithLists(db, mixed, { origin }, url)
+    expect(rendered).toContain('temporarily unavailable')
+    expect(rendered).toContain('list.latest=')
+    expect(rendered).toContain('post-12')
+    expect(rendered).not.toContain('post-22')
+    expect(rendered).not.toContain('post-23')
   })
 })
