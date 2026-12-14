@@ -158,6 +158,52 @@ describe('published Page lists', () => {
     expect(queries.filter(sql => sql.includes('join "content"'))).toHaveLength(1)
   })
 
+  it('accepts repeated enum choices in exact mode and uses the collection option length limit', async () => {
+    const { db } = fixture
+    await db.update(searchConfig).set({ searchMode: 'exact' })
+    await validatePageLists(db, body)
+    const preview = await previewList(db, list, { origin })
+    expect(preview).toContain('post-22')
+    expect(preview).toContain('post-21')
+    expect(preview).not.toContain('post-23')
+    const accepts = (size: number) => contentListSchema.safeParse({
+      ...list, schemaKey: '1news', filters: [{ ...filter, values: ['가'.repeat(size)] }]
+    }).success
+    expect(accepts(256)).toBe(true)
+    expect(accepts(257)).toBe(false)
+  })
+
+  it('rechecks embedded sources at publication without inspecting More destinations', async () => {
+    const { db } = fixture
+    const broken = { ...list, filters: [{ ...filter, values: ['removed'] }], placements: [] }
+    await db.update(publicationRevision).set({ contentJson: JSON.stringify({
+      type: 'doc', content: [{ ...node, attrs: broken }]
+    }) }).where(eq(publicationRevision.id, 'approved'))
+    await expect(validatePageLists(db, body)).rejects.toThrow(/valid options/)
+    const link = { ...list, navigation: 'more', morePageId: 'feature', placements: [] }
+    await expect(validatePageLists(db, {
+      ...body, content: { type: 'doc', content: [{ ...node, attrs: link }] }
+    })).resolves.toBeUndefined()
+  })
+
+  it('scopes nested heading IDs to each embedding path through a repeated Page', async () => {
+    const { db } = fixture
+    await db.insert(page).values({ ...times, id: 'insert', contentJson: '{}', publishedRevisionId: 'embedded' })
+    await db.insert(publicRoute).values({
+      ...times, documentKind: 'page', documentId: 'insert', routeKind: 'canonical', path: '/insert'
+    })
+    await db.insert(publicationRevision).values({
+      id: 'embedded', documentKind: 'page', documentId: 'insert', createdAt: now,
+      contentJson: JSON.stringify(body.content)
+    })
+    const placements = [1, 2].map(after => ({ id: 'slot-' + after, kind: 'page', pageId: 'insert', after }))
+    const root = { ...body, content: { type: 'doc', content: [{ ...node, attrs: { ...list, placements } }] } }
+    const html = await renderPageWithLists(db, root, { origin }, initial)
+    const ids = Array.from(html.matchAll(/id="(insert-[^"]+)"/g), match => match[1])
+    expect(ids).toHaveLength(2)
+    expect(new Set(ids).size).toBe(2)
+  })
+
   it('rejects unpublishable references and omits withdrawn inserts without exposing private content', async () => {
     const { db } = fixture
     await db.update(publicationRevision).set({ contentJson: JSON.stringify(body.content) }).where(eq(publicationRevision.id, 'approved'))

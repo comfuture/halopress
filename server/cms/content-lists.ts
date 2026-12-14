@@ -138,7 +138,6 @@ function resolveSource(data: Resources, list: ContentList) {
     const config = source.configs.find(c => c.fieldId === fieldId)
     const field = source.fields.find(f => f.fieldId === fieldId)
     if (!config || !field || field.kind !== 'enum' || config.fieldKey !== field.key
-      || (values.length > 1 && config.searchMode !== 'exact_set')
       || !field.enumValues?.length || values.some(value => coerceSearchValue(field, value) !== value)) {
       throw badRequest('Choose published filterable fields and valid options')
     }
@@ -155,7 +154,12 @@ function resolveSource(data: Resources, list: ContentList) {
 export async function validatePageLists(db: Db, root: PageBody) {
   if (!contentLists(root.content).length) return
   const data = await resources(db, root, true)
-  for (const list of contentLists(root.content)) resolveSource(data, list)
+  // Link-only targets have no body loaded. Check each distinct embedded
+  // Page too, even if its placement currently falls beyond the last result.
+  for (const body of [root, ...data.pages.values()]) {
+    if (body.content == null) continue
+    for (const list of contentLists(body.content)) resolveSource(data, list)
+  }
 }
 
 const cursorShape = z.tuple([z.string(), z.enum(['next', 'prev']), z.number().int().safe(), z.string().min(1).max(128)])

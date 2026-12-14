@@ -4,9 +4,10 @@ In **Desk → Pages**, create a Page and choose its permalink in **Page settings
 In the editor, choose **Blocks → Content List** or type `/Content List`.
 Choose **Edit list**, then select a collection. Add a filter to restrict the
 stories to a published enum option. A field must have filtering enabled in the
-Schema. Use exact-set filtering when the list needs several options from
-one field. Options within a field match any value, while separate fields
-must all match.
+Schema. Selecting several options matches any of them, even on a single-choice
+field. Separate fields must all match. If previous Schema versions had
+filtering disabled, republish affected stories under the current Schema
+before filtering on that field.
 
 ## Editorial recipes
 

@@ -8,6 +8,7 @@ import type { StandaloneOptions } from '../utils/standalone-document-renderer'
 
 type Context = Awaited<ReturnType<typeof prepareLists>>
 type Result = Awaited<ReturnType<Context['query']>>
+type RenderOptions = StandaloneOptions & { headingIdPrefix?: string }
 type Body = { id: string, content: unknown }
 
 export type ListStory = Pick<Result['items'][number], 'path' | 'title' | 'description' | 'category' | 'image' | 'createdAt'>
@@ -47,7 +48,7 @@ function controls(result: Result, list: ContentList) {
   </nav>`
 }
 
-async function renderList(ctx: Context, list: ContentList, options: StandaloneOptions, path: string[], preview: boolean) {
+async function renderList(ctx: Context, list: ContentList, options: RenderOptions, path: string[], preview: boolean) {
   const embedded = path.length > 1
   const result = await ctx.query(list, embedded)
   const rows: string[] = []
@@ -61,7 +62,7 @@ async function renderList(ctx: Context, list: ContentList, options: StandaloneOp
       if (slot.kind === 'page' && path.length <= 3 && !path.includes(slot.pageId)) {
         const target = ctx.pages.get(slot.pageId)
         if (target?.content) {
-          const prefix = 'insert-' + createHash('sha256').update(JSON.stringify([path, list.id, slot.id])).digest('hex').slice(0, 24)
+          const prefix = 'insert-' + createHash('sha256').update(JSON.stringify([options.headingIdPrefix, path, list.id, slot.id])).digest('hex').slice(0, 24)
           html = await renderBody(ctx, target, { ...options, headingIdPrefix: prefix }, [...path, target.id], preview)
           html = html.replace(/<(\/?)(h1)(?=[ >])/g, '<$1h2')
         }
@@ -75,7 +76,7 @@ async function renderList(ctx: Context, list: ContentList, options: StandaloneOp
   return renderListShell(list, content + controls(result, list), embedded)
 }
 
-async function renderBody(ctx: Context, body: Body, options: StandaloneOptions & { headingIdPrefix?: string }, path: string[], preview: boolean) {
+async function renderBody(ctx: Context, body: Body, options: RenderOptions, path: string[], preview: boolean) {
   const fragments = new Map<string, string>()
   for (const list of contentLists(body.content)) {
     try {

@@ -93,12 +93,7 @@ function move(index: number, delta: number) {
             <div v-for="(filter, index) in draft.filters" :key="filter.fieldId" class="flex items-end gap-1">
               <UFormField :label="field(filter.fieldId)?.label || 'Unavailable field'" class="min-w-0 grow">
                 <USelectMenu
-                  v-if="field(filter.fieldId)?.searchMode === 'exact_set'"
                   v-model="filter.values" multiple :items="field(filter.fieldId)?.enumValues" value-key="value" class="w-full"
-                />
-                <USelectMenu
-                  v-else v-model="filter.values[0]" :items="field(filter.fieldId)?.enumValues"
-                  value-key="value" class="w-full"
                 />
               </UFormField>
               <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Remove filter" @click="draft.filters.splice(index, 1)" />

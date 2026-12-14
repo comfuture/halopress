@@ -24,13 +24,13 @@ const placement = z.discriminatedUnion('kind', [
 
 const filter = z.object({
   fieldId: resourceId,
-  values: z.array(z.string().min(1).max(240)).min(1).max(10)
+  values: z.array(z.string().min(1).max(256)).min(1).max(10)
 }).strict()
 
 export const contentListSchema = z.object({
   version: z.literal(1).default(1),
   id,
-  schemaKey: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,127}$/),
+  schemaKey: z.string().regex(/^[a-z0-9][a-z0-9_]{0,127}$/),
   heading: z.string().max(120).default(''),
   filters: z.array(filter).max(4).default([]),
   limit: z.number().int().min(1).max(24).default(5),
