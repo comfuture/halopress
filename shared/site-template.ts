@@ -7,12 +7,11 @@ const key = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/)
 const text = z.string().trim().min(1).max(160)
 const path = z.string().min(2).max(512)
 const document = z.record(z.string(), z.json())
-const assetPath = z.string().regex(/^\/templates\/[\w-]+\.webp$/)
 export const templateSchemaKey = z.string().regex(/^[a-z0-9][a-z0-9_]{0,79}$/)
 export const templateSelectionSchema = z.object({
   id: key,
   schemaKey: templateSchemaKey.optional(),
-  pagePaths: z.record(key, path).optional(),
+  pagePaths: z.record(key, z.string().trim().max(512)).optional(),
   includeSamples: z.boolean().default(false)
 }).strict()
 
@@ -34,11 +33,8 @@ export const siteTemplateSchema = z.object({
   name: text.max(64),
   design,
   description: z.string().trim().min(1).max(500),
-  capabilities: z.array(z.enum(['layout', 'theme', 'menu', 'pages', 'collections', 'contentList', 'assets', 'samples'])).max(8),
-  preview: assetPath.optional(),
-  assets: z.array(z.object({
-    key, path: assetPath, sha256: z.string().regex(/^[0-9a-f]{64}$/), license: text
-  }).strict()).max(0),
+  capabilities: z.array(z.enum(['layout', 'theme', 'menu', 'pages', 'collections', 'contentList', 'samples'])).max(7),
+  assets: z.array(z.never()),
   theme: siteThemeSchema,
   layout: layoutDocumentSchema,
   menu: siteMenuDocumentSchema,

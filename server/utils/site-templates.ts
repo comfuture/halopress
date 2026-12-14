@@ -38,11 +38,19 @@ export async function prepareTemplate(db: Db, input: SiteTemplate, selection: Te
   const schemaKey = selection.schemaKey ?? saved?.installation.schemaKey ?? template.schema.key
   const pagePaths = selection.pagePaths ?? {}
   if (Object.keys(pagePaths).some(key => !template.pages.some(p => p.key === key))) throw badRequest('Unknown package Page')
+  function selectedPath(key: string, fallback: string) {
+    const override = Object.hasOwn(pagePaths, key) && pagePaths[key]
+    try {
+      return normalizePublicPath(override || fallback)
+    } catch {
+      throw badRequest('Choose a valid, non-reserved Page address')
+    }
+  }
   const plan: TemplatePlan = {
     id, digest: digest(template), token: '', schemaKey, conflicts: [], changes: [],
     includeSamples: !!selection.includeSamples,
     pages: template.pages.map(({ key, path, title }) => ({
-      key, title, path: normalizePublicPath(Object.hasOwn(pagePaths, key) ? pagePaths[key] : path)
+      key, title, path: selectedPath(key, path)
     }))
   }
   const schema = await prepareSchema(db, template, plan)
@@ -57,9 +65,13 @@ export async function prepareTemplate(db: Db, input: SiteTemplate, selection: Te
     return { plan }
   }
   const resources = bindResources(template, next, plan.pages)
-  let revisions
+  const checked = saved
+    ? await checkSavedResources(db, plan, next)
+    : await checkAvailableResources(db, plan, resources)
   if (saved) {
-    revisions = await checkSavedResources(db, plan, next)
+    for (const p of plan.pages) {
+      if (selectedPath(p.key, p.path) !== p.path) plan.conflicts.push('Change installed Page addresses in the Page editor.')
+    }
     for (const field of template.schema.fields) {
       if (next.fieldIds[field.key] !== schema.fieldIds[field.key]) {
         plan.conflicts.push(`The installed Schema field ${field.key} has changed identity.`)
@@ -67,7 +79,6 @@ export async function prepareTemplate(db: Db, input: SiteTemplate, selection: Te
     }
     plan.changes.push('Reuse installed Pages, Layout, Theme and Menu with their existing edits.')
   } else {
-    await checkAvailableResources(db, plan, resources)
     plan.changes.push(`Publish ${plan.pages.length} Pages. Create the “${template.layout.name}” Layout and Menu.`)
   }
   const samples: Record<string, unknown>[] = []
@@ -80,8 +91,19 @@ export async function prepareTemplate(db: Db, input: SiteTemplate, selection: Te
     }
   }
   plan.changes.push('Switch the homepage, default Layout and Theme. Reverting these settings keeps installed resources and published Pages.')
-  plan.token = digest({ plan, identity: source.identity, schema: schema.source, revisions })
-  return { plan, source, resources, schema, next, saved, samples, theme: template.theme }
+  plan.token = digest({ plan, identity: source.identity, schema: schema.source, revisions: checked.revisions })
+  return { plan, source, resources, schema, next, saved, samples, theme: template.theme, resourceGuard: checked.guard }
+}
+
+function handleInstallError(error: unknown): never {
+  let cause = error
+  while (cause instanceof Error) {
+    if (/(?:UNIQUE|FOREIGN KEY|NOT NULL) constraint failed/i.test(cause.message)) {
+      throw conflict('The site changed during activation. Review the current plan and retry.')
+    }
+    cause = cause.cause
+  }
+  throw error
 }
 
 export async function activateTemplate(
@@ -103,7 +125,7 @@ export async function activateTemplate(
   next.token = plan.token
   await withDbTransaction(event, db, async (tx, statements) => {
     const context = { tx, statements, actorId, now }
-    await assertSnapshot(tx, statements, and(source.guard, schema.guard))
+    await assertSnapshot(tx, statements, and(source.guard, schema.guard, prepared.resourceGuard))
     await schema.write(tx, statements, actorId, now)
     if (!saved) await createSiteResources(context, next, resources)
     await createSampleDrafts(context, next, schema, samples)
@@ -112,7 +134,7 @@ export async function activateTemplate(
     await switchAssignment(tx, statements, state, current, {
       id: plan.id, layoutId: same ? current.layoutId : next.layoutId, theme
     }, actorId, now)
-  })
+  }).catch(handleInstallError)
   return { active: next, canRollback: !!state.previous }
 }
 
@@ -127,6 +149,6 @@ export async function rollbackTemplate(
   await withDbTransaction(event, db, async (tx, statements) => {
     await assertSnapshot(tx, statements, guard)
     await switchAssignment(tx, statements, state, current, previous, actorId, new Date())
-  })
+  }).catch(handleInstallError)
   return { active: activeInstallation(state), canRollback: false }
 }

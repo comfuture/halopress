@@ -20,9 +20,9 @@ export function parseTemplate(input: unknown) {
   const parsed = siteTemplateSchema.safeParse(input)
   if (!parsed.success) throw badRequest('Unsupported Site Template', parsed.error.flatten())
   const template = parsed.data
-  if (template.preview || template.capabilities.includes('assets')) throw badRequest('Packaged media is not supported in this version')
+  unique(template.capabilities)
   unique(template.pages.map(p => p.key))
-  unique(template.pages.map(p => normalizePublicPath(p.path)))
+  unique(['/' + template.schema.key, ...template.pages.map(p => normalizePublicPath(p.path))])
   unique(template.schema.fields.map(f => f.key))
   for (const f of template.schema.fields) unique((f.enumValues ?? []).map(v => v.value))
   if (!template.pages.some(p => p.key === template.home)) throw badRequest('Unknown home Page')

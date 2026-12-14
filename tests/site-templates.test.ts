@@ -27,6 +27,22 @@ beforeEach(async () => {
 })
 afterEach(() => fixture.close())
 
+function emulateD1(beforeBatch?: () => Promise<void>) {
+  const batch = vi.fn(async (statements: any[]) => {
+    await beforeBatch?.()
+    await db.run(sql.raw('BEGIN IMMEDIATE'))
+    try {
+      for (const statement of statements) await statement
+      await db.run(sql.raw('COMMIT'))
+    } catch (error) {
+      await db.run(sql.raw('ROLLBACK'))
+      throw error
+    }
+  })
+  const proxy = new Proxy(db, { get: (target, key, receiver) => key === 'batch' ? batch : Reflect.get(target, key, receiver) })
+  return { proxy, batch }
+}
+
 describe('Site Template installation', () => {
   it.each(siteTemplates)('installs $id once with live Pages, local references and private sample drafts', async (template) => {
     await ensureBootstrapSchema(db, 'admin', local)
@@ -101,24 +117,45 @@ describe('Site Template installation', () => {
 
   it('fences a stale plan and rolls a losing D1 batch back before any activation writes', async () => {
     const { plan } = await prepareTemplate(db, brand!, { id: brand!.id })
-    const batch = vi.fn(async (statements: any[]) => {
+    const { batch, proxy } = emulateD1(async () => {
       await db.insert(settings).values({ scope: 'global', key: 'site.layout.default', value: '{"version":1,"layoutId":null}', valueType: 'json', updatedAt: new Date() })
-      await db.run(sql.raw('BEGIN IMMEDIATE'))
-      try {
-        for (const statement of statements) await statement
-        await db.run(sql.raw('COMMIT'))
-      } catch (error) {
-        await db.run(sql.raw('ROLLBACK'))
-        throw error
-      }
     })
-    const proxy = new Proxy(db, { get: (target, key, receiver) => key === 'batch' ? batch : Reflect.get(target, key, receiver) })
     const input = { id: brand!.id, token: plan.token }
-    await expect(activateTemplate(worker, proxy, brand!, input, null)).rejects.toThrow()
+    await expect(activateTemplate(worker, proxy, brand!, input, null)).rejects.toMatchObject({ statusCode: 409 })
     expect(batch).toHaveBeenCalledOnce()
     expect((await templateStatus(db)).active).toBeNull()
     expect(await db.select().from(page)).toHaveLength(0)
     expect(await getActiveSchema(db, brand!.schema.key)).toBeNull()
     await expect(activateTemplate(local, db, brand!, input, null)).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('publishes a full installation and restores the previous assignment in one batch each', async () => {
+    const { proxy, batch } = emulateD1()
+    await ensureBootstrapSchema(db, 'admin', local)
+    const selection = { id: news!.id, includeSamples: true, pagePaths: { sports: '' } }
+    const { plan } = await prepareTemplate(proxy, news!, selection)
+    const active = (await activateTemplate(worker, proxy, news!, { ...selection, token: plan.token }, 'admin')).active!
+    expect(batch).toHaveBeenCalledOnce()
+    expect(await resolvePublicRoute(db, '/sports')).toMatchObject({ documentId: active.pageIds.sports })
+    expect(await resolvePublicRoute(db, '/article')).toMatchObject({ documentId: 'article' })
+    expect(active.sampleIds).toHaveLength(news!.samples.length)
+    await rollbackTemplate(worker, proxy, active.token, 'admin')
+    expect(batch).toHaveBeenCalledTimes(2)
+    expect(await templateStatus(db)).toEqual({ active: null, canRollback: false })
+    expect(await resolvePublicRoute(db, '/sports')).toMatchObject({ documentId: active.pageIds.sports })
+  })
+
+  it('rejects disabled Site mode, invalid Page locations, and stale installed resource edits', async () => {
+    const selection = { id: brand!.id }
+    await expect(prepareTemplate(db, brand!, { ...selection, pagePaths: { studio: '/api/invalid' } })).rejects.toMatchObject({ statusCode: 400 })
+    const fresh = await prepareTemplate(db, brand!, selection)
+    const result = await activateTemplate(local, db, brand!, { ...selection, token: fresh.plan.token }, null)
+    const saved = await prepareTemplate(db, brand!, selection)
+    const { proxy } = emulateD1(async () => {
+      await db.update(page).set({ currentRevision: 2 }).where(eq(page.id, result.active!.homeId))
+    })
+    await expect(activateTemplate(worker, proxy, brand!, { ...selection, token: saved.plan.token }, null)).rejects.toMatchObject({ statusCode: 409 })
+    await db.delete(settings).where(eq(settings.key, 'site.mode'))
+    await expect(prepareTemplate(db, brand!, selection)).rejects.toMatchObject({ statusCode: 403 })
   })
 })

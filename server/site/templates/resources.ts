@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, exists, inArray, notExists, sql } from 'drizzle-orm'
 import { legacyPagePath } from '../../../shared/public-routing'
 import { layoutNameKey, serializeLayoutDocument } from '../../../shared/site-layout'
 import { siteMenuNameKey } from '../../../shared/site-menu'
@@ -41,13 +41,18 @@ export async function checkAvailableResources(db: Db, plan: TemplatePlan, resour
     if (row.documentKind === 'schema' && row.documentId === plan.schemaKey && row.routeKind === 'canonical' && row.path === paths[0]) continue
     plan.conflicts.push(`${row.path} is already claimed. Choose another address.`)
   }
+  const guard = and(
+    notExists(db.select({ one: sql`1` }).from(schemaActive).where(inArray(schemaActive.schemaKey, pageKeys))),
+    notExists(db.select({ one: sql`1` }).from(schemaDraft).where(inArray(schemaDraft.schemaKey, pageKeys)))
+  )
+  return { guard, revisions: null }
 }
 
 export async function checkSavedResources(db: Db, plan: TemplatePlan, saved: TemplateInstallation) {
   const [menu, layout, pages] = await Promise.all([
     db.select().from(siteMenuSet).where(eq(siteMenuSet.id, saved.menuId)).get(),
     db.select().from(layoutResource).where(eq(layoutResource.id, saved.layoutId)).get(),
-    db.select({ id: page.id, title: page.title, revision: page.currentRevision, route: publicRoute.path, published: page.publishedRevisionId })
+    db.select({ id: page.id, title: page.title, revision: page.currentRevision, status: page.status, route: publicRoute.path, published: page.publishedRevisionId })
       .from(page).leftJoin(publicRoute, and(
         eq(publicRoute.documentId, page.id), eq(publicRoute.documentKind, 'page'), eq(publicRoute.routeKind, 'canonical')
       )).where(inArray(page.id, Object.values(saved.pageIds))).orderBy(page.id)
@@ -55,13 +60,28 @@ export async function checkSavedResources(db: Db, plan: TemplatePlan, saved: Tem
   if (!menu || !layout) plan.conflicts.push('The installed Menu or Layout was deleted. Restore it before switching.')
   for (const entry of plan.pages) {
     const row = pages.find((p: { id: string }) => p.id === saved.pageIds[entry.key])
-    if (!row?.published || !row.route) plan.conflicts.push(`Restore and publish the installed Page “${entry.title}” before switching.`)
+    if (!row?.published || row.status === 'deleted' || !row.route) plan.conflicts.push(`Restore and publish the installed Page “${entry.title}” before switching.`)
     else {
       entry.path = row.route
       entry.title = row.title || entry.title
     }
   }
-  return { menu: menu?.documentJson, layout: layout?.currentRevision, pages }
+  const revisions = { menu: menu?.documentJson, layout: layout?.currentRevision, pages }
+  if (!layout || !menu || plan.conflicts.length) return { revisions }
+  const guard = and(
+    exists(db.select({ one: sql`1` }).from(siteMenuSet).where(and(
+      eq(siteMenuSet.id, saved.menuId), eq(siteMenuSet.documentJson, menu.documentJson)
+    ))),
+    exists(db.select({ one: sql`1` }).from(layoutResource).where(and(
+      eq(layoutResource.id, saved.layoutId), eq(layoutResource.currentRevision, layout.currentRevision)
+    ))),
+    ...pages.map((row: { id: string, revision: number, published: string, status: string }) => exists(
+      db.select({ one: sql`1` }).from(page).where(and(
+        eq(page.id, row.id), eq(page.status, row.status), eq(page.currentRevision, row.revision), eq(page.publishedRevisionId, row.published)
+      ))
+    ))
+  )
+  return { guard, revisions }
 }
 
 type Transaction = { tx: Db, statements?: DbStatement[], actorId: string | null, now: Date }

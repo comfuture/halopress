@@ -1,6 +1,7 @@
 import { and, eq, exists, notExists, sql } from 'drizzle-orm'
 import type { SiteTemplate, TemplatePlan } from '../../../shared/site-template'
 import { isReservedSchemaKey } from '../../../shared/public-routing'
+import { getCanonicalPublicPath, publishSchemaCollectionRoute } from '../../cms/public-routes'
 import { compileSchemaAst } from '../../cms/compiler'
 import { revisionValues } from '../../cms/document-revisions'
 import { getDraft, getPublishedSchema } from '../../cms/repo'
@@ -16,9 +17,10 @@ export async function prepareSchema(db: Db, template: SiteTemplate, plan: Templa
   const { schemaKey, changes, conflicts } = plan
   if (isReservedSchemaKey(schemaKey)) conflicts.push('Choose a Schema key outside reserved routes.')
   const roleWhere = and(eq(schemaRole.schemaKey, schemaKey), eq(schemaRole.roleKey, 'anonymous'))
-  const [existing, draft, role] = await Promise.all([
+  const [existing, draft, path, role] = await Promise.all([
     getPublishedSchema(db, schemaKey, { includeInactive: true }),
     getDraft(db, schemaKey),
+    getCanonicalPublicPath(db, 'schema', schemaKey),
     db.select().from(schemaRole).where(roleWhere).get()
   ])
   const ast: SchemaAst = structuredClone(existing?.ast ?? {
@@ -69,8 +71,10 @@ export async function prepareSchema(db: Db, template: SiteTemplate, plan: Templa
 
   const version = (existing?.version ?? 0) + Number(publish)
   const compiled = compileSchemaAst(schemaAstSchema.parse(ast), version)
-  const fieldIds = Object.fromEntries(ast.fields.map(f => [f.key, f.id]))
-  const source = { version: existing?.version, draft: draft?.revision, permission: role?.canRead, status: existing?.status }
+  const requiredKeys = new Set(template.schema.fields.map(f => f.key))
+  const fieldIds = Object.fromEntries(ast.fields.filter(f => requiredKeys.has(f.key)).map(f => [f.key, f.id]))
+  if (!publish && !path) changes.push(`Restore collection URL /${schemaKey}.`)
+  const source = { path, version: existing?.version, draft: draft?.revision, permission: role?.canRead, status: existing?.status }
   // A stale D1 write must abort the whole batch, including a concurrent
   // permission change after the activation plan was computed.
   const anyone = db.select({ one: sql`1` }).from(schemaRole).where(and(roleWhere, eq(schemaRole.canRead, true)))
@@ -86,7 +90,10 @@ export async function prepareSchema(db: Db, template: SiteTemplate, plan: Templa
   )
 
   async function write(tx: Db, statements: DbStatement[] | undefined, actorId: string | null, now: Date) {
-    if (!publish) return
+    if (!publish) {
+      if (!path) await publishSchemaCollectionRoute({ db: tx, statements, schemaKey, now })
+      return
+    }
     if (draft) {
       const revision = draft.revision + 1
       await executeDbStatement(tx.update(schemaDraft).set({
