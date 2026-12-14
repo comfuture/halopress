@@ -6,6 +6,7 @@ import { getPublishedPage } from '../server/cms/page-delivery'
 import { resolvePublicRoute } from '../server/cms/public-routes'
 import { content, layoutResource, page, schema, settings, siteMenuSet, schemaRole } from '../server/db/schema'
 import { ensureBootstrapSchema, runMigrations, seedRoles } from '../server/utils/install'
+import { listLayoutUsage } from '../server/utils/site-layouts'
 import { activateTemplate, prepareTemplate, rollbackTemplate, templateStatus } from '../server/utils/site-templates'
 import { createTestSqliteDb } from './fixtures/sqlite'
 
@@ -69,6 +70,32 @@ describe('Site Template installation', () => {
       expect(JSON.stringify(published.content)).toContain(active.fieldIds.category)
       expect(await resolvePublicRoute(db, '/sports')).toMatchObject({ documentId: active.pageIds.sports })
     }
+  })
+
+  it('protects a standalone previous Layout only while it is a rollback target', async () => {
+    const now = new Date()
+    const id = 'previous'
+    await db.insert(layoutResource).values({
+      id, name: 'Previous', nameKey: id, createdAt: now, updatedAt: now,
+      documentJson: JSON.stringify({ ...brand!.layout, layoutId: id, name: 'Previous' })
+    })
+    await db.insert(settings).values({
+      scope: 'global', key: 'site.layout.default', valueType: 'json',
+      value: JSON.stringify({ version: 1, layoutId: id }), updatedAt: now
+    })
+    const install = async (template: typeof siteTemplates[number]) => {
+      const { plan } = await prepareTemplate(db, template, { id: template.id })
+      return activateTemplate(local, db, template, { id: template.id, token: plan.token }, null)
+    }
+    const { active } = await install(brand!)
+    expect(await listLayoutUsage(db, id)).toMatchObject([{ resourceId: 'template-rollback' }])
+    await expect(db.delete(layoutResource).where(eq(layoutResource.id, id)).run()).rejects.toThrow()
+    await rollbackTemplate(local, db, active!.token, null)
+    expect(await listLayoutUsage(db, id)).toMatchObject([{ resourceId: 'default' }])
+    await install(brand!)
+    await install(blog!)
+    expect(await listLayoutUsage(db, id)).toEqual([])
+    await db.delete(layoutResource).where(eq(layoutResource.id, id))
   })
 
   it('supports a fourth package, normalized route remapping, switching, rollback and reactivation without overwriting edits', async () => {

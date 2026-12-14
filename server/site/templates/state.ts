@@ -122,5 +122,9 @@ export async function switchAssignment(
     db: tx, statements, layoutId: next.layoutId, now,
     owner: { ownerType: 'site', ownerId: 'default', label: 'Site default Layout', slot: 'default' }
   })
+  await syncLayoutAssignmentReference({
+    db: tx, statements, layoutId: state.previous?.layoutId ?? null, now,
+    owner: { ownerType: 'site', ownerId: 'template-rollback', label: 'Previous site Layout', slot: 'default' }
+  })
   await assign(TEMPLATE_STATE, templateStateSchema.parse(state), TEMPLATE_STATE)
 }
