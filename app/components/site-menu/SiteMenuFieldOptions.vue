@@ -40,7 +40,8 @@ function move(index: number, step: number) {
         {{ field && !field.filterable ? 'Enable filtering and publish' : 'Configure lists and filters' }}
       </UButton>
     </template>
-    <template v-if="field?.filterable">
+    <p v-if="field?.filterIssue" role="alert" class="text-sm text-warning">{{ field.filterIssue }}</p>
+    <template v-else-if="field?.filterable">
       <UFormField label="Options">
         <USelectMenu :model-value="model.values ?? []" :items="choices" value-key="value" multiple placeholder="All options in Schema order" class="w-full"
           @update:model-value="model = { ...model, values: $event.length ? $event : undefined }" />

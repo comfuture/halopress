@@ -24,6 +24,19 @@ export function collectionHref(schemaKey: string, selections: CollectionSelectio
   return query.size ? path + '?' + query.toString() : path
 }
 
+// Canonicalize request identity before the client has the Schema. Repeated
+// controls must survive so the server can reject ambiguous requests.
+export function collectionRequestQuery(search: string) {
+  const input = new URLSearchParams(search)
+  const output = new URLSearchParams()
+  for (const key of [...new Set(input.keys())].sort()) {
+    const values = input.getAll(key)
+    const normalized = controls.has(key) || isTracking(key) ? values : [...new Set(values)].sort()
+    for (const value of normalized) output.append(key, value)
+  }
+  return output.size ? '?' + output.toString() : ''
+}
+
 export class CollectionFilterError extends Error {}
 
 export function parseCollectionQuery(fields: CollectionKeywordSearchField[], query: URLSearchParams) {
@@ -44,22 +57,32 @@ export function parseCollectionQuery(fields: CollectionKeywordSearchField[], que
     if (!field) throw new CollectionFilterError('Unknown or unavailable filter')
     if (filters.length >= KEYWORD_SEARCH_MAX_FILTERS) throw new CollectionFilterError('Too many filters')
     const options = new Map(field.enumValues?.map(option => [option.value, option.label || option.value]))
+    const membership = field.search?.mode === 'exact_set' || (field.kind === 'enum' && field.search?.mode === 'exact')
     const values = [...new Set(raw.flatMap(value =>
-      options.has(value) || field.search?.mode !== 'exact_set' ? [value] : value.split(',').map(part => part.trim())
+      options.has(value) || !membership ? [value] : value.split(',').map(part => part.trim())
     ))].sort()
     if (values.length > 10 || values.some(value => !value.trim() || value.length > 256)) {
       throw new CollectionFilterError('Invalid selection or too many options')
     }
-    if (field.search?.mode !== 'exact_set' && values.length !== 1) {
+    if (!membership && values.length !== 1) {
       throw new CollectionFilterError('This filter allows only one option')
     }
     if (field.kind === 'enum') {
       if (values.some(value => !options.has(value))) throw new CollectionFilterError('Unknown filter option')
-      filters.push(field.search?.mode === 'exact_set'
+      filters.push(membership
         ? { fieldId: field.fieldId, op: 'exact_set', values }
         : { fieldId: field.fieldId, op: 'exact', value: values[0]! })
     } else {
+      if (field.search?.mode !== 'exact_set' && values[0]!.includes(',')) {
+        throw new CollectionFilterError('Ambiguous filter')
+      }
       const [filter] = collectionKeywordFilters([field], { [field.key]: values })
+      if (filter?.op === 'range') {
+        const bounds = values[0]!.split('..')
+        if (bounds.length > 2 || (bounds[0] && filter.min == null) || (bounds[1] && filter.max == null)) {
+          throw new CollectionFilterError('Invalid range')
+        }
+      }
       if (!filter || (filter.op === 'exact_set' && filter.values.length !== values.length)) {
         throw new CollectionFilterError('Invalid filter')
       }

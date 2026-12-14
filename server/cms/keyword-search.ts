@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { KEYWORD_SEARCH_CONTRACT_VERSION, KEYWORD_SEARCH_MAX_FILTERS } from '../../shared/keyword-search'
 import type { KeywordSearchRequest, KeywordSearchResponse } from '../../shared/keyword-search'
+import { publicPathToHref } from '../../shared/public-routing'
 import { badRequest } from '../utils/http'
 
 const scalar = z.union([z.string().max(256), z.number().finite()])
@@ -86,6 +87,7 @@ async function queryPublishedRows(
   if (collection && request.schemaKeys[0] === 'p') {
     where.push('NOT EXISTS (SELECT 1 FROM page WHERE page.id = listing.content_id)')
   }
+  if (collection) where.push('published.schema_version = listing.schema_version')
   if (collection) where.push('document.status != \'deleted\' AND document.schema_key = listing.schema_key')
   if (terms.length) where.push(`(${terms.map(() => 'instr(lower(coalesce(listing.title, \'\') || \' \' || coalesce(listing.description, \'\')), lower(?)) > 0').join(request.operator === 'any' ? ' OR ' : ' AND ')})`)
   params.push(...terms)
@@ -178,7 +180,7 @@ async function queryPublishedRows(
   return {
     items: rows.map(({ publicPath, ...item }) => ({
       ...item,
-      to: publicPath ?? `/${encodeURIComponent(item.schemaKey)}/${encodeURIComponent(item.id)}`
+      to: (collection && publicPath ? publicPathToHref(publicPath) : publicPath) ?? `/${encodeURIComponent(item.schemaKey)}/${encodeURIComponent(item.id)}`
     })),
     nextCursor: cursorFor(rows.at(-1), false),
     previousCursor: cursorFor(rows[0], true)

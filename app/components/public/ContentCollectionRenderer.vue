@@ -4,8 +4,8 @@ const props = defineProps<{ items: CollectionRow[], design: CollectionDesign }>(
 const layoutClass = computed(() => ({
   list: 'divide-y divide-default',
   blog: 'mx-auto max-w-3xl space-y-12',
-  cards: 'grid gap-x-6 gap-y-10 sm:grid-cols-2',
-  'catalog-grid': 'grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3'
+  cards: 'grid gap-x-6 gap-y-10 @xl:grid-cols-2',
+  'catalog-grid': 'grid gap-x-5 gap-y-8 @xl:grid-cols-2 @4xl:grid-cols-3'
 })[props.design.template || 'list'])
 </script>
 

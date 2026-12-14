@@ -7,6 +7,7 @@ import {
   SITE_MENU_MAX_SOURCE_RESULTS,
   SITE_MENU_MAX_ITEMS,
   SITE_MENU_MAX_CHILDREN,
+  type SiteMenuChild,
   type SiteMenuDocument,
   type SiteMenuDynamicItem,
   type SiteMenuSchemaFilter,
@@ -289,6 +290,8 @@ export async function prepareSiteMenuDynamicSourceMetadata(args: {
   return preparedByKey
 }
 
+const incompatibleFilter = 'Migrate older entries to the current Schema and republish them before using this filter, or unpublish incompatible entries.'
+
 function fieldConfigIssue(args: {
   prepared: PreparedSchemaSource
   fieldId: string
@@ -322,7 +325,9 @@ function fieldConfigIssue(args: {
   } catch (error) {
     return {
       path: args.path,
-      message: error instanceof Error ? error.message : 'Field is incompatible with published Schema versions'
+      message: args.capability === 'filterable' && field.kind === 'enum'
+        ? incompatibleFilter
+        : error instanceof Error ? error.message : 'Field is incompatible with published Schema versions'
     }
   }
   return null
@@ -453,8 +458,15 @@ export async function validateSiteMenuDynamicSources(
       })
     }
   }
-  function validateCapacity(items: { id: string }[], limit: number, path: string) {
-    if (items.reduce((sum, item) => sum + (sizes.get(item.id) ?? 1), 0) > limit) {
+  function validateCapacity(items: SiteMenuChild[], limit: number, path: string) {
+    // Keep legacy menus valid. With option groups, reserve the maximum number
+    // of links each neighboring dynamic source can produce after publication.
+    if (!items.some(item => sizes.has(item.id))) return
+    const count = items.reduce((sum, item) => {
+      if (!isSiteMenuDynamicItem(item)) return sum + 1
+      return sum + (item.source.type === 'fieldOptions' ? sizes.get(item.id) ?? 1 : item.source.limit)
+    }, 0)
+    if (count > limit) {
       issues.push({ path, message: `Only ${limit} links fit here. Choose fewer options or use a submenu.` })
     }
   }
@@ -881,6 +893,8 @@ export async function getSiteMenuSourceOptions(event: H3Event): Promise<SiteMenu
     rows.push(config)
     configsBySchemaKey.set(config.schemaKey, rows)
   }
+  const enumKeys = configs.filter(config => config.kind === 'enum' && config.filterable).map(config => config.schemaKey)
+  const versions = await loadPublishedSchemaFieldsByKey(db, enumKeys, 'published', d1Gate.run)
   const schemas = [] as SiteMenuSourceOptionsResponse['schemas']
   for (const { row, registry } of registryRows) {
     const configById = new Map((configsBySchemaKey.get(row.schemaKey) ?? []).map(config => [config.fieldId, config]))
@@ -891,7 +905,19 @@ export async function getSiteMenuSourceOptions(event: H3Event): Promise<SiteMenu
         const config = configById.get(field.fieldId)
         if (!config || config.fieldKey !== field.key || config.kind !== field.kind) return []
         const scalar = Boolean(searchDataTypeForKind(field.kind)) && field.kind !== 'richtext'
+        let filterIssue: string | undefined
+        if (field.kind === 'enum' && config.filterable) {
+          try {
+            assertPublishedFieldCompatibility({
+              config, capability: 'filterable', publishedSchemas: versions.fieldsBySchemaKey.get(row.schemaKey) ?? []
+            })
+            filterIssue = versions.errorsBySchemaKey.get(row.schemaKey)?.message
+          } catch {
+            filterIssue = incompatibleFilter
+          }
+        }
         return [{
+          ...(filterIssue && { filterIssue }),
           fieldId: field.fieldId,
           fieldKey: field.key,
           label: field.title || field.key,

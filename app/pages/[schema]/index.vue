@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { publicPathFromDecodedSegments, publicPathToHref } from '~~/shared/public-routing'
+import { collectionRequestQuery } from '~~/shared/collection-filters'
 import type { CollectionFeed } from '~~/shared/collection-design'
 
 definePageMeta({ layout: false, key: route => String(route.params.schema) })
@@ -28,7 +29,7 @@ if (resolved.routeKind === 'alias') {
 // repeated filters, literal plus signs and comma-containing enum values.
 const endpoint = computed(() => {
   const search = route.fullPath.split('#')[0]!.split('?').slice(1).join('?')
-  return '/api/delivery/collection/' + encodeURIComponent(resolved.documentId) + (search ? '?' + search : '')
+  return '/api/delivery/collection/' + encodeURIComponent(resolved.documentId) + collectionRequestQuery(search)
 })
 const { data, pending, error, refresh } = await useFetch<CollectionFeed>(endpoint, { retry: 0 })
 if (error.value && import.meta.server) {

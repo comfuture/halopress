@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
     const results = await listPublishedCollection(await getRawDb(event), request, order)
     const facets = collectionKeywordFilterFields(fields).flatMap(field =>
       field.kind === 'enum' && field.enumValues?.length
-        ? [{ key: field.key, label: field.title || field.key, options: field.enumValues, multiple: field.search?.mode === 'exact_set' }]
+        ? [{ key: field.key, label: field.title || field.key, options: field.enumValues, multiple: field.search?.mode === 'exact_set' || field.search?.mode === 'exact' }]
         : [])
     applyLifecyclePublicDeliveryHeaders(event)
     return {

@@ -1,6 +1,7 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseKeywordRequest, searchPublishedContent } from '../server/cms/keyword-search'
+import { listPublishedCollection, parseKeywordRequest, searchPublishedContent } from '../server/cms/keyword-search'
+import { parseCollectionQuery } from '../shared/collection-filters'
 import { getContentSchema } from '../server/cms/content-schema'
 import { validateContentJson } from '../server/cms/content-validation'
 import { publishContentWorking, saveContentWorking, unpublishContent } from '../server/cms/content-publication'
@@ -19,6 +20,11 @@ const ast: SchemaAst = {
   fields: [
     { id: 'title', key: 'title', kind: 'string', required: true },
     { id: 'summary', key: 'summary', kind: 'text' },
+    ...['topic', 'region'].map(key => ({
+      id: 'id-' + key, key, kind: 'enum' as const,
+      enumValues: (key === 'topic' ? ['foo', 'bar', 'other'] : ['seoul', 'busan']).map(value => ({ label: value, value })),
+      search: { mode: 'exact_set' as const, filterable: true }
+    })),
     { id: 'rating', key: 'rating', kind: 'integer', search: { mode: 'range', filterable: true } }
   ],
   listing: { titleFieldKey: 'title', descriptionFieldKey: 'summary' }
@@ -32,10 +38,10 @@ async function seedSchema(key = 'article', readable = true) {
   await fixture.db.insert(schemaRole).values({ schemaKey: key, roleKey: 'anonymous', canRead: readable })
   await fixture.db.insert(searchConfig).values({ schemaKey: key, fieldId: 'rating', fieldKey: 'rating', kind: 'integer', searchMode: 'range', filterable: true })
 }
-async function article(id: string, title: string, key = 'article') {
+async function article(id: string, title: string, key = 'article', fields: Record<string, string> = {}) {
   await fixture.db.insert(content).values({ id, schemaKey: key, schemaVersion: 1, status: 'draft', contentJson: '{}', createdAt: now, updatedAt: now })
   const existing = await fixture.db.select().from(content).where(eq(content.id, id)).get()
-  await publishContentWorking({ event, db: fixture.db, existing, schemaKey: key, active: { version: 1, registry: { ...v1.registry, schemaKey: key } }, content: { title, summary: '서울에서 전하는 소식', rating: 3 }, actorId: null, expectedRevision: existing!.currentRevision })
+  await publishContentWorking({ event, db: fixture.db, existing, schemaKey: key, active: { version: 1, registry: { ...v1.registry, schemaKey: key } }, content: { title, ...fields, summary: '서울에서 전하는 소식', rating: 3 }, actorId: null, expectedRevision: existing!.currentRevision })
 }
 async function search(query: string, extra: Record<string, unknown> = {}, roleKey = 'anonymous') {
   return searchPublishedContent(fixture.raw, parseKeywordRequest({ contractVersion: 2, query, ...extra }), { roleKey, admin: roleKey === 'admin' })
@@ -99,6 +105,42 @@ describe('core publication and direct keyword delivery', () => {
     const second = await search('Story', { limit: 2, cursor: first.nextCursor })
     expect([...first.items, ...second.items].map(item => item.id)).toEqual(['c', 'b', 'a'])
     expect(second.nextCursor).toBeNull()
+  })
+
+  it('intersects published field sets before pagination and scopes cursors to normalized filters and search', async () => {
+    for (const key of ['topic', 'region']) {
+      await fixture.db.insert(searchConfig).values({
+        schemaKey: 'article', fieldId: 'id-' + key, fieldKey: key, kind: 'enum', searchMode: 'exact_set', filterable: true
+      })
+    }
+    await article('a', 'First story', 'article', { topic: 'foo', region: 'seoul' })
+    await article('b', 'Second story', 'article', { topic: 'bar', region: 'seoul' })
+    await article('c', 'Third story', 'article', { topic: 'other', region: 'seoul' })
+    await article('d', 'Fourth story', 'article', { topic: 'foo', region: 'busan' })
+    await article('e', 'Unclassified story')
+    await fixture.db.run(sql`UPDATE content_listing SET updated_at = 100 WHERE projection_scope = 'published'`)
+    const selected = 'topic=foo&topic=bar&region=seoul'
+    const list = (params: string, query = '', cursor: string | null = null, limit = 10, order: 'asc' | 'desc' = 'desc') => {
+      const { filters } = parseCollectionQuery(v1.registry.fields, new URLSearchParams(params))
+      return listPublishedCollection(fixture.raw, parseKeywordRequest({
+        contractVersion: 2, schemaKeys: ['article'], filters, query, cursor, limit
+      }), order)
+    }
+    expect((await list('')).items).toHaveLength(5)
+    expect((await list('topic=foo')).items.map(item => item.id)).toEqual(['d', 'a'])
+    expect((await list(selected)).items.map(item => item.id)).toEqual(['b', 'a'])
+    expect((await list(selected, 'First')).items.map(item => item.id)).toEqual(['a'])
+    expect((await list(selected, '', null, 10, 'asc')).items.map(item => item.id)).toEqual(['a', 'b'])
+    const first = await list(selected, 'story', null, 1)
+    const second = await list('region=seoul&topic=bar&topic=foo&topic=foo', 'story', first.nextCursor, 1)
+    expect(first.items[0]?.id).toBe('b')
+    expect(second.items[0]?.id).toBe('a')
+    expect(second.nextCursor).toBeNull()
+    expect(await list(selected, 'story', second.previousCursor, 1)).toEqual(first)
+    await expect(list('topic=foo', 'story', first.nextCursor, 1)).rejects.toMatchObject({ statusCode: 400 })
+    await expect(list(selected, '', first.nextCursor, 1)).rejects.toMatchObject({ statusCode: 400 })
+    await fixture.db.update(schemaRole).set({ canRead: false }).where(eq(schemaRole.roleKey, 'anonymous'))
+    expect((await list(selected)).items).toEqual([])
   })
 
   it('applies typed filters to the published projection using enabled stable field IDs', async () => {

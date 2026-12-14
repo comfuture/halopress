@@ -23,7 +23,6 @@ const design = computed(() => ({
   ...resolveCollectionDesign(settings.value, target.value?.fieldId, target.value?.option)
 }))
 const override = computed(() => settings.value.overrides.find(item => item.fieldId === target.value?.fieldId && item.value === target.value?.option))
-const href = computed(() => collectionHref(props.schemaKey, target.value ? { [target.value.key]: [target.value.option] } : {}))
 const sectionDestination = computed(() => ({
   path: '/_desk/pages/new',
   query: {
@@ -36,9 +35,14 @@ const sectionDestination = computed(() => ({
     limit: Math.min(24, design.value.pageSize ?? 20)
   }
 }))
+const selection = computed(() => target.value ? { [target.value.key]: [target.value.option] } : {})
+const href = computed(() => collectionHref(props.schemaKey, selection.value))
+const previewUrl = computed(() => '/api/delivery/collection' + collectionHref(props.schemaKey, selection.value, {
+  pageSize: String(design.value.pageSize ?? 20), order: design.value.order ?? 'desc'
+}))
 const wide = ref(true)
 const preview = ref(false)
-const { data, pending, error, execute } = useFetch<CollectionFeed>(() => '/api/delivery/collection' + href.value, { immediate: false, watch: false })
+const { data, pending, error, execute } = useFetch<CollectionFeed>(previewUrl, { immediate: false, watch: false })
 const templates = [
   { label: 'List', value: 'list' }, { label: 'Blog excerpts', value: 'blog' },
   { label: 'Cards', value: 'cards' }, { label: 'Catalog grid', value: 'catalog-grid' }
@@ -62,7 +66,7 @@ function togglePreview() {
   preview.value = !preview.value
   if (preview.value) execute()
 }
-watch(href, () => {
+watch(previewUrl, () => {
   if (preview.value) execute()
 })
 </script>
@@ -70,9 +74,9 @@ watch(href, () => {
 <template>
   <section id="collection-design" class="space-y-4">
     <h2 class="text-sm font-semibold text-highlighted">Automatic lists</h2>
-    <div v-for="field in enums.filter(field => !field.search?.filterable || field.search.mode !== 'exact_set')" :key="field.id" class="flex items-center gap-3">
+    <div v-for="field in enums.filter(field => !field.search?.filterable || field.search.mode === 'off')" :key="field.id" class="flex items-center gap-3">
       <span class="text-sm">{{ field.title || field.key }}</span>
-      <UButton size="xs" color="neutral" variant="outline" @click="enable(field.id)">Enable multiple filters</UButton>
+      <UButton size="xs" color="neutral" variant="outline" @click="enable(field.id)">Enable filtering</UButton>
     </div>
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <UFormField label="Apply to" class="sm:col-span-2">
@@ -103,8 +107,9 @@ watch(href, () => {
       <UButton :to="sectionDestination" target="_blank" icon="i-lucide-file-plus" color="neutral" variant="ghost" size="sm">Create section from this list</UButton>
       <a class="truncate text-sm text-muted underline" :href="href" target="_blank" rel="noopener noreferrer">{{ href }}</a>
     </div>
-    <div v-if="preview" class="mx-auto border-y border-default py-6" :class="wide ? 'w-full' : 'max-w-[390px]'">
+    <div v-if="preview" class="@container mx-auto border-y border-default py-6" :class="wide ? 'w-full' : 'max-w-[390px]'">
       <p v-if="pending" role="status">Loading…</p>
+      <p v-else-if="error?.statusCode === 409" role="alert" class="text-warning">Migrate older entries to the current Schema and republish them before using this filter, or unpublish incompatible entries.</p>
       <p v-else-if="error || !data" role="status">Publish this selection to preview matching entries.</p>
       <template v-else>
         <h3 class="mb-4 text-2xl font-semibold">{{ design.heading || data.heading }}</h3>

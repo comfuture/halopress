@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isSiteMenuDynamicItem, SITE_MENU_MAX_CHILDREN, type SiteMenuSource, GLOBAL_SITE_MENU_ID, SITE_MENU_MAX_ITEMS, isSiteMenuStaticItem, siteMenuDocumentSchema, siteMenuLeafSchema, type SiteMenuDocument } from '~~/shared/site-menu'
+import { isSiteMenuDynamicItem, SITE_MENU_MAX_CHILDREN, type SiteMenuSource, type SiteMenuChild, GLOBAL_SITE_MENU_ID, SITE_MENU_MAX_ITEMS, isSiteMenuStaticItem, siteMenuDocumentSchema, siteMenuLeafSchema, type SiteMenuDocument } from '~~/shared/site-menu'
 import { menuDestinationChoices, menuDestinationValue, menuItemDestinationLabel } from '~/utils/site-setup'
 
 const props = withDefaults(defineProps<{ menuId?: string }>(), { menuId: GLOBAL_SITE_MENU_ID })
@@ -19,9 +19,28 @@ const parentItems = computed(() => [
   ...working.value.items.filter(isSiteMenuStaticItem).map(item => ({ label: item.label, value: 'child:' + item.id }))
 ])
 const targetParent = computed(() => working.value.items.filter(isSiteMenuStaticItem).find(item => 'child:' + item.id === parent.value))
+function optionSource(source: Extract<SiteMenuSource, { type: 'fieldOptions' }>) {
+  const schema = options.value?.schemas.find(item => item.schemaKey === source.schemaKey)
+  const field = schema?.fields.find(item => item.fieldId === source.fieldId && item.kind === 'enum' && item.filterable)
+  const label = field ? [schema?.label, field.label].join(' · ') : 'Check the published field'
+  return { field, label, count: source.values?.length ?? field?.enumValues.length ?? 0 }
+}
+function available(items: SiteMenuChild[], limit: number, editing?: string) {
+  const used = items.reduce((sum, item) => {
+    if (item.id === editing) return sum
+    if (!isSiteMenuDynamicItem(item)) return sum + 1
+    return sum + (item.source.type === 'fieldOptions' ? optionSource(item.source).count : item.source.limit)
+  }, 0)
+  return Math.max(limit - used, 0)
+}
 const groupCapacity = computed(() => targetParent.value
-  ? SITE_MENU_MAX_CHILDREN - targetParent.value.children.length
-  : SITE_MENU_MAX_ITEMS - working.value.items.length)
+  ? available(targetParent.value.children, SITE_MENU_MAX_CHILDREN)
+  : available(working.value.items, SITE_MENU_MAX_ITEMS))
+const canAddGroup = computed(() => {
+  if (!grouping.value) return false
+  const { field, count } = optionSource(grouping.value)
+  return Boolean(field && !field.filterIssue && count && count <= groupCapacity.value)
+})
 function startGroup() {
   const draft = createSiteMenuItemDraft('fieldOptions', crypto.randomUUID(), options.value)
   if (!isSiteMenuDynamicItem(draft) || draft.source.type !== 'fieldOptions') return
@@ -30,7 +49,7 @@ function startGroup() {
   parent.value = 'root'
 }
 function addGroup() {
-  if (!grouping.value || !groupCapacity.value) return
+  if (!grouping.value || !canAddGroup.value || disabled.value) return
   const destination = targetParent.value?.children ?? working.value.items
   destination.push({ kind: 'dynamic', id: crypto.randomUUID(), source: grouping.value })
   grouping.value = undefined
@@ -41,7 +60,9 @@ const message = ref('')
 const announcement = ref('')
 const dirty = computed(() => initialized.value && JSON.stringify(working.value) !== baseline.value)
 const disabled = computed(() => saving.value || Boolean(error.value) || !initialized.value || menu.value?.malformedStoredValue === true)
-const full = computed(() => working.value.items.length >= SITE_MENU_MAX_ITEMS)
+const full = computed(() => working.value.items.some(item => isSiteMenuDynamicItem(item) && item.source.type === 'fieldOptions')
+  ? !available(working.value.items, SITE_MENU_MAX_ITEMS)
+  : working.value.items.length >= SITE_MENU_MAX_ITEMS)
 const choices = computed(() => menuDestinationChoices(options.value ?? { schemas: [], pages: [] }))
 useUnsavedNavigationGuard(dirty)
 watch(dirty, value => emit('dirty', value))
@@ -136,7 +157,7 @@ async function save() {
           <USelect v-model="parent" :items="parentItems" class="w-full" />
         </UFormField>
         <div class="flex gap-2">
-          <UButton :disabled="!grouping.fieldId || !groupCapacity || disabled" @click="addGroup">Add links</UButton>
+          <UButton :disabled="!canAddGroup || disabled" @click="addGroup">Add links</UButton>
           <UButton variant="ghost" color="neutral" @click="grouping = undefined">Cancel</UButton>
         </div>
       </section>
@@ -155,6 +176,7 @@ async function save() {
               <USelectMenu v-else :model-value="menuDestinationValue(item.destination)" :items="choices" value-key="value" :aria-label="`Destination for link ${index + 1}`" placeholder="Page or collection" :disabled="disabled || optionsPending || Boolean(optionsError)" class="w-full" @update:model-value="changeDestination(index, $event)" />
               <p v-if="item.children.length" class="text-xs text-muted sm:col-span-2">{{ item.children.length }} sublinks</p>
             </template>
+            <p v-else-if="item.source.type === 'fieldOptions'" class="text-xs text-muted">{{ optionSource(item.source).label }}</p>
             <p v-else class="text-xs text-muted">{{ menuItemDestinationLabel(item, options) }}</p>
           </div>
           <div class="flex items-center gap-0.5">
@@ -164,13 +186,13 @@ async function save() {
           </div>
           <details v-if="isSiteMenuDynamicItem(item) && item.source.type === 'fieldOptions'" class="w-full">
             <summary class="cursor-pointer text-sm text-muted">Edit field links</summary>
-            <SiteMenuFieldOptions v-model="item.source" :options="options" class="mt-2" />
+            <SiteMenuFieldOptions v-model="item.source" :options="options" :capacity="available(working.items, SITE_MENU_MAX_ITEMS, item.id)" class="mt-2" />
           </details>
           <template v-if="isSiteMenuStaticItem(item)">
             <template v-for="(child, childIndex) in item.children" :key="child.id">
               <details v-if="isSiteMenuDynamicItem(child) && child.source.type === 'fieldOptions'" class="w-full border-l border-default pl-3">
                 <summary class="cursor-pointer text-sm text-muted">Edit grouped sublinks</summary>
-                <SiteMenuFieldOptions v-model="child.source" :options="options" class="mt-2" />
+                <SiteMenuFieldOptions v-model="child.source" :options="options" :capacity="available(item.children, SITE_MENU_MAX_CHILDREN, child.id)" class="mt-2" />
                 <UButton variant="link" color="error" size="sm" @click="item.children.splice(childIndex, 1)">Remove sublinks</UButton>
               </details>
             </template>

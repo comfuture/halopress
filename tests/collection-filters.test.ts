@@ -20,6 +20,7 @@ describe('automatic collection URLs', () => {
       { op: 'exact_set', fieldId: 'field-0', values: ['bar', 'foo'] }
     ])
     expect(collectionHref('article', result.selections)).toBe('/article?region=seoul&topic=bar&topic=foo')
+    expect(parse('single=foo&single=bar').filters).toEqual([{ op: 'exact_set', fieldId: 'field-4', values: ['bar', 'foo'] }])
     expect(parse('topic=bar,foo').selections.topic).toEqual(['bar', 'foo'])
     expect(parse('topic=foo,bar').selections.topic).toEqual(['foo,bar'])
     const href = collectionHref('article', { topic: ['서울', 'a+b & c', 'x/y?'], q: ['foo'], utm_source: ['bar'] }, { q: 'word', utm_source: 'external' })
@@ -29,7 +30,7 @@ describe('automatic collection URLs', () => {
   })
 
   it('rejects invalid or ambiguous filters as a whole', () => {
-    for (const query of ['topic=', 'topic=foo&topic=unknown', 'some=foo', 'q=a&q=b', 'single=foo&single=bar', 'topic=foo&region=foo&f.q=foo&single=foo&f.utm_source=bar']) {
+    for (const query of ['topic=', 'topic=foo&topic=unknown', 'some=foo', 'q=a&q=b', 'topic=foo&region=foo&f.q=foo&single=foo&f.utm_source=bar']) {
       expect(() => parse(query)).toThrow()
     }
     expect(() => parseCollectionQuery([{ ...fields[0]!, search: { filterable: false } }], new URLSearchParams('topic=foo'))).toThrow()

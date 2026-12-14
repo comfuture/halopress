@@ -368,6 +368,7 @@ export type SiteMenuSourceFieldOption = {
   kind: string
   searchMode: 'off' | 'exact' | 'exact_set' | 'range'
   filterable: boolean
+  filterIssue?: string
   sortable: boolean
   labelEligible: boolean
   enumValues: Array<{ label: string, value: string }>

@@ -28,7 +28,7 @@ function toggle(field: CollectionFeed['facets'][number], option: string) {
 </script>
 
 <template>
-  <section class="space-y-7">
+  <section class="@container space-y-7">
     <header class="flex flex-wrap items-end justify-between gap-5 border-b border-default pb-6">
       <div class="min-w-0">
         <NuxtLink v-if="feed.heading !== feed.title" :to="collectionHref(schemaKey)" class="text-sm text-muted hover:underline">{{ feed.title }}</NuxtLink>
@@ -50,6 +50,8 @@ function toggle(field: CollectionFeed['facets'][number], option: string) {
           :to="toggle(field, option.value)" :disabled="!toggle(field, option.value)" :prefetch="false">
           {{ option.label }}
         </UButton>
+        <NuxtLink v-if="feed.selections[field.key]?.length" class="text-sm text-muted underline"
+          :to="link({}, { ...feed.selections, [field.key]: [] })">Clear {{ field.label }}</NuxtLink>
       </nav>
       <NuxtLink v-if="feed.extras.q || Object.keys(feed.selections).length" :to="link({ q: '' }, {})" class="text-sm text-muted underline">Clear filters</NuxtLink>
     </div>
