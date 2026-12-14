@@ -4,6 +4,11 @@ In **Desk → Pages**, choose **Blocks → Content Preview** or **Content List**
 Both are also available from the slash menu. Select a block to edit its
 collection, filters, order and offset in **Blocks**.
 
+Both blocks and the Desk content table use the configured cover or first
+gallery image. When that is empty or the Schema has no image field, they use
+the first HaloPress image in the rich text, in field and reading order.
+The Desk table follows the working copy. Readers see only published images.
+
 ## Lead story and four headlines
 
 1. Add **Content Preview**. Choose a collection and any published enum

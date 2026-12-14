@@ -1,4 +1,5 @@
-import { eq } from 'drizzle-orm'
+import { readFile } from 'node:fs/promises'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { contentListSchema, contentLists, contentPreviewSchema } from '../shared/content-list'
 import { normalizePageContent } from '../server/cms/page-content'
@@ -94,6 +95,38 @@ beforeEach(async () => {
 afterEach(() => fixture.close())
 
 describe('published Page lists', () => {
+  it('backfills existing Desk and public thumbnails from their own revisions without replacing covers', async () => {
+    const { db } = fixture
+    const fields = [{ key: 'story', kind: 'richtext' }, { key: 'notes', kind: 'richtext' }]
+    const image = (src: string) => ({ type: 'image', attrs: { src } })
+    const document = (id: string) => JSON.stringify({
+      notes: { type: 'doc', content: [image('/assets/later/raw')] },
+      story: { type: 'doc', content: [
+        image('https://tracker.example/assets/remote/raw'), image('/assets/sub/path/raw'),
+        { type: 'column', content: [image('/assets/' + id + '/raw?rev=1#preview')] },
+        image('/assets/second/raw')
+      ] }
+    })
+    await db.update(schema).set({ registryJson: JSON.stringify({ fields }) }).where(eq(schema.schemaKey, 'post'))
+    await db.update(content).set({ contentJson: document('draft') })
+    await db.update(publicationRevision).set({ contentJson: document('front-1') }).where(eq(publicationRevision.id, 'post-23'))
+    await db.update(publicationRevision).set({ contentJson: document('inline') }).where(eq(publicationRevision.id, 'post-22'))
+    await db.update(contentListing).set({ image: '/assets/cover/raw' }).where(eq(contentListing.contentId, 'post-21'))
+    const migration = await readFile(new URL('../server/db/migrations/0012_backfill_rich_text_listing_images.sql', import.meta.url), 'utf8')
+    await db.run(sql.raw(migration))
+    const rows = await db.select().from(contentListing)
+    const thumbnail = (id: string, scope: string) => rows.find(row => row.contentId === id && row.projectionScope === scope)?.image
+    expect(thumbnail('post-23', 'working')).toBe('/assets/draft/raw')
+    expect(thumbnail('post-23', 'published')).toBe('/assets/front-1/raw')
+    expect(thumbnail('post-20', 'published')).toBeNull()
+    const page = { id: 'digest', content: { type: 'doc', content: [
+      { type: 'contentPreview', attrs: { schemaKey: 'post', id: 'lead' } },
+      { type: 'contentList', attrs: { schemaKey: 'post', id: 'next', skip: 1, limit: 3 } }
+    ] } }
+    const html = await renderPageWithLists(db, page, { origin }, initial)
+    expect(html.match(/src="[^"]+"/g)).toEqual(['src="/assets/front-1/raw"', 'src="/assets/inline/raw"', 'src="/assets/cover/raw"'])
+  })
+
   it('validates typed settings and round trips nested Page lists with safe portable fallbacks', async () => {
     const document = { type: 'doc', content: [{ type: 'columns', content: [
       { type: 'column', content: [node] },

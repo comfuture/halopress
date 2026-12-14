@@ -71,6 +71,28 @@ export function inferListingSelection(registry: SchemaRegistry | null): ListingS
   }
 }
 
+// Walk only editor children, in reading order. Links, text and unrelated
+// JSON fields can also contain asset paths but are not article images.
+function firstRichTextImage(registry: SchemaRegistry | null, content: Record<string, unknown>) {
+  for (const field of registry?.fields ?? []) {
+    if (field.kind !== 'richtext') continue
+    const pending = [content[field.key]]
+    while (pending.length) {
+      const node = pending.pop() as { type?: string, attrs?: { src?: unknown }, content?: unknown[] } | undefined
+      if (!node) continue
+      if (node.type === 'image') {
+        const src = node.attrs?.src
+        const path = typeof src === 'string' && src.length <= 2048 && src.match(/^(\/assets\/[\w-]+\/raw)(?:[?#].*)?$/)?.[1]
+        if (path) return path
+      }
+      if (Array.isArray(node.content)) {
+        for (let i = node.content.length - 1; i >= 0; i--) pending.push(node.content[i])
+      }
+    }
+  }
+  return null
+}
+
 export function buildListingProjection(args: {
   registry: SchemaRegistry | null
   content: Record<string, unknown>
@@ -116,7 +138,7 @@ export function buildListingProjection(args: {
         : (item && typeof item === 'object' && typeof (item as any).assetId === 'string' ? (item as any).assetId : null))
           .find(Boolean)
       : null
-  const image = firstAssetId ? `/assets/${firstAssetId}/raw` : null
+  const image = firstAssetId ? `/assets/${firstAssetId}/raw` : firstRichTextImage(args.registry, args.content)
 
   return {
     title,

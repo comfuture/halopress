@@ -44,6 +44,43 @@ describe('inferListingSelection', () => {
 })
 
 describe('buildListingProjection', () => {
+  it('chooses the first managed editor image in field and document order without an image field', () => {
+    const registry = createRegistry([
+      { fieldId: 'a', key: 'story', kind: 'richtext' },
+      { fieldId: 'b', key: 'notes', kind: 'richtext' }
+    ])
+    registry.listing = { imageFieldKey: null }
+    const image = (src: string) => ({ type: 'image', attrs: { src } })
+    const content = {
+      metadata: image('/assets/ignored/raw'),
+      notes: { type: 'doc', content: [image('/assets/notes/raw')] },
+      story: { type: 'doc', content: [
+        { type: 'text', text: '/assets/link/raw' },
+        image('https://other.example/assets/track/raw'), image('/assets/../private/raw'),
+        { type: 'blockquote', content: [image('/assets/first-a_1/raw?rev=2#preview')] },
+        image('/assets/second/raw')
+      ] }
+    }
+    expect(buildListingProjection({ registry, content }).image).toBe('/assets/first-a_1/raw')
+    content.story.content.splice(3)
+    expect(buildListingProjection({ registry, content }).image).toBe('/assets/notes/raw')
+    content.notes.content.length = 0
+    expect(buildListingProjection({ registry, content }).image).toBeNull()
+  })
+
+  it('keeps a selected cover or gallery ahead of the editor fallback', () => {
+    for (const kind of ['asset', 'asset_list'] as const) {
+      const registry = createRegistry([
+        { fieldId: 'a', key: 'cover', kind },
+        { fieldId: 'b', key: 'body', kind: 'richtext' }
+      ])
+      const body = { type: 'doc', content: [{ type: 'image', attrs: { src: '/assets/inline/raw' } }] }
+      const cover = kind === 'asset' ? 'hero' : [{ assetId: 'hero' }]
+      expect(buildListingProjection({ registry, content: { body, cover } }).image).toBe('/assets/hero/raw')
+      expect(buildListingProjection({ registry, content: { body, cover: kind === 'asset' ? '' : [] } }).image).toBe('/assets/inline/raw')
+    }
+  })
+
   it('derives title, description, and image from selected fields', () => {
     const registry = createRegistry([
       { fieldId: '1', key: 'title', kind: 'string' },

@@ -1473,6 +1473,16 @@ async function assertSiteTemplates(origin) {
   const invalid = await fetch(origin + '/bulletin?category=missing', { method: 'HEAD' })
   assert.equal(invalid.status, 400)
   assert.match(invalid.headers.get('cache-control'), /private/)
+  const src = '/assets/desk-first-image/raw'
+  await post('/api/content/bulletin', {
+    content: {
+      title: 'Photo essay', category: 'sports',
+      body: { type: 'doc', content: [{ type: 'image', attrs: { src } }] }
+    }
+  })
+  const desk = await (await fetch(origin + '/_desk/content/bulletin', { headers })).text()
+  assert.ok(desk.includes('src="' + src + '"'), 'Desk thumbnails must request the raw asset on the current origin')
+  assert.ok(!(await (await fetch(origin + '/briefing')).text()).includes(src))
   const restored = await post(base + '/rollback', { token: active.token })
   assert.equal(restored.active, null)
   assert.ok(!(await (await fetch(origin)).text()).includes('data-design="newspaper"'))
