@@ -772,12 +772,21 @@ async function assertThemeDelivery(origin, stateDirectory, stateArgs) {
   assert.equal(pageResponse.status, 200, 'Expected the built standalone Page envelope')
   const page = await pageResponse.json()
   assert.equal(page.rendering.contractVersion, 2)
-  const sheet = await fetch(page.rendering.stylesheets[0])
-  assert.equal(sheet.status, 200)
-  const digest = createHash('sha256').update(await sheet.text()).digest('hex')
-  assert.deepEqual(page.rendering.stylesheets, [
-    `${origin}/_halo/content/v2/${digest}.css`
-  ])
+  const previousDigest = '6d010ca6e3a8523dfa95f6173f8896c6347663a32f85d498273dfa831bfd3fa6'
+  const previousUrl = `${origin}/_halo/content/v2/${previousDigest}.css`
+  assert.equal(page.rendering.stylesheets.length, 1)
+  assert.notEqual(page.rendering.stylesheets[0], previousUrl)
+  for (const url of [previousUrl, page.rendering.stylesheets[0]]) {
+    const sheet = await fetch(url, { redirect: 'manual' })
+    assert.equal(sheet.status, 200)
+    const digest = createHash('sha256').update(new Uint8Array(await sheet.arrayBuffer())).digest('hex')
+    assert.equal(url, `${origin}/_halo/content/v2/${digest}.css`)
+    assert.equal(sheet.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+    const etag = sheet.headers.get('etag')
+    assert.ok(etag)
+    const revalidated = await fetch(url, { headers: { 'If-None-Match': etag } })
+    assert.equal(revalidated.status, 304)
+  }
   assert.ok(page.rendering.html.includes('Built standalone delivery'))
   assert.ok(page.rendering.html.includes('data-halo-contract-version="2"'))
   assert.ok(!page.rendering.html.includes('data-halo-color-mode'))
