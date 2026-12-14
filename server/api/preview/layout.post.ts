@@ -16,6 +16,20 @@ import { badRequest, notFound } from '../../utils/http'
 import { resolveLayoutRendering } from '../../utils/layout-rendering'
 import { requireTrustedRequestOrigin } from '../../utils/request-origin'
 
+// Only the preview frame needs a visual body when no sample is selected.
+const skeletonStyle = `<style>
+.layout-page-content { display: flex; }
+.page-skeleton {
+  flex: 1; display: grid; gap: 0.85rem; padding: clamp(1rem, 4vw, 3rem);
+  grid-template-rows: 1.6rem .65rem .65rem minmax(8rem, 1fr) .65rem .65rem;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+.page-skeleton span { background: currentColor; opacity: .09; border-radius: 4px; }
+.page-skeleton span:first-child { width: 60%; }
+.page-skeleton span:nth-child(3), .page-skeleton span:last-child { width: 83%; }
+</style>`
+const pageSkeleton = `<div class="page-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>`
+
 const input = z.object({
   document: layoutDocumentSchema,
   pageId: layoutIdSchema.optional()
@@ -73,12 +87,12 @@ export default defineEventHandler(async (event) => {
 <meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(document.name)}</title>
 ${styles.map(href => `<link rel="stylesheet" href="${escape(new URL(href, origin).href)}">`).join('')}
+${bodyHtml ? '' : skeletonStyle}
 </head><body inert data-halo-theme-enabled="true" data-halo-color-mode="${colorMode}">${content}</body></html>`
   }
   return {
     projection,
-    bodyHtml,
     bodyDocumentHtml: bodyHtml ? frame(bodyHtml) : '',
-    html: frame(renderLayout(projection, bodyHtml))
+    html: frame(renderLayout(projection, bodyHtml || pageSkeleton))
   }
 })
