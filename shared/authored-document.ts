@@ -1,4 +1,4 @@
-import { boxAppearance, isBox, type BoxAppearance } from './box'
+import { boxAppearance, cardLink, isBox, type BoxAppearance } from './box'
 import { calloutTone, columnRatio, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
 import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
@@ -80,7 +80,7 @@ export type AuthoredPageHeroNode = {
 export type AuthoredDocumentNode =
   | AuthoredTextNode
   | AuthoredContainerNode
-  | { type: CompositionNode, appearance?: BoxAppearance, content: AuthoredDocumentNode[], tone?: ReturnType<typeof calloutTone>, ratio?: ReturnType<typeof columnRatio>, narrow?: number | null }
+  | { type: CompositionNode, appearance?: BoxAppearance, link?: ReturnType<typeof cardLink>, content: AuthoredDocumentNode[], tone?: ReturnType<typeof calloutTone>, ratio?: ReturnType<typeof columnRatio>, narrow?: number | null }
   | { type: StructuredNode, content: AuthoredDocumentNode[], checked?: boolean, colspan?: number, rowspan?: number }
   | AuthoredOrderedListNode
   | AuthoredHeadingNode
@@ -360,7 +360,10 @@ function normalizeNode(
       const content = Array.isArray(node.content)
         ? node.content.map((child: unknown) => normalizeNode(child, context, depth + 1, false, type === 'disclosureTitle' || type === 'cardActions' ? 'inline' : type))
         : []
-      if (isBox(type)) return { type, appearance: boxAppearance(type, node.attrs?.appearance), content }
+      if (isBox(type)) {
+        const link = type === 'card' && cardLink(node.attrs?.href, node.content)
+        return { type, appearance: boxAppearance(type, node.attrs?.appearance), content, ...(link && { link }) }
+      }
       if (type === 'callout') return { type, tone: calloutTone(node.attrs?.tone), content }
       if (type === 'columns') return { type, ratio: columnRatio(node.attrs?.ratio), narrow: narrowColumns(node.attrs?.narrow, content.length), content }
       return { type, content }

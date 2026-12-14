@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { isSafePageUrl } from '~~/shared/page-blocks'
 import { boxAppearance, boxDefaults, boxLimits, type BoxAppearance, type BoxKind } from '~~/shared/box'
 
-const props = defineProps<{ kind: BoxKind, appearance: BoxAppearance, hasImage?: boolean }>()
-const emit = defineEmits<{ change: [appearance: BoxAppearance] }>()
+const props = defineProps<{ kind: BoxKind, appearance: BoxAppearance, hasImage?: boolean, href?: string | null }>()
+const emit = defineEmits<{ change: [appearance: BoxAppearance], link: [href: string | null] }>()
 const ratios = [
   { label: '1:1', value: 'square' },
   { label: '16:9', value: 'landscape' },
@@ -14,9 +15,19 @@ const dimensions = [
   { key: 'borderWidth', label: 'Border' }
 ] as const
 const colors = [
-  { key: 'background', label: 'Background', fallback: '#ffffff' },
-  { key: 'borderColor', label: 'Border color', fallback: '#d4d4d8' }
+  { key: 'background', label: 'Background' },
+  { key: 'foreground', label: 'Foreground' },
+  { key: 'borderColor', label: 'Border color' }
 ] as const
+
+const link = ref('')
+watch(() => props.href, value => (link.value = value ?? ''), { immediate: true })
+const invalidLink = computed(() => !isSafePageUrl(link.value.trim()))
+
+function updateLink(value: string) {
+  link.value = value
+  if (!invalidLink.value) emit('link', value.trim() || null)
+}
 
 function update(change: Partial<BoxAppearance>) {
   emit('change', boxAppearance(props.kind, { ...props.appearance, ...change }))
@@ -29,6 +40,16 @@ function update(change: Partial<BoxAppearance>) {
       <h3 class="text-sm font-medium capitalize">{{ kind }}</h3>
       <UButton label="Reset" icon="i-lucide-rotate-ccw" size="xs" color="neutral" variant="ghost" @click="emit('change', boxDefaults[kind])" />
     </div>
+    <UFormField v-if="kind === 'card'" label="Card link" :error="invalidLink && 'Enter a valid URL or a path starting with /.'">
+      <UInput
+        :model-value="link" icon="i-lucide-link" placeholder="/path or https://…" :maxlength="2048"
+        size="sm" class="w-full" @update:model-value="updateLink" @keydown.enter.prevent
+      >
+        <template v-if="link" #trailing>
+          <UButton icon="i-lucide-x" aria-label="Clear card link" variant="ghost" color="neutral" size="xs" @click="updateLink('')" />
+        </template>
+      </UInput>
+    </UFormField>
     <UFormField v-if="kind === 'card' && hasImage" label="Image ratio">
       <UFieldGroup class="w-full">
         <UButton
@@ -47,37 +68,12 @@ function update(change: Partial<BoxAppearance>) {
         @update:model-value="update({ [key]: $event })"
       />
     </div>
-    <template v-for="{ key, label, fallback } in colors" :key="key">
-      <div v-if="key !== 'borderColor' || appearance.borderWidth" class="flex items-center justify-between gap-2 text-sm">
-        <span>{{ label }}</span>
-        <UPopover>
-          <UButton
-            color="neutral" variant="outline" class="w-32" size="sm" :aria-label="label"
-            :label="appearance[key] === 'auto' ? 'Auto' : appearance[key] === 'transparent' ? 'None' : appearance[key]"
-          >
-            <template #leading>
-              <span class="size-4 rounded-sm border border-default" :style="{ backgroundColor: appearance[key] === 'auto' ? fallback : appearance[key] }" />
-            </template>
-          </UButton>
-          <template #content>
-            <div class="space-y-2 p-3">
-              <UColorPicker
-                format="hex" :model-value="appearance[key].startsWith('#') ? appearance[key] : fallback"
-                @update:model-value="update({ [key]: $event })"
-              />
-              <UInput
-                :aria-label="label + ' hex'" placeholder="#ffffff" class="w-full" :maxlength="7"
-                :model-value="appearance[key].startsWith('#') ? appearance[key] : ''"
-                @update:model-value="value => { if (/^#[\da-f]{6}$/i.test(String(value))) update({ [key]: value }) }"
-              />
-              <div class="flex gap-1">
-                <UButton label="Auto" size="xs" color="neutral" variant="soft" @click="update({ [key]: 'auto' })" />
-                <UButton v-if="key === 'background'" label="Transparent" size="xs" color="neutral" variant="soft" @click="update({ background: 'transparent' })" />
-              </div>
-            </div>
-          </template>
-        </UPopover>
-      </div>
+    <template v-for="{ key, label } in colors" :key="key">
+      <CmsBoxColorPicker
+        v-if="key !== 'borderColor' || appearance.borderWidth"
+        :label="label" :property="key" :background="appearance.background" :model-value="appearance[key]"
+        @update:model-value="update({ [key]: $event })"
+      />
     </template>
     <USwitch label="Shadow" :model-value="appearance.shadow" @update:model-value="update({ shadow: $event })" />
   </div>

@@ -1,4 +1,5 @@
 export function useEditorBlocks() {
+  useDocumentTheme()
   const blocksOpen = ref(false)
   const desktop = ref(false)
   const sidebar = useTemplateRef<HTMLElement>('sidebar')

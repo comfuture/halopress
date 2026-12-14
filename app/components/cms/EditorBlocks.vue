@@ -83,7 +83,10 @@ const widths = { even: '1 : 1', wideLeft: '2 : 1', wideRight: '1 : 2
   <section v-if="current" class="space-y-3 border-t border-muted p-4" aria-label="Block properties">
     <CmsBoxProperties
       v-if="isBox(current.kind)"
+      :key="current.pos"
       :kind="current.kind"
+      :href="current.node.attrs.href"
+      @link="changeComposition(editor, { href: $event })"
       :has-image="current.node.firstChild?.type.name === 'image'"
       :appearance="boxAppearance(current.kind, current.node.attrs.appearance)"
       @change="changeComposition(editor, { appearance: $event })"

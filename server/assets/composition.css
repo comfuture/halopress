@@ -100,3 +100,17 @@ article.halo-box .halo-card-actions a {
 }
 article.halo-box .halo-card-actions a:hover { filter: brightness(.92); }
 article.halo-box .halo-card-actions a:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+
+/* The card destination is a sibling of the blocks so inline links stay independent. */
+article.halo-box:has(> .halo-card-link) { isolation: isolate; }
+article.halo-box > .halo-card-link {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border-radius: inherit;
+}
+.halo-box:has(> .halo-card-link) :is(a:not(.halo-card-link), summary, article.halo-box:has(> .halo-card-link)) {
+  position: relative;
+  z-index: 1;
+}
+.halo-card-link:focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }

@@ -123,6 +123,42 @@ describe('inline composition', () => {
     expect(editor.getHTML()).toContain('href="/signup"')
   })
 
+  it('keeps the card destination independent of its actions through copy, preview and delivery', () => {
+    editor = new Editor({ extensions: createPageProfile().readOnlyExtensions })
+    insertComposition(editor, 'card').run()
+    editor.commands.insertContent('River & forest')
+    addCardAction(editor, 0, 'Map', '/map')
+    changeComposition(editor, { href: '/walks' })
+    changeComposition(editor, { appearance: { ...boxDefaults.card, background: 'primary', foreground: 'text' } })
+    const copy = editor.getHTML()
+    editor.commands.setContent(copy)
+    const json = editor.getJSON()
+    const block = normalizeAuthoredDocument(json).content[0]
+    expect(block).toMatchObject({
+      link: { href: '/walks', label: 'River & forest' },
+      appearance: { background: 'primary', foreground: 'text' }
+    })
+    const registry = { fields: [{ fieldId: 'body', key: 'body', kind: 'richtext' }] }
+    for (const html of [createStandalonePageRendering(json, { origin }).html, renderArticle({ body: json }, registry, { origin }, 'Details')]) {
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      const link = doc.querySelector('article > a[aria-label="River & forest"]')
+      expect(link?.getAttribute('href')).toBe(origin + '/walks')
+      expect(doc.querySelector('article div a')?.getAttribute('href')).toBe(origin + '/map')
+      expect(link?.parentElement?.style.getPropertyValue('--box-fill')).toBe('var(--halo-primary)')
+    }
+    changeComposition(editor, { href: null })
+    expect(normalizeAuthoredDocument(editor.getJSON()).content[0]).not.toHaveProperty('link')
+    expect(editor.getHTML()).toContain('href="/map"')
+  })
+
+  it('ignores unsafe card destinations and forbids links on segments', () => {
+    for (const [type, href] of [['card', 'javascript:alert(1)'], ['card', '//other.test'], ['segment', '/map']]) {
+      const json = { type: 'doc', content: [{ type, attrs: { href }, content: [{ type: 'paragraph' }] }] }
+      expect(normalizeAuthoredDocument(json).content[0]).not.toHaveProperty('link')
+      expect(createStandalonePageRendering(json, { origin }).html).not.toContain('href=')
+    }
+  })
+
   it('styles nested boxes independently and unwraps only the selected container', () => {
     editor = new Editor({ extensions: createPageProfile().readOnlyExtensions })
     insertComposition(editor, 'segment').run()
@@ -143,7 +179,7 @@ describe('inline composition', () => {
   })
 
   it('never treats stored colors or dimensions as CSS instructions', () => {
-    const appearance = { padding: -1, borderWidth: 500, radius: '0;position:fixed', background: 'url(https://tracker.invalid)', borderColor: 'red;display:none' }
+    const appearance = { padding: -1, borderWidth: 500, radius: '0;position:fixed', background: 'url(https://tracker.invalid)', foreground: 'var(--private)', borderColor: 'red;display:none' }
     const json = { type: 'doc', content: [{ type: 'card', attrs: { appearance }, content: [{ type: 'paragraph' }] }] }
     const html = createStandalonePageRendering(json, { origin }).html
     expect(html).not.toMatch(/position:fixed|tracker|display:none|500px|-1px/)

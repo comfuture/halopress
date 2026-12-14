@@ -1,4 +1,4 @@
-import { boxStyle, isBox } from './box'
+import { boxStyle, cardLink, isBox } from './box'
 import { calloutTone, columnRatio, compositionClass, compositionTags, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
 import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
@@ -584,6 +584,13 @@ function writeRichTextNode(
     if (type === 'callout') writer.attribute('data-tone', calloutTone(node.attrs?.tone))
     writer.push('>')
     writeRichTextChildren(writer, node, origin, depth, options, type === 'disclosureTitle' || type === 'cardActions' ? 'inline' : type)
+    const link = type === 'card' && cardLink(node.attrs?.href, node.content)
+    if (link) {
+      writer.push('<a class="halo-card-link"')
+      writer.attribute('href', resolvePortableLinkUrl(link.href, origin) ?? undefined)
+      writer.attribute('aria-label', link.label)
+      writer.push('></a>')
+    }
     writer.push(`</${tag}>`)
     return
   }

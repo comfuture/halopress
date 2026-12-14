@@ -4,7 +4,7 @@ import { Fragment, type Node as DocumentNode } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { closeHistory } from '@tiptap/pm/history'
 import { isSafePageUrl } from '../../shared/page-blocks'
-import { boxAppearance, boxDefaults, boxStyle, imageRatios, type BoxAppearance, type BoxKind } from '../../shared/box'
+import { boxAppearance, boxDefaults, boxStyle, imageRatios, readBoxColor, type BoxAppearance, type BoxKind } from '../../shared/box'
 import { calloutTone, columnCounts, columnRatio, compositionTags, narrowColumns } from '../../shared/composition'
 
 export const insertItems = [
@@ -49,19 +49,36 @@ function createBox(kind: BoxKind) {
             imageRatio: (Object.keys(imageRatios) as (keyof typeof imageRatios)[]).find(key =>
               imageRatios[key] === style.getPropertyValue('--card-ratio').trim()),
             borderWidth: Number.parseInt(style.borderWidth),
-            borderColor: style.getPropertyValue('--box-border').trim(),
-            background: style.getPropertyValue('--box-fill').trim(),
+            borderColor: readBoxColor(style.getPropertyValue('--box-border')),
+            background: readBoxColor(style.getPropertyValue('--box-fill')),
+            foreground: readBoxColor(style.getPropertyValue('--box-ink')),
             shadow: !!style.boxShadow
           })
         }
       }
     }),
     parseHTML: () => [{ tag: `${tag}.halo-box` }],
-    renderHTML: ({ node }) => [tag, { class: 'halo-box', style: boxStyle(kind, node.attrs.appearance) }, 0]
+    renderHTML: ({ node }) => [tag, {
+      class: 'halo-box',
+      style: boxStyle(kind, node.attrs.appearance),
+      'data-href': node.attrs.href
+    }, 0]
   })
 }
 
 export const Card = createBox('card').extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      href: {
+        default: null,
+        parseHTML: (element) => {
+          const href = element.dataset.href ?? element.querySelector(':scope > a.halo-card-link')?.getAttribute('href')
+          return href && href.length <= 2048 && isSafePageUrl(href) ? href : null
+        }
+      }
+    }
+  },
   addKeyboardShortcuts() {
     return {
       Enter: () => {
@@ -277,6 +294,7 @@ export function resizeColumns(editor: Editor, count: number) {
 
 type CompositionAction = 'unwrap' | 'exit' | 'swap'
   | { appearance: BoxAppearance }
+  | { href: string | null }
   | { tone: ReturnType<typeof calloutTone> }
   | { ratio: ReturnType<typeof columnRatio> }
   | { narrow: number | null }
@@ -288,6 +306,7 @@ export function changeComposition(editor: Editor, action: CompositionAction) {
   const { tr, schema, selection } = editor.state
   const end = pos + node.nodeSize
   if (typeof action === 'object') {
+    if ('href' in action && (kind !== 'card' || (action.href && !isSafePageUrl(action.href)))) return false
     tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...action })
     tr.setSelection(selection instanceof NodeSelection ? NodeSelection.create(tr.doc, selection.from) : selection.map(tr.doc, tr.mapping))
   } else if (action === 'exit') {

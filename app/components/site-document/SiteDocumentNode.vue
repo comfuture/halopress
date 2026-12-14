@@ -57,6 +57,7 @@ defineProps<{ node: AuthoredDocumentNode }>()
     :data-ratio="node.type === 'columns' ? node.ratio : undefined"
   >
     <SiteDocumentNode v-for="(child, index) in node.content" :key="index" :node="child" />
+    <a v-if="node.type === 'card' && node.link" class="halo-card-link" :href="node.link.href" :aria-label="node.link.label" />
   </component>
   <blockquote v-else-if="node.type === 'blockquote'" class="site-document-blockquote">
     <SiteDocumentNode v-for="(child, index) in node.content" :key="index" :node="child" />
