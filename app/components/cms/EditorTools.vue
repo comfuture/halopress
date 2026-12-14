@@ -11,19 +11,9 @@ const props = defineProps<{
 const host = useTemplateRef('host')
 const compact = ref(false)
 const expanded = ref(false)
-const wideScreen = ref<boolean>()
-const docked = computed(() => props.profile.name === 'page' && wideScreen.value)
-const blocksOpen = defineModel<boolean>('blocksOpen')
+const blocksOpen = defineModel<boolean>('blocksOpen', { required: true })
 
 onMounted(() => {
-  const screen = window.matchMedia('(min-width: 1100px)')
-  const sync = () => {
-    wideScreen.value = screen.matches
-    blocksOpen.value = props.profile.name === 'page' && screen.matches
-  }
-  wideScreen.value = screen.matches
-  if (blocksOpen.value === undefined || !screen.matches) blocksOpen.value = !!docked.value
-  screen.addEventListener('change', sync)
   const observer = new ResizeObserver(([entry]) => {
     if (entry) compact.value = entry.contentRect.width < 620
   })
@@ -32,7 +22,6 @@ onMounted(() => {
   onBeforeUnmount(() => {
     unbind()
     observer.disconnect()
-    screen.removeEventListener('change', sync)
   })
 })
 
@@ -56,13 +45,6 @@ function returnFocus(event: Event) {
 <template>
   <div ref="host" class="w-full min-w-0 px-2 py-1">
     <div class="flex items-center gap-1">
-      <UButton
-        v-if="profile.name === 'richText'"
-        icon="i-lucide-blocks" aria-label="Blocks" :label="compact ? undefined : 'Blocks'"
-        variant="ghost" color="neutral" size="sm" active-variant="soft"
-        :active="blocksOpen" :aria-expanded="blocksOpen"
-        @click="blocksOpen = !blocksOpen"
-      />
       <UEditorToolbar :editor="editor" :items="visible" :size="compact ? 'md' : 'sm'" class="flex-wrap">
         <template #table><CmsEditorTableMenu :editor="editor" /></template>
         <template #link><CmsRichEditorLinkPopover :editor="editor" auto-open /></template>
@@ -76,18 +58,18 @@ function returnFocus(event: Event) {
       <template #table><CmsEditorTableMenu :editor="editor" /></template>
     </UEditorToolbar>
 
-    <Teleport v-if="docked && sidebar && blocksOpen" :to="sidebar">
+    <Teleport v-if="sidebar && blocksOpen" :to="sidebar">
       <aside class="h-full w-68 overflow-y-auto border-l border-muted bg-default" aria-label="Blocks">
         <CmsEditorBlocks :editor="editor" />
       </aside>
     </Teleport>
     <USlideover
-      v-if="wideScreen !== undefined && !docked" v-model:open="blocksOpen" title="Blocks"
-      :modal="!wideScreen" :overlay="!wideScreen" :ui="{ body: 'p-0 sm:p-0', content: 'max-w-xs' }"
+      v-if="!sidebar" v-model:open="blocksOpen" title="Blocks"
+      :ui="{ body: 'p-0 sm:p-0', content: 'max-w-xs' }"
       :content="{ onCloseAutoFocus: returnFocus }"
     >
       <template #body>
-        <CmsEditorBlocks :editor="editor" :draggable="wideScreen" @insert="blocksOpen = false" />
+        <CmsEditorBlocks :editor="editor" :draggable="false" @insert="blocksOpen = false" />
       </template>
     </USlideover>
   </div>

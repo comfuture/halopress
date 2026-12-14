@@ -1,4 +1,5 @@
-import { calloutTone, columnRatio, compositionTags, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
+import { boxStyle, isBox } from './box'
+import { calloutTone, columnRatio, compositionClass, compositionTags, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
 import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
   hasUnsafePortableUrlCharacters,
@@ -574,14 +575,15 @@ function writeRichTextNode(
     }
     const tag = compositionTags[type]
     writer.push(`<${tag}`)
-    if (type !== 'disclosureTitle') writer.attribute('class', `halo-${type}`)
+    writer.attribute('class', compositionClass(type))
+    if (isBox(type)) writer.attribute('style', boxStyle(type, node.attrs?.appearance))
     if (type === 'columns') {
       writer.attribute('data-ratio', columnRatio(node.attrs?.ratio))
       writer.attribute('data-narrow', narrowColumns(node.attrs?.narrow, node.content.length) ?? undefined)
     }
     if (type === 'callout') writer.attribute('data-tone', calloutTone(node.attrs?.tone))
     writer.push('>')
-    writeRichTextChildren(writer, node, origin, depth, options, type === 'disclosureTitle' ? 'inline' : type)
+    writeRichTextChildren(writer, node, origin, depth, options, type === 'disclosureTitle' || type === 'cardActions' ? 'inline' : type)
     writer.push(`</${tag}>`)
     return
   }

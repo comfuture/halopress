@@ -1,11 +1,15 @@
 import { Node, type Editor } from '@tiptap/core'
 import { createTable } from '@tiptap/extension-table'
-import { Fragment } from '@tiptap/pm/model'
+import { Fragment, type Node as DocumentNode } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { closeHistory } from '@tiptap/pm/history'
-import { calloutTone, columnCounts, columnRatio, narrowColumns } from '../../shared/composition'
+import { isSafePageUrl } from '../../shared/page-blocks'
+import { boxAppearance, boxDefaults, boxStyle, imageRatios, type BoxAppearance, type BoxKind } from '../../shared/box'
+import { calloutTone, columnCounts, columnRatio, compositionTags, narrowColumns } from '../../shared/composition'
 
 export const insertItems = [
+  { kind: 'segment', label: 'Segment', icon: 'i-lucide-square-dashed' },
+  { kind: 'card', label: 'Card', icon: 'i-lucide-panels-top-left' },
   { kind: 'callout', label: 'Callout', icon: 'i-lucide-message-square-text' },
   { kind: 'disclosure', label: 'Toggle / FAQ', icon: 'i-lucide-list-collapse' },
   { kind: 'columns', label: 'Columns', icon: 'i-lucide-columns-2' }
@@ -26,6 +30,94 @@ export const palette = [
 ] as const
 
 export type PaletteKind = typeof palette[number]['kind']
+
+function createBox(kind: BoxKind) {
+  const tag = compositionTags[kind]
+  return Node.create({
+    name: kind,
+    group: 'block',
+    content: kind === 'card' ? 'block+ cardActions?' : 'block+',
+    defining: true,
+    addAttributes: () => ({
+      appearance: {
+        default: boxDefaults[kind],
+        parseHTML: (element) => {
+          const style = element.style
+          return boxAppearance(kind, {
+            radius: Number.parseInt(style.borderRadius),
+            padding: Number.parseInt(style.getPropertyValue('--card-padding') || style.padding),
+            imageRatio: (Object.keys(imageRatios) as (keyof typeof imageRatios)[]).find(key =>
+              imageRatios[key] === style.getPropertyValue('--card-ratio').trim()),
+            borderWidth: Number.parseInt(style.borderWidth),
+            borderColor: style.getPropertyValue('--box-border').trim(),
+            background: style.getPropertyValue('--box-fill').trim(),
+            shadow: !!style.boxShadow
+          })
+        }
+      }
+    }),
+    parseHTML: () => [{ tag: `${tag}.halo-box` }],
+    renderHTML: ({ node }) => [tag, { class: 'halo-box', style: boxStyle(kind, node.attrs.appearance) }, 0]
+  })
+}
+
+export const Card = createBox('card').extend({
+  addKeyboardShortcuts() {
+    return {
+      Enter: () => {
+        const { $from, empty } = this.editor.state.selection
+        if (!empty || $from.depth < 2 || $from.node(-1).type.name !== 'card') return false
+        if ($from.parent.type.name !== 'heading' || $from.parentOffset !== $from.parent.content.size) return false
+        const next = this.editor.state.doc.nodeAt($from.after())
+        if (next?.type.name !== 'paragraph' || next.content.size) return false
+        return this.editor.commands.setTextSelection($from.after() + 1)
+      }
+    }
+  }
+})
+
+const CardActions = Node.create({
+  name: 'cardActions',
+  content: 'text*',
+  marks: 'link',
+  parseHTML: () => [{ tag: 'div.halo-card-actions' }],
+  renderHTML: () => ['div', { class: 'halo-card-actions' }, 0]
+})
+
+export function setCardImage(editor: Editor, pos: number, assetId: string | null) {
+  const { doc, schema, tr } = editor.state
+  const card = doc.nodeAt(pos)
+  if (card?.type.name !== 'card') return false
+  const cover = card.firstChild?.type.name === 'image' ? card.firstChild : null
+  const from = pos + 1
+  const to = from + (cover?.nodeSize ?? 0)
+  if (assetId) {
+    tr.replaceWith(from, to, schema.node('image', { src: `/assets/${assetId}/raw` }))
+  } else if (cover) {
+    tr.delete(from, to)
+  } else {
+    return false
+  }
+  editor.view.dispatch(closeHistory(tr))
+  return true
+}
+
+// Action labels are editable text. The URL stays on the standard link mark.
+export function addCardAction(editor: Editor, position: number, label: string, href: string) {
+  const { doc, schema, tr } = editor.state
+  const card = doc.nodeAt(position)
+  if (card?.type.name !== 'card' || !label.trim() || !href || !isSafePageUrl(href)) return false
+  const end = position + card.nodeSize - 1
+  const link = schema.text(label, [schema.mark('link', { href, target: '_self' })])
+  const last = card.lastChild
+  if (last?.type.name === 'cardActions') {
+    tr.insert(end - 1, last.content.size ? [schema.text(' '), link] : link)
+  } else {
+    tr.insert(end, schema.node('cardActions', null, link))
+  }
+  editor.view.dispatch(closeHistory(tr))
+  return true
+}
 
 const Callout = Node.create({
   name: 'callout',
@@ -95,7 +187,7 @@ const DisclosureTitle = Node.create({
   }
 })
 
-export const compositionExtensions = [Callout, Columns, Column, Disclosure, DisclosureTitle]
+export const compositionExtensions = [createBox('segment'), Card, CardActions, Callout, Columns, Column, Disclosure, DisclosureTitle]
   .map(extension => ({ key: extension.name, create: () => extension.configure({}) }))
 
 // Wrap selected blocks without re-creating their text or marks. A caret in a
@@ -104,8 +196,9 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
   return editor.chain().command(({ tr }) => {
     const { $from, $to, empty } = tr.selection
     const range = $from.blockRange($to, node => {
+      if (node.type.name === 'card' && $to.parent.type.name === 'cardActions') return false
       if (node.type.name === 'disclosure' && $from.parent.type.name === 'disclosureTitle') return false
-      return ['doc', 'column', 'callout', 'disclosure'].includes(node.type.name)
+      return ['doc', 'column', 'segment', 'card', 'callout', 'disclosure'].includes(node.type.name)
     })
     if (!range) return false
     const { schema } = editor
@@ -121,6 +214,11 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
       switch (kind) {
         case 'columns': return schema.node(kind, null, [column(body), column(Fragment.from(paragraph))])
         case 'disclosure': return schema.node(kind, null, Fragment.from(schema.node('disclosureTitle')).append(body))
+        case 'card': {
+          if (wrap && !empty) return schema.node(kind, null, body)
+          return schema.node(kind, null, [schema.node('heading', { level: 3 }), paragraph])
+        }
+        case 'segment':
         case 'callout': return schema.node(kind, null, body)
         case 'table': return createTable(schema, 3, 3, true)
         case 'taskList': return schema.node(kind, null, schema.node('taskItem', null, paragraph))
@@ -135,22 +233,23 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
   })
 }
 
-export function activeComposition(editor: Editor, target?: 'columns') {
+export function compositionPath(editor: Editor) {
   const { selection } = editor.state
   const { $from, $to } = selection
-  if (selection instanceof NodeSelection) {
-    const item = insertItems.find(item => item.kind === selection.node.type.name)
-    if (item && (!target || item.kind === target)) return { ...item, node: selection.node, pos: selection.from }
-  }
-  for (let depth = $from.sharedDepth($to.pos); depth > 0; depth--) {
-    const node = $from.node(depth)
+  const path: (typeof insertItems[number] & { node: DocumentNode, pos: number })[] = []
+  function add(node: DocumentNode, pos: number) {
     const item = insertItems.find(item => item.kind === node.type.name)
-    if (item && (!target || target === item.kind)) return { ...item, node, pos: $from.before(depth) }
+    if (item) path.push({ ...item, node, pos })
   }
+  for (let depth = 1; depth <= $from.sharedDepth($to.pos); depth++) {
+    add($from.node(depth), $from.before(depth))
+  }
+  if (selection instanceof NodeSelection) add(selection.node, selection.from)
+  return path
 }
 
 export function resizeColumns(editor: Editor, count: number) {
-  const current = activeComposition(editor, 'columns')
+  const current = compositionPath(editor).at(-1)
   if (current?.kind !== 'columns' || !columnCounts.some(value => count === value)) return
   const { node, pos } = current
   if (node.childCount === count) return
@@ -170,18 +269,20 @@ export function resizeColumns(editor: Editor, count: number) {
   const replacement = schema.node('columns', { ...node.attrs, narrow }, columns)
   tr.replaceWith(pos, pos + node.nodeSize, replacement)
   const caret = Math.max(pos + 1, Math.min(selection.from, pos + replacement.nodeSize - 1))
-  tr.setSelection(TextSelection.near(tr.doc.resolve(caret), -1))
+  tr.setSelection(selection instanceof NodeSelection && selection.from === pos
+    ? NodeSelection.create(tr.doc, pos)
+    : TextSelection.near(tr.doc.resolve(caret), -1))
   editor.view.dispatch(closeHistory(tr).scrollIntoView())
 }
 
 type CompositionAction = 'unwrap' | 'exit' | 'swap'
+  | { appearance: BoxAppearance }
   | { tone: ReturnType<typeof calloutTone> }
   | { ratio: ReturnType<typeof columnRatio> }
   | { narrow: number | null }
 
 export function changeComposition(editor: Editor, action: CompositionAction) {
-  const columnAction = action === 'swap' || (typeof action === 'object' && !('tone' in action))
-  const current = activeComposition(editor, columnAction ? 'columns' : undefined)
+  const current = compositionPath(editor).at(-1)
   if (!current) return false
   const { node, pos, kind } = current
   const { tr, schema, selection } = editor.state
@@ -203,6 +304,8 @@ export function changeComposition(editor: Editor, action: CompositionAction) {
       if (selection.from > pos) caret = selection.from + (selection.from <= pos + left.nodeSize ? right.nodeSize : -left.nodeSize)
     } else if (kind === 'columns') {
       content = Fragment.fromArray(node.children.flatMap(column => column.children))
+    } else if (kind === 'card' && node.lastChild?.type.name === 'cardActions') {
+      content = content.replaceChild(node.childCount - 1, schema.node('paragraph', null, node.lastChild.content))
     } else if (kind === 'disclosure') {
       const title = node.child(0)
       content = content.replaceChild(0, schema.node('paragraph', null, title.content))
@@ -210,7 +313,8 @@ export function changeComposition(editor: Editor, action: CompositionAction) {
     tr.replaceWith(pos, end, content)
     tr.setSelection(TextSelection.near(tr.doc.resolve(caret)))
   }
-  editor.view.dispatch(closeHistory(tr).scrollIntoView())
+  if (typeof action === 'string' || !('appearance' in action)) closeHistory(tr)
+  editor.view.dispatch(tr.scrollIntoView())
   if (typeof action === 'string') editor.view.focus()
   return true
 }

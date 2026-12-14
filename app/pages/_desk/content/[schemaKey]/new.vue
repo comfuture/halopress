@@ -88,16 +88,15 @@ const canPublish = computed(() => canWrite.value && canPublishPermission.value &
     </template>
 
     <template #body>
-      <div class="mx-auto w-full max-w-4xl space-y-6" :inert="!!action">
-        <CmsContentForm
-          v-if="schema?.registry"
-          ref="contentFormRef"
-          :schema="schema"
-          :model="state.content"
-          :disabled="!canWrite"
-          class="shrink-0"
-        />
-
+      <CmsContentForm
+        v-if="schema?.registry"
+        ref="contentFormRef"
+        :schema="schema"
+        :model="state.content"
+        :disabled="!canWrite"
+        class="mx-auto w-full max-w-6xl"
+        :inert="!!action"
+      >
         <CmsPublicMetadataFields
           v-model:title="state.seoTitle"
           v-model:description="state.seoDescription"
@@ -105,7 +104,7 @@ const canPublish = computed(() => canWrite.value && canPublishPermission.value &
           v-model:structured-data-type="state.structuredDataType"
           :disabled="!canWrite"
         />
-      </div>
+      </CmsContentForm>
     </template>
   </UDashboardPanel>
 </template>

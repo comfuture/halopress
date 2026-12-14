@@ -152,21 +152,24 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     ] }
   ],
   quickMenuGroups: [
-    { key: 'transform', create: () => ({ node, pos }: EditorQuickMenuContext) => [[
-      { type: 'label', label: node.type ? node.type.slice(0, 1).toUpperCase() + node.type.slice(1) : 'Block' },
-      { label: 'Turn into', icon: 'i-lucide-repeat-2', children: [
-        { kind: 'paragraph', label: 'Paragraph', icon: 'i-lucide-type' },
-        { kind: 'heading', level: 1, label: 'Heading 1', icon: 'i-lucide-heading-1' },
-        { kind: 'heading', level: 2, label: 'Heading 2', icon: 'i-lucide-heading-2' },
-        { kind: 'heading', level: 3, label: 'Heading 3', icon: 'i-lucide-heading-3' },
-        { kind: 'heading', level: 4, label: 'Heading 4', icon: 'i-lucide-heading-4' },
-        { kind: 'bulletList', label: 'Bullet List', icon: 'i-lucide-list' },
-        { kind: 'orderedList', label: 'Ordered List', icon: 'i-lucide-list-ordered' },
-        { kind: 'blockquote', label: 'Blockquote', icon: 'i-lucide-text-quote' },
-        { kind: 'codeBlock', label: 'Code Block', icon: 'i-lucide-square-code' }
-      ] },
-      { kind: 'clearFormatting', pos, label: 'Reset formatting', icon: 'i-lucide-rotate-ccw' }
-    ]] },
+    { key: 'transform', create: () => ({ node, pos }: EditorQuickMenuContext) => {
+      if (!['paragraph', 'heading', 'codeBlock'].includes(node.type ?? '')) return []
+      return [[
+        { type: 'label', label: node.type ? node.type.slice(0, 1).toUpperCase() + node.type.slice(1) : 'Block' },
+        { label: 'Turn into', icon: 'i-lucide-repeat-2', children: [
+          { kind: 'paragraph', label: 'Paragraph', icon: 'i-lucide-type' },
+          { kind: 'heading', level: 1, label: 'Heading 1', icon: 'i-lucide-heading-1' },
+          { kind: 'heading', level: 2, label: 'Heading 2', icon: 'i-lucide-heading-2' },
+          { kind: 'heading', level: 3, label: 'Heading 3', icon: 'i-lucide-heading-3' },
+          { kind: 'heading', level: 4, label: 'Heading 4', icon: 'i-lucide-heading-4' },
+          { kind: 'bulletList', label: 'Bullet List', icon: 'i-lucide-list' },
+          { kind: 'orderedList', label: 'Ordered List', icon: 'i-lucide-list-ordered' },
+          { kind: 'blockquote', label: 'Blockquote', icon: 'i-lucide-text-quote' },
+          { kind: 'codeBlock', label: 'Code Block', icon: 'i-lucide-square-code' }
+        ] },
+        { kind: 'clearFormatting', pos, label: 'Reset formatting', icon: 'i-lucide-rotate-ccw' }
+      ]]
+    } },
     { key: 'clipboard', create: () => ({ editor, pos }: EditorQuickMenuContext) => [[
       { kind: 'duplicate', pos, label: 'Duplicate', icon: 'i-lucide-copy' },
       { label: 'Copy to clipboard', icon: 'i-lucide-clipboard', onSelect: async () => {
@@ -179,10 +182,18 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
         }
       } }
     ]] },
-    { key: 'move', create: () => ({ pos }: EditorQuickMenuContext) => [[
-      { kind: 'moveUp', pos, label: 'Move up', icon: 'i-lucide-arrow-up' },
-      { kind: 'moveDown', pos, label: 'Move down', icon: 'i-lucide-arrow-down' }
-    ]] },
+    { key: 'move', create: () => ({ editor, pos }: EditorQuickMenuContext) => {
+      const $pos = editor.state.doc.resolve(pos)
+      const index = $pos.index()
+      const moves = []
+      if ($pos.parent.maybeChild(index - 1)?.type.isInGroup('block')) {
+        moves.push({ kind: 'moveUp', pos, label: 'Move up', icon: 'i-lucide-arrow-up' })
+      }
+      if ($pos.parent.maybeChild(index + 1)?.type.isInGroup('block')) {
+        moves.push({ kind: 'moveDown', pos, label: 'Move down', icon: 'i-lucide-arrow-down' })
+      }
+      return moves.length ? [moves] : []
+    } },
     { key: 'delete', create: () => ({ pos }: EditorQuickMenuContext) => [[
       { kind: 'delete', pos, label: 'Delete', icon: 'i-lucide-trash' }
     ]] }

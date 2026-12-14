@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import type { EditorToolbarItem } from '@nuxt/ui'
 import type { Editor } from '@tiptap/vue-3'
-import { VueNodeViewRenderer } from '@tiptap/vue-3'
-import { markRaw } from 'vue'
 
+import { interactiveExtensions } from '~/editor/interactive'
 import { editorStarterKit } from '~/editor/composition'
-import ImageUpload from '~/editor/RichEditorImageUpload'
-import RichEditorImageUploadNode from '~/editor/RichEditorImageUploadNode.vue'
 import { createRichTextProfile } from '~/editor/profiles'
 import type { EditorProfileCustomization } from '~/editor/profiles'
 
 defineOptions({ inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
+  sidebar?: HTMLElement | null
   modelValue: any
   placeholder?: string
   editable?: boolean
@@ -23,6 +21,8 @@ const props = withDefaults(defineProps<{
   profile: () => ({})
 })
 
+const blocksOpen = defineModel<boolean>('blocksOpen', { required: true })
+
 const emit = defineEmits<{
   'update:modelValue': [value: any]
 }>()
@@ -32,16 +32,8 @@ const value = computed({
   set: nextValue => emit('update:modelValue', nextValue)
 })
 
-const ImageUploadEditor = ImageUpload.extend({
-  addNodeView() {
-    return VueNodeViewRenderer(RichEditorImageUploadNode)
-  }
-})
-const editorProfile = createRichTextProfile(props.profile, {
-  editable: props.editable,
-  imageUploadFactory: () => ImageUploadEditor.configure({})
-})
-const extensions = markRaw(editorProfile.extensions.map(extension => markRaw(extension)))
+const editorProfile = createRichTextProfile(props.profile, { editable: props.editable })
+const extensions = interactiveExtensions(editorProfile, props.editable)
 const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
   const node = editor.state.doc.nodeAt(editor.state.selection.from)
 
@@ -86,11 +78,19 @@ const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
       :editable="editable"
       :placeholder="placeholder"
       class="hp-editor w-full min-h-48 rounded-md border border-default bg-default focus-within:border-primary"
-      :ui="{ base: 'min-h-40 px-4 py-3' }"
+      :ui="{ base: 'min-h-40 px-4 py-3 sm:pl-10' }"
       v-bind="$attrs"
     >
-      <CmsEditorTools v-if="editable" :editor="editor" :profile="editorProfile" class="border-b border-muted" />
+      <CmsEditorTools
+        v-if="editable"
+        v-model:blocks-open="blocksOpen"
+        :sidebar="sidebar"
+        :editor="editor"
+        :profile="editorProfile"
+        class="sticky top-9 z-10 border-b border-muted bg-default"
+      />
 
+      <CmsEditorBlockHandle v-if="editable" :editor="editor" :profile="editorProfile" />
       <UEditorSuggestionMenu v-if="editable" :editor="editor" :items="editorProfile.suggestionGroups" :plugin-key="editorProfile.pluginKeys.suggestion" />
 
       <UEditorToolbar

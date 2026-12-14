@@ -42,5 +42,61 @@
   .halo-columns[data-narrow="5"] > .halo-column { --narrow: 5; }
   .halo-columns[data-narrow="6"] > .halo-column { --narrow: 6; }
 }
-:is(.halo-column, .halo-callout) > :first-child { margin-top: 0; }
-:is(.halo-column, .halo-callout, .halo-disclosure) > :last-child { margin-bottom: 0; }
+:is(.halo-box, .halo-column, .halo-callout) > :first-child { margin-top: 0; }
+:is(.halo-box, .halo-column, .halo-callout, .halo-disclosure) > :last-child { margin-bottom: 0; }
+
+.halo-box {
+  display: block;
+  box-sizing: border-box;
+  margin-block: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-style: solid;
+  border-color: var(--box-border, var(--halo-border));
+  background-color: var(--box-fill, color-mix(in srgb, currentColor 4%, transparent));
+  --box-fill: initial;
+  --box-border: initial;
+}
+article.halo-box {
+  position: relative;
+  overflow: clip;
+  padding: var(--card-padding, 1.5rem);
+  background-color: var(--box-fill, var(--halo-background, Canvas));
+  color: var(--halo-text, CanvasText);
+}
+article.halo-box > img:first-child,
+article.halo-box > .halo-card-body > img:first-child {
+  display: block;
+  width: calc(100% + 2 * var(--card-padding));
+  max-width: none;
+  height: auto;
+  aspect-ratio: var(--card-ratio, 1 / 1);
+  object-fit: cover;
+  margin: calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding)) var(--card-padding);
+  border-radius: 0;
+}
+article.halo-box > img:first-child + *,
+article.halo-box > .halo-card-body > img:first-child + * { margin-top: 0; }
+.halo-column > .halo-box:only-child { min-height: 100%; }
+.halo-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+.halo-card-actions:empty { display: none; }
+article.halo-box .halo-card-actions a {
+  display: inline-block;
+  padding: .45rem .85rem;
+  border-radius: .45rem;
+  background: var(--halo-primary);
+  color: var(--halo-primary-contrast, white);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+article.halo-box .halo-card-actions a:hover { filter: brightness(.92); }
+article.halo-box .halo-card-actions a:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }

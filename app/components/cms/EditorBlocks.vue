@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/vue-3'
-import { activeComposition, changeComposition, insertComposition, palette, resizeColumns, type PaletteKind } from '~/editor/composition'
+import { compositionPath, changeComposition, insertComposition, palette, resizeColumns, type PaletteKind } from '~/editor/composition'
 import { calloutTones, columnCounts, columnRatios, narrowColumns } from '~~/shared/composition'
+import { boxAppearance, isBox } from '~~/shared/box'
 import { paletteType } from '~/editor/paletteDrop'
 
 const props = withDefaults(defineProps<{ editor: Editor, draggable?: boolean }>(), { draggable: true })
 const items = palette.filter(item => props.editor.schema.nodes[item.kind])
-const current = computed(() => activeComposition(props.editor))
-const columns = computed(() => activeComposition(props.editor, 'columns'))
+const path = computed(() => compositionPath(props.editor))
+const current = computed(() => path.value.at(-1))
+const columns = computed(() => current.value?.kind === 'columns' ? current.value.node : undefined)
 const emit = defineEmits<{ insert: [] }>()
 
 function startDrag(event: DragEvent, kind: PaletteKind) {
@@ -27,21 +29,27 @@ function finish(action: 'unwrap' | 'exit') {
   emit('insert')
 }
 
-const count = computed(() => columns.value?.node.childCount ?? 2)
-const narrow = computed(() => narrowColumns(columns.value?.node.attrs.narrow, count.value))
+const count = computed(() => columns.value?.childCount ?? 2)
+const narrow = computed(() => narrowColumns(columns.value?.attrs.narrow, count.value))
 const widths = { even: '1 : 1', wideLeft: '2 : 1', wideRight: '1 : 2' }
 </script>
 
 <template>
-  <section class="p-3" aria-label="Block palette">
+  <section class="grid grid-cols-2 gap-0.5 p-2" aria-label="Block palette">
     <UButton
       v-for="item in items" :key="item.kind"
-      :draggable="draggable" class="w-full" :class="draggable ? 'cursor-grab active:cursor-grabbing' : 'py-3'" color="neutral" variant="ghost"
-      :icon="item.icon" :label="item.label" :trailing-icon="draggable ? 'i-lucide-grip-vertical' : undefined"
-      :ui="{ trailingIcon: 'ms-auto size-4 text-dimmed' }"
+      :draggable="draggable" class="w-full" size="sm" :class="draggable ? 'cursor-grab active:cursor-grabbing' : 'py-3'" color="neutral" variant="ghost"
+      :icon="item.icon" :label="item.label"
       @dragstart="startDrag($event, item.kind)" @click="insert(item.kind)"
     />
   </section>
+  <nav v-if="path.length > 1" aria-label="Parent blocks" class="flex flex-wrap gap-1 border-t border-muted px-3 py-1">
+    <UButton
+      v-for="parent in path.slice(0, -1)" :key="parent.pos"
+      icon="i-lucide-corner-left-up" size="xs" color="neutral" variant="ghost"
+      :label="parent.label" :aria-label="`Select ${parent.label}`" @click="editor.commands.setNodeSelection(parent.pos)"
+    />
+  </nav>
   <section v-if="columns" aria-label="Column settings" class="space-y-4 border-t border-muted p-4">
     <UFormField label="Columns per row">
       <UFieldGroup class="w-full">
@@ -58,7 +66,7 @@ const widths = { even: '1 : 1', wideLeft: '2 : 1', wideRight: '1 : 2
         <UButton
           v-for="ratio in columnRatios" :key="ratio" class="flex-1 justify-center"
           color="neutral" variant="outline" active-variant="solid"
-          :active="columns.node.attrs.ratio === ratio" :label="widths[ratio]"
+          :active="columns.attrs.ratio === ratio" :label="widths[ratio]"
           @click="changeComposition(editor, { ratio })"
         />
       </UFieldGroup>
@@ -73,6 +81,13 @@ const widths = { even: '1 : 1', wideLeft: '2 : 1', wideRight: '1 : 2
     <UButton v-if="count === 2" icon="i-lucide-arrow-left-right" label="Swap columns" size="sm" color="neutral" variant="ghost" @click="changeComposition(editor, 'swap')" />
   </section>
   <section v-if="current" class="space-y-3 border-t border-muted p-4" aria-label="Block properties">
+    <CmsBoxProperties
+      v-if="isBox(current.kind)"
+      :kind="current.kind"
+      :has-image="current.node.firstChild?.type.name === 'image'"
+      :appearance="boxAppearance(current.kind, current.node.attrs.appearance)"
+      @change="changeComposition(editor, { appearance: $event })"
+    />
     <UFormField v-if="current.kind === 'callout'" label="Callout">
       <UFieldGroup class="w-full">
         <UButton

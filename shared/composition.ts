@@ -19,6 +19,9 @@ export function columnRatio(value: unknown) {
 }
 
 export const compositionTags = {
+  segment: 'segment',
+  card: 'article',
+  cardActions: 'div',
   callout: 'aside',
   disclosure: 'details',
   disclosureTitle: 'summary',
@@ -32,7 +35,14 @@ export function isComposition(type: string): type is CompositionNode {
   return Object.hasOwn(compositionTags, type)
 }
 
+export function compositionClass(type: CompositionNode) {
+  if (type === 'card' || type === 'segment') return 'halo-box'
+  if (type === 'cardActions') return 'halo-card-actions'
+  if (type !== 'disclosureTitle') return `halo-${type}`
+}
+
 export function validComposition(type: CompositionNode, content: unknown, parent: string) {
+  if (type === 'cardActions') return parent === 'card'
   if (type === 'disclosureTitle') return parent === 'disclosure'
   if (!Array.isArray(content) || !content.length) return false
   if (type === 'columns') return columnCounts.some(count => count === content.length)
@@ -40,6 +50,7 @@ export function validComposition(type: CompositionNode, content: unknown, parent
   if (type === 'column' && parent !== 'columns') return false
   if (type === 'disclosure' && (content.length < 2 || content[0]?.type !== 'disclosureTitle')) return false
   return content.every((child, index) => (index === 0 && type === 'disclosure')
+    || (type === 'card' && index > 0 && index === content.length - 1 && child?.type === 'cardActions')
     || ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'codeBlock',
-      'image', 'horizontalRule', 'table', 'callout', 'disclosure', 'columns'].includes(child?.type))
+      'image', 'horizontalRule', 'table', 'segment', 'card', 'callout', 'disclosure', 'columns'].includes(child?.type))
 }

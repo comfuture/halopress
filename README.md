@@ -95,7 +95,8 @@ saving or republishing an article never silently upgrades its structure.
 
 Desk opens on collections and recently edited documents. Pages and rich-text
 fields share the Blocks palette and slash commands. Click or drag a block to
-insert it, or select paragraphs to wrap them in a callout, disclosure or columns.
+insert it, or select paragraphs to wrap them in a segment, card, callout,
+disclosure or columns.
 Edit directly and use Unwrap to keep the content. Column settings control the
 number of columns (2–6) and how they wrap in narrow containers. Reducing the
 count merges the remaining content into the last column in reading order.

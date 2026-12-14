@@ -329,6 +329,8 @@ body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-error) {
 .hp-editor input[type="checkbox"] { accent-color: var(--ui-primary); }
 
 :is(.hp-editor, .site-document) {
+  --halo-background: var(--ui-bg);
+  --halo-text: var(--ui-text);
   --halo-primary: var(--ui-primary);
   --halo-border: var(--ui-border);
   --halo-success: var(--ui-success);
@@ -339,7 +341,8 @@ body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-error) {
   outline-offset: 4px;
   min-height: 2rem;
 }
-:is(.hp-editor, .site-document) :is(.halo-column, .halo-callout) > * + * { margin-top: .6rem; }
+:is(.hp-editor, .site-document) :is(segment.halo-box, .halo-column, .halo-callout) > * + *,
+.site-document article.halo-box > * + * { margin-top: .6rem; }
 .hp-editor .halo-summary { position: relative; font-weight: 600; margin-bottom: .75rem; }
 .hp-editor .halo-summary::before { content: "▾"; margin-right: .5rem; }
 .hp-editor .halo-summary:has(> br:only-child)::after,
@@ -353,3 +356,17 @@ body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-error) {
 .hp-editor .halo-summary:has(> br:only-child)::after { content: "Question"; float: none; position: absolute; inset: 0 auto auto 1rem; }
 .hp-editor .halo-disclosure > p:nth-child(2):has(> br:only-child)::before { content: "Answer"; }
 .hp-editor .halo-callout > p:only-child:has(> br:only-child)::before { content: "Callout"; }
+.hp-editor .ProseMirror-selectednode:is(.halo-box, .halo-columns, .halo-disclosure, .halo-callout) {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.hp-editor .halo-card-body > * + * { margin-top: .6rem; }
+.hp-editor .halo-card-body h3:has(> br:only-child)::before,
+.hp-editor .halo-card-body h3 + p:has(> br:only-child)::before {
+  float: left;
+  height: 0;
+  color: color-mix(in srgb, currentColor 45%, transparent);
+  pointer-events: none;
+}
+.hp-editor .halo-card-body h3:has(> br:only-child)::before { content: "Title"; }
+.hp-editor .halo-card-body h3 + p:has(> br:only-child)::before { content: "Description"; }

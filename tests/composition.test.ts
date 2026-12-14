@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
 import { afterEach, describe, expect, it } from 'vitest'
-import { changeComposition, insertComposition, resizeColumns } from '../app/editor/composition'
+import { addCardAction, changeComposition, insertComposition, resizeColumns, setCardImage } from '../app/editor/composition'
 import { createPageProfile, createRichTextProfile } from '../app/editor/profiles'
 import { normalizePageContent } from '../server/cms/page-content'
 import { renderArticle } from '../server/site/document'
 import { createStandalonePageRendering } from '../server/utils/standalone-document-renderer'
+import { boxDefaults } from '../shared/box'
 import { normalizeAuthoredDocument } from '../shared/authored-document'
 
 const origin = 'https://example.org'
@@ -88,6 +89,65 @@ describe('inline composition', () => {
     const columns = editor.state.doc.firstChild!
     expect(columns.child(0).textContent).toBe('Left')
     expect(columns.child(1).children.map(node => node.textContent)).toEqual(['Note', 'Right'])
+  })
+
+  it('edits a card cover independently of its title, description and linked actions', () => {
+    editor = new Editor({ extensions: createRichTextProfile().readOnlyExtensions })
+    insertComposition(editor, 'card').run()
+    editor.commands.insertContent('River walk')
+    editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    editor.commands.insertContent('Meet at the bridge')
+    expect(addCardAction(editor, 0, 'Open', 'javascript:alert(1)')).toBe(false)
+    addCardAction(editor, 0, 'Map', '/map')
+    addCardAction(editor, 0, 'Join', '/signup')
+    const body = editor.getJSON()
+    setCardImage(editor, 0, 'bridge')
+    setCardImage(editor, 0, 'river')
+    const card = normalizePageContent(editor.getJSON(), { mode: 'publish' })
+    const registry = { fields: [{ fieldId: 'body', key: 'body', kind: 'richtext' }] }
+    for (const html of [createStandalonePageRendering(card, { origin }).html, renderArticle({ body: card }, registry, { origin }, 'Walks')]) {
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      const cover = doc.querySelector('article > img:first-child')!
+      expect(cover.getAttribute('src')).toBe(origin + '/assets/river/raw')
+      expect(cover.nextElementSibling?.textContent).toBe('River walk')
+      expect(cover.nextElementSibling?.nextElementSibling?.textContent).toBe('Meet at the bridge')
+      expect(Array.from(cover.parentElement!.querySelectorAll('a'), a => [a.textContent, a.href]))
+        .toEqual([['Map', origin + '/map'], ['Join', origin + '/signup']])
+    }
+    setCardImage(editor, 0, null)
+    expect(editor.getJSON()).toEqual(body)
+    editor.commands.undo()
+    expect(editor.getJSON()).toEqual(card)
+    changeComposition(editor, 'unwrap')
+    expect(editor.state.doc.firstChild?.type.name).toBe('image')
+    expect(editor.getHTML()).toContain('href="/signup"')
+  })
+
+  it('styles nested boxes independently and unwraps only the selected container', () => {
+    editor = new Editor({ extensions: createPageProfile().readOnlyExtensions })
+    insertComposition(editor, 'segment').run()
+    changeComposition(editor, { appearance: { ...boxDefaults.segment, padding: 12, background: '#dcefe7' } })
+    insertComposition(editor, 'card').run()
+    editor.chain().toggleBold().insertContent('Inside').run()
+    const json = normalizePageContent(editor.getJSON(), { mode: 'publish' })
+    const html = createStandalonePageRendering(json, { origin }).html
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const outer = doc.querySelector('segment')!
+    expect(outer.style.padding).toBe('12px')
+    expect(outer.style.getPropertyValue('--box-fill')).toBe('#dcefe7')
+    expect(outer.querySelector('article strong')?.textContent).toBe('Inside')
+    changeComposition(editor, 'unwrap')
+    expect(editor.getHTML()).not.toContain('<article')
+    expect(editor.getHTML()).toContain('<strong>Inside</strong>')
+    expect(editor.state.doc.firstChild?.type.name).toBe('segment')
+  })
+
+  it('never treats stored colors or dimensions as CSS instructions', () => {
+    const appearance = { padding: -1, borderWidth: 500, radius: '0;position:fixed', background: 'url(https://tracker.invalid)', borderColor: 'red;display:none' }
+    const json = { type: 'doc', content: [{ type: 'card', attrs: { appearance }, content: [{ type: 'paragraph' }] }] }
+    const html = createStandalonePageRendering(json, { origin }).html
+    expect(html).not.toMatch(/position:fixed|tracker|display:none|500px|-1px/)
+    expect(normalizeAuthoredDocument(json).content[0]).toMatchObject({ appearance: boxDefaults.card })
   })
 
   it('prevents invalid column nesting and unfinished image publication', () => {

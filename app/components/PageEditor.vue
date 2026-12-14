@@ -1,15 +1,10 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
-import { mapEditorItems } from '@nuxt/ui/utils/editor'
-import type { Editor, JSONContent } from '@tiptap/vue-3'
-import { VueNodeViewRenderer } from '@tiptap/vue-3'
-import { markRaw } from 'vue'
+import type { JSONContent } from '@tiptap/vue-3'
 import PagePropertiesInspector from '~/components/page-editor/PagePropertiesInspector.vue'
 import { createPageProfile } from '~/editor/profiles'
 import type { EditorProfileCustomization } from '~/editor/profiles'
+import { interactiveExtensions } from '~/editor/interactive'
 import { editorStarterKit } from '~/editor/composition'
-import ImageUpload from '~/editor/RichEditorImageUpload'
-import RichEditorImageUploadNode from '~/editor/RichEditorImageUploadNode.vue'
 
 const props = withDefaults(defineProps<{
   editable?: boolean
@@ -29,23 +24,14 @@ const description = defineModel<string>('description', { default: '' })
 const socialImageAssetId = defineModel<string>('socialImageAssetId', { default: '' })
 const layoutId = defineModel<string | null>('layoutId', { default: null })
 
-const ImageUploadEditor = ImageUpload.extend({
-  addNodeView() {
-    return VueNodeViewRenderer(RichEditorImageUploadNode)
-  }
-})
-const editorProfile = createPageProfile(props.profile, {
-  imageUploadFactory: () => ImageUploadEditor.configure({})
-})
-const extensions = markRaw(editorProfile.extensions.map(extension => markRaw(extension)))
+const editorProfile = createPageProfile(props.profile)
+const extensions = interactiveExtensions(editorProfile, props.editable)
 
-const sidebar = useTemplateRef('sidebar')
+const { blocksOpen, dock } = useEditorBlocks()
 const toolbarHostRef = ref<HTMLElement | null>(null)
-const selectedDragNode = ref<{ node: JSONContent | null, pos: number } | null>(null)
 const mode = ref<'edit' | 'preview'>('edit')
 const viewport = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
 const settingsOpen = ref(false)
-const blocksOpen = ref<boolean>()
 
 const isEditMode = computed(() => mode.value === 'edit')
 const isEditing = computed(() => props.editable && isEditMode.value)
@@ -63,31 +49,6 @@ const canvasShellClass = computed(() => isFullWidthCanvas.value ? 'p-0' : 'p-3 s
 const canvasSurfaceClass = computed(() => isFullWidthCanvas.value
   ? 'rounded-none border-0 shadow-none'
   : 'rounded-md border border-muted shadow-sm')
-
-const getDragHandleItems = (editor: Editor): DropdownMenuItem[][] => {
-  const selected = selectedDragNode.value
-  if (!selected?.node?.type) return []
-  const groups = editorProfile.quickMenuGroups.flatMap(create => create({
-    editor,
-    node: selected.node!,
-    pos: selected.pos
-  }))
-  return mapEditorItems(editor, groups as any, editorProfile.handlers) as DropdownMenuItem[][]
-}
-
-function onDragNodeChange(event: { node: JSONContent | null, pos: number }) {
-  selectedDragNode.value = event
-}
-
-function selectDragNode(editor: Editor) {
-  const selected = selectedDragNode.value
-  if (selected?.node && Number.isInteger(selected.pos)) editor.commands.setNodeSelection(selected.pos)
-}
-
-function setDragMenuOpen(editor: Editor, open: boolean) {
-  if (open) selectDragNode(editor)
-  editor.chain().setMeta('lockDragHandle', open).run()
-}
 
 defineShortcuts({
   meta_shift_p: () => { mode.value = mode.value === 'edit' ? 'preview' : 'edit' },
@@ -204,38 +165,11 @@ defineShortcuts({
                 :ui="{ base: 'min-h-[55vh] px-6 py-4 sm:px-16' }"
               >
                 <Teleport v-if="isEditing && toolbarHostRef" :to="toolbarHostRef">
-                  <CmsEditorTools v-model:blocks-open="blocksOpen" :editor="editor" :profile="editorProfile" :sidebar="sidebar" />
+                  <CmsEditorTools v-model:blocks-open="blocksOpen" :editor="editor" :profile="editorProfile" :sidebar="dock" />
                 </Teleport>
 
                 <UEditorSuggestionMenu v-if="isEditing" :editor="editor" :items="editorProfile.suggestionGroups" :plugin-key="editorProfile.pluginKeys.suggestion" />
-                <UEditorDragHandle
-                  v-if="isEditing"
-                  v-slot="{ ui }"
-                  :editor="editor"
-                  :plugin-key="editorProfile.pluginKeys.dragHandle"
-                  class="inline-flex"
-                  @node-change="onDragNodeChange"
-                >
-                  <UDropdownMenu
-                    v-slot="{ open }"
-                    :modal="false"
-                    :items="getDragHandleItems(editor)"
-                    :content="{ side: 'left' }"
-                    :ui="{ content: 'w-48', label: 'text-xs' }"
-                    @update:open="setDragMenuOpen(editor, $event)"
-                  >
-                    <UButton
-                      color="neutral"
-                      variant="ghost"
-                      active-variant="soft"
-                      size="sm"
-                      icon="i-lucide-grip-vertical"
-                      :active="open"
-                      :class="ui.handle()"
-                      aria-label="Block actions"
-                    />
-                  </UDropdownMenu>
-                </UEditorDragHandle>
+                <CmsEditorBlockHandle v-if="isEditing" :editor="editor" :profile="editorProfile" />
               </UEditor>
             </div>
             <h1 v-show="mode === 'preview'" class="mx-auto max-w-4xl px-6 pt-7 text-3xl font-semibold sm:px-8">{{ pageTitle || 'Untitled page' }}</h1>

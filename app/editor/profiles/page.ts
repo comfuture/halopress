@@ -2,24 +2,7 @@ import { TaskList, TaskItem } from '@tiptap/extension-list'
 import type { AnyExtension } from '@tiptap/core'
 import { createEditorProfile } from './merge'
 import { richTextProfileDefinition } from './richText'
-import type {
-  EditorProfileCustomization,
-  EditorProfileDefinition,
-  EditorQuickMenuContext
-} from './types'
-
-const pageQuickMenuGroups = richTextProfileDefinition.quickMenuGroups.map((contribution) => {
-  if (contribution.key !== 'transform') return contribution
-  return {
-    ...contribution,
-    create: () => {
-      const createTransformMenu = contribution.create()
-      return (context: EditorQuickMenuContext) => !['paragraph', 'heading', 'codeBlock'].includes(context.node.type ?? '')
-        ? []
-        : createTransformMenu(context)
-    }
-  }
-})
+import type { EditorProfileCustomization, EditorProfileDefinition } from './types'
 
 const tasks = [
   { key: 'taskList', create: () => TaskList.configure({}) },
@@ -36,8 +19,7 @@ export const pageProfileDefinition: EditorProfileDefinition = {
   readOnlyExtensions: [
     ...richTextProfileDefinition.readOnlyExtensions,
     ...tasks
-  ],
-  quickMenuGroups: pageQuickMenuGroups
+  ]
 }
 
 export function createPageProfile(

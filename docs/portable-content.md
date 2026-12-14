@@ -45,6 +45,8 @@ Page and rich-text preview components normalize JSON through `shared/authored-do
 
 The editor writes `callout`, `disclosure` and `columns` nodes in both rich-text fields and pages. A disclosure starts with an editable `disclosureTitle` and is delivered as native `details` and `summary`. Columns contain two to six `column` nodes. The number of children determines the full-width layout. At or below 35rem of available content width, `narrow` sets the columns per row, defaulting to one. A null value keeps the full layout. The public renderer uses the same flex rules as the editor and omits editing guides.
 
+A `segment` renders a block-level `<segment>` element and a `card` renders an `<article>`. Both contain normal document nodes. A leading image spans the card width and follows its top corners. The default crop is square, with landscape (16:9) and original proportions available. A final optional `cardActions` row holds ordinary links with editable labels. The renderer derives inline styles from bounded pixel values, six-digit hex colors, theme defaults, and a shadow toggle. No authored CSS is interpolated.
+
 The older `pageHero` and `pageBlock` types are read-only delivery formats. New pages accept the editor schema and reject unfinished image uploads on publication.
 
 Heading IDs are allocated from normalized text in deterministic document order. Stored IDs are ignored. Ordinary and structural-hero IDs are placed on their semantic headings; legacy Page blocks use the wrapper anchor. Structured fields include a stable field discriminator so headings from different fields cannot collide.

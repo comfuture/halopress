@@ -377,16 +377,15 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
         variant="subtle"
       />
 
-      <div class="mx-auto w-full max-w-4xl space-y-6" :inert="!!action">
-        <CmsContentForm
-          v-if="schema?.registry"
-          ref="contentFormRef"
-          :schema="schema"
-          :model="state.content"
-          :disabled="isDeleted || !canWrite"
-          class="shrink-0"
-        />
-
+      <CmsContentForm
+        v-if="schema?.registry"
+        ref="contentFormRef"
+        :schema="schema"
+        :model="state.content"
+        :disabled="isDeleted || !canWrite"
+        class="mx-auto w-full max-w-6xl"
+        :inert="!!action"
+      >
         <CmsPublicMetadataFields
           v-model:title="state.seoTitle"
           v-model:description="state.seoDescription"
@@ -394,7 +393,7 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
           v-model:structured-data-type="state.structuredDataType"
           :disabled="isDeleted || !canWrite"
         />
-      </div>
+      </CmsContentForm>
 
       <CmsRevisionHistorySlideover
         v-model:open="historyOpen"

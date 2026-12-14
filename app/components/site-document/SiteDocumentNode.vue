@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AuthoredDocumentNode } from '~~/shared/authored-document'
-import { compositionTags, isComposition } from '~~/shared/composition'
+import { boxStyle, isBox } from '~~/shared/box'
+import { compositionClass, compositionTags, isComposition } from '~~/shared/composition'
 import SiteTextNode from './SiteTextNode'
 
 defineOptions({ name: 'SiteDocumentNode' })
@@ -49,7 +50,8 @@ defineProps<{ node: AuthoredDocumentNode }>()
   <component
     :is="compositionTags[node.type]"
     v-else-if="'content' in node && isComposition(node.type)"
-    :class="node.type === 'disclosureTitle' ? undefined : `halo-${node.type}`"
+    :style="isBox(node.type) && 'appearance' in node && node.appearance ? boxStyle(node.type, node.appearance) : undefined"
+    :class="compositionClass(node.type)"
     :data-tone="node.type === 'callout' ? node.tone : undefined"
     :data-narrow="node.type === 'columns' ? node.narrow : undefined"
     :data-ratio="node.type === 'columns' ? node.ratio : undefined"

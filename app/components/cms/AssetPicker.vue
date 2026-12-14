@@ -4,6 +4,7 @@ import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui'
 const props = withDefaults(defineProps<{
   modelValue: string | null | undefined
   label?: string
+  imageOnly?: boolean
   required?: boolean
   disabled?: boolean
 }>(), {
@@ -42,7 +43,8 @@ function formatBytes(bytes?: number) {
 }
 
 const assetGroups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => {
-  const items = (assetList.value?.items || []).map(asset => ({
+  const assets = assetList.value?.items || []
+  const items = assets.filter(asset => !props.imageOnly || asset.kind === 'image').map(asset => ({
     label: asset.id,
     value: asset.id,
     suffix: [asset.kind, formatBytes(asset.sizeBytes)].filter(Boolean).join(' | '),
