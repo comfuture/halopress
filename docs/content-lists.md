@@ -2,7 +2,7 @@
 
 In **Desk → Pages**, create a Page and choose its permalink in **Page settings**.
 In the editor, choose **Blocks → Content List** or type `/Content List`.
-Choose **Edit list**, then select a collection. Add a filter to restrict the
+Select the list or choose **Edit list** to open its properties in **Blocks**. Choose a collection. Add a filter to restrict the
 stories to a published enum option. A field must have filtering enabled in the
 Schema. Selecting several options matches any of them, even on a single-choice
 field. Separate fields must all match. If previous Schema versions had
@@ -19,8 +19,8 @@ before filtering on that field.
   Page. **Skip first** omits the lead item from a teaser with the same order
   and filters.
 - **Sports** — Publish `/sports` with a custom introduction, a sports-only
-  list of ten stories and **Pagination**. Choose **Insert after 3** in the
-  preview, switch the placement to **Banner**, choose an image, supply
+  list of ten stories and **Pagination**. Choose **Choose insertion point → Insert after 3** in the
+  properties panel, switch the placement to **Banner**, choose an image, supply
   alternative text and an optional link, and leave **First page only** set.
   Place a **Custom Page** after story six on **Every page**. Pick a published
   Page whose body should appear inline. The resulting section owns its own
@@ -31,7 +31,7 @@ before filtering on that field.
   the archive. Duplicate the list using its block handle to start another
   section with independent settings.
 
-Apply the list settings, check the tablet and mobile previews, save the Page
+Valid settings update the canvas immediately. Check the tablet and mobile previews, save the Page
 and publish. Changing a referenced Page's published body updates the inline
 placement on the next request. A withdrawn Page disappears from the list.
 Preview and publication identify unavailable references for repair.

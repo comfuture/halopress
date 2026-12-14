@@ -3,12 +3,14 @@ import type { Editor } from '@tiptap/vue-3'
 import { compositionPath, changeComposition, insertComposition, palette, resizeColumns, type PaletteKind } from '~/editor/composition'
 import { calloutTones, columnCounts, columnRatios, narrowColumns } from '~~/shared/composition'
 import { boxAppearance, isBox } from '~~/shared/box'
+import { contentListSchema, type ContentList } from '~~/shared/content-list'
 import { paletteType } from '~/editor/paletteDrop'
 
 const props = withDefaults(defineProps<{ editor: Editor, draggable?: boolean }>(), { draggable: true })
 const items = palette.filter(item => props.editor.schema.nodes[item.kind])
 const path = computed(() => compositionPath(props.editor))
 const current = computed(() => path.value.at(-1))
+const list = computed(() => current.value?.kind === 'contentList' ? contentListSchema.parse(current.value.node.attrs) : null)
 const columns = computed(() => current.value?.kind === 'columns' ? current.value.node : undefined)
 const emit = defineEmits<{ insert: [] }>()
 
@@ -21,7 +23,14 @@ function startDrag(event: DragEvent, kind: PaletteKind) {
 function insert(kind: PaletteKind) {
   insertComposition(props.editor, kind).run()
   props.editor.view.focus()
-  emit('insert')
+  if (kind !== 'contentList') emit('insert')
+}
+
+function updateList(value: ContentList) {
+  const editor = props.editor
+  if (editor.isEditable && editor.getAttributes('contentList').id === value.id) {
+    editor.commands.updateAttributes('contentList', value)
+  }
 }
 
 function finish(action: 'unwrap' | 'exit') {
@@ -81,6 +90,7 @@ const widths = { even: '1 : 1', wideLeft: '2 : 1', wideRight: '1 : 2
     <UButton v-if="count === 2" icon="i-lucide-arrow-left-right" label="Swap columns" size="sm" color="neutral" variant="ghost" @click="changeComposition(editor, 'swap')" />
   </section>
   <section v-if="current" class="space-y-3 border-t border-muted p-4" aria-label="Block properties">
+    <CmsContentListProperties v-if="list" :key="list.id" :list="list" @change="updateList" />
     <CmsBoxProperties
       v-if="isBox(current.kind)"
       :key="current.pos"
@@ -101,7 +111,7 @@ const widths = { even: '1 : 1', wideLeft: '2 : 1', wideRight: '1 : 2
         />
       </UFieldGroup>
     </UFormField>
-    <UButton class="w-full" icon="i-lucide-ungroup" :label="`Unwrap ${current.label.toLowerCase()}`" size="sm" color="neutral" variant="ghost" @click="finish('unwrap')" />
+    <UButton v-if="!list" class="w-full" icon="i-lucide-ungroup" :label="`Unwrap ${current.label.toLowerCase()}`" size="sm" color="neutral" variant="ghost" @click="finish('unwrap')" />
     <UButton class="w-full" icon="i-lucide-corner-down-left" label="Continue below" size="sm" color="neutral" variant="ghost" @click="finish('exit')" />
   </section>
 </template>

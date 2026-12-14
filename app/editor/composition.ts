@@ -15,15 +15,15 @@ export const insertItems = [
   { kind: 'columns', label: 'Columns', icon: 'i-lucide-columns-2' }
 ] as const
 
-// A trailing paragraph would mark an untouched document as edited on mount.
-// These containers already support Continue below at the end of the document.
-export const editorStarterKit = {
-  trailingNode: { notAfter: insertItems.map(item => item.kind) }
-}
+// Editable surfaces use EndParagraph so loading a document never mutates it.
+export const editorStarterKit = { trailingNode: false } as const
+
+const contentListItem = { kind: 'contentList', label: 'Content List', icon: 'i-lucide-newspaper' } as const
+const propertyItems = [...insertItems, contentListItem]
 
 export const palette = [
   ...insertItems,
-  { kind: 'contentList', label: 'Content List', icon: 'i-lucide-newspaper' },
+  contentListItem,
   { kind: 'imageUpload', label: 'Image', icon: 'i-lucide-image' },
   { kind: 'table', label: 'Table', icon: 'i-lucide-table' },
   { kind: 'taskList', label: 'Checklist', icon: 'i-lucide-list-checks' },
@@ -255,9 +255,9 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
 export function compositionPath(editor: Editor) {
   const { selection } = editor.state
   const { $from, $to } = selection
-  const path: (typeof insertItems[number] & { node: DocumentNode, pos: number })[] = []
+  const path: (typeof propertyItems[number] & { node: DocumentNode, pos: number })[] = []
   function add(node: DocumentNode, pos: number) {
-    const item = insertItems.find(item => item.kind === node.type.name)
+    const item = propertyItems.find(item => item.kind === node.type.name)
     if (item) path.push({ ...item, node, pos })
   }
   for (let depth = 1; depth <= $from.sharedDepth($to.pos); depth++) {
@@ -305,6 +305,7 @@ export function changeComposition(editor: Editor, action: CompositionAction) {
   const current = compositionPath(editor).at(-1)
   if (!current) return false
   const { node, pos, kind } = current
+  if (kind === 'contentList' && action !== 'exit') return false
   const { tr, schema, selection } = editor.state
   const end = pos + node.nodeSize
   if (typeof action === 'object') {
