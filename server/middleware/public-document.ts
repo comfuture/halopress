@@ -27,9 +27,10 @@ export default defineEventHandler(async (event) => {
   if (route.routeKind === 'alias') return sendRedirect(event, publicPathToHref(route.canonicalPath), 301)
   const html = await renderReader(event, db, route)
   applyLifecyclePublicDeliveryHeaders(event)
+  const widgetPolicy = event.context.listNonce ? `; script-src 'nonce-${event.context.listNonce}'; connect-src 'self'` : ''
   setResponseHeaders(event, {
     'Content-Type': 'text/html; charset=utf-8',
-    'Content-Security-Policy': 'default-src \'none\'; img-src \'self\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\'; base-uri \'none\'; frame-ancestors \'self\'',
+    'Content-Security-Policy': 'default-src \'none\'; img-src \'self\'; style-src \'self\' \'unsafe-inline\'; font-src \'self\'; base-uri \'none\'; frame-ancestors \'self\'' + widgetPolicy,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin'
   })

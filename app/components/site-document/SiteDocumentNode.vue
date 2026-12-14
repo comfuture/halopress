@@ -10,6 +10,7 @@ defineProps<{ node: AuthoredDocumentNode }>()
 
 <template>
   <SiteTextNode v-if="node.type === 'text'" :node="node" />
+  <ContentListPreview v-else-if="node.type === 'contentList'" :list="node.attrs" />
   <br v-else-if="node.type === 'hardBreak'">
   <hr v-else-if="node.type === 'horizontalRule'" class="site-document-divider">
   <img

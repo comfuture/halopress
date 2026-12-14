@@ -1,0 +1,174 @@
+import { eq } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { contentListSchema, contentLists } from '../shared/content-list'
+import { normalizePageContent } from '../server/cms/page-content'
+import { extractDocumentAssetIds } from '../server/cms/asset-refs'
+import { prepareLists, validatePageLists } from '../server/cms/content-lists'
+import { renderPageWithLists } from '../server/site/content-lists'
+import { createStandalonePageRendering } from '../server/utils/standalone-document-renderer'
+import { runMigrations } from '../server/utils/install'
+import {
+  asset, content, contentListing, contentSearchData, page, publicRoute, publicationRevision,
+  schema, schemaActive, schemaRole, searchConfig, userRole
+} from '../server/db/schema'
+import { createTestSqliteDb } from './fixtures/sqlite'
+
+const origin = 'https://reader.example'
+const filter = { fieldId: 'desk', values: ['city', 'culture'] }
+const list = contentListSchema.parse({
+  id: 'latest', schemaKey: 'post', heading: 'Stories <today>', limit: 10, navigation: 'pages',
+  filters: [filter],
+  placements: [
+    { id: 'ad', kind: 'banner', after: 3, assetId: 'promo', href: 'https://sponsor.test/', alt: 'Sponsor <name>' },
+    { id: 'message', kind: 'text', after: 3, text: '<script>not real</script>' },
+    { id: 'note', kind: 'page', after: 6, scope: 'each', pageId: 'feature' }
+  ]
+})
+const node = { type: 'contentList', attrs: list }
+const body = { id: 'news', content: { type: 'doc', content: [node] } }
+const initial = new URL('/news?ref=home', origin)
+const now = new Date('2026-01-02T10:00:00Z')
+const times = { createdAt: now, updatedAt: now }
+let fixture: Awaited<ReturnType<typeof createTestSqliteDb>>
+let queries: string[]
+
+async function seed() {
+  const { db } = fixture
+  await runMigrations(db)
+  await db.insert(userRole).values({ roleKey: 'anonymous', title: 'Anonymous', level: 0 }).onConflictDoNothing()
+  const fields = [{
+    kind: 'enum', fieldId: 'desk', key: 'topic',
+    enumValues: ['city', 'culture', 'arts'].map(value => ({ value, label: value.toUpperCase() })),
+    search: { mode: 'exact_set', filterable: true }
+  }]
+  await db.insert(schema).values({
+    schemaKey: 'post', version: 1, astJson: '{}', jsonSchema: '{}', registryJson: JSON.stringify({ fields }), createdAt: now
+  })
+  await db.insert(schemaActive).values({ schemaKey: 'post', activeVersion: 1, updatedAt: now })
+  await db.insert(schemaRole).values({ schemaKey: 'post', roleKey: 'anonymous', canRead: true })
+  await db.insert(searchConfig).values({
+    schemaKey: 'post', fieldId: 'desk', fieldKey: 'topic', kind: 'enum', searchMode: 'exact_set', filterable: true
+  })
+  for (let i = 0; i < 24; i++) {
+    const id = 'post-' + String(i).padStart(2, '0')
+    const item = { schemaKey: 'post', schemaVersion: 1, ...times }
+    await db.insert(content).values({ ...item, id, status: 'draft', contentJson: '{}', publishedRevisionId: id })
+    await db.insert(publicationRevision).values({
+      id, documentKind: 'content', documentId: id, schemaKey: 'post', schemaVersion: 1, contentJson: '{}', createdAt: now
+    })
+    await db.insert(contentListing).values([
+      { ...item, contentId: id, title: id, status: 'published', projectionScope: 'published' },
+      { ...item, contentId: id, title: 'PRIVATE', status: 'draft', projectionScope: 'working' }
+    ])
+    await db.insert(contentSearchData).values({
+      contentId: id, fieldId: 'desk', text: i === 23 ? 'arts' : i % 2 ? 'city' : 'culture',
+      projectionScope: 'published', dataType: 'text'
+    })
+    await db.insert(publicRoute).values({
+      ...times, documentKind: 'content', documentId: id, schemaKey: 'post', routeKind: 'canonical', path: '/post/' + id
+    })
+  }
+  await db.insert(page).values({ ...times, id: 'feature', contentJson: '{"draft":true}', publishedRevisionId: 'approved' })
+  await db.insert(publicRoute).values({
+    ...times, documentKind: 'page', documentId: 'feature', routeKind: 'canonical', path: '/daily'
+  })
+  await db.insert(publicationRevision).values({
+    id: 'approved', documentKind: 'page', documentId: 'feature', createdAt: now,
+    contentJson: JSON.stringify({ type: 'doc', content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Published feature' }] }
+    ] })
+  })
+  await db.insert(asset).values({
+    id: 'promo', status: 'ready', kind: 'image', mimeType: 'image/webp', objectKey: 'a', sizeBytes: 1024, createdAt: now
+  })
+}
+
+beforeEach(async () => {
+  queries = []
+  fixture = await createTestSqliteDb({ onQueryStart: ({ sql }) => {
+    queries.push(sql)
+  } })
+  await seed()
+  queries = []
+})
+afterEach(() => fixture.close())
+
+describe('published Page lists', () => {
+  it('validates typed settings and round trips nested Page lists with safe portable fallbacks', async () => {
+    const document = { type: 'doc', content: [{ type: 'columns', content: [
+      { type: 'column', content: [node] },
+      { type: 'column', content: [{ type: 'paragraph' }] }
+    ] }] }
+    expect(normalizePageContent(document, { mode: 'publish' })).toEqual(document)
+    expect(contentLists(document)).toEqual([list])
+    expect(extractDocumentAssetIds(document)).toEqual(['promo'])
+    expect(createStandalonePageRendering(document, { origin }).html).toContain('Open the published page')
+    const rendered = await renderPageWithLists(fixture.db, { id: 'news', content: document }, { origin }, initial)
+    expect(rendered).toContain('halo-columns')
+    expect(rendered).toContain('data-feed="latest"')
+    expect(() => normalizePageContent({ type: 'doc', content: [node, node] })).toThrow(/unique/)
+    expect(contentListSchema.safeParse({ ...list, limit: 200 }).success).toBe(false)
+    expect(contentListSchema.safeParse({ ...list, component: 'anything' }).success).toBe(false)
+    expect(contentListSchema.safeParse({ ...list, placements: [{ ...list.placements[0], href: 'javascript:alert(1)' }] }).success).toBe(false)
+  })
+
+  it('inserts after filtering and paging, preserving all IDs on tied dates and back navigation', async () => {
+    await validatePageLists(fixture.db, body)
+    let url = initial
+    const results: string[] = []
+    let previous = ''
+    for (const count of [10, 10, 3]) {
+      const ctx = await prepareLists(fixture.db, body, url)
+      const page = await ctx.query(list, false)
+      expect(page.items).toHaveLength(count)
+      results.push(...page.items.map(row => row.contentId))
+      const html = await renderPageWithLists(fixture.db, body, { origin }, url)
+      expect(html).not.toContain('PRIVATE')
+      expect(html).not.toContain('post-23')
+      expect(html).not.toContain('<h1')
+      expect(html.includes('Published feature')).toBe(count >= 6)
+      expect(html.includes('Advertisement')).toBe(results.length === 10)
+      if (results.length === 10) {
+        expect(html).toContain('Stories &lt;today&gt;')
+        expect(html).toContain('CITY')
+        expect(html).toContain('&lt;script&gt;not real&lt;/script&gt;')
+        expect(html.indexOf('post-20')).toBeLessThan(html.indexOf('Advertisement'))
+        expect(html.indexOf('Advertisement')).toBeLessThan(html.indexOf('post-19'))
+        expect(html).toContain('rel="sponsored noopener noreferrer"')
+      }
+      if (page.previous) previous = page.previous
+      if (page.next) {
+        expect(page.next).toContain('ref=home')
+        url = new URL(page.next, initial)
+      }
+    }
+    expect(results).toEqual(Array.from({ length: 23 }, (_, i) => 'post-' + String(22 - i).padStart(2, '0')))
+    const back = await prepareLists(fixture.db, body, new URL(previous, initial))
+    expect((await back.query(list, false)).items.map(row => row.contentId)).toEqual(results.slice(10, 20))
+    await expect(back.query({ ...list, order: 'asc' }, false)).rejects.toThrow(/cursor/)
+  })
+
+  it('shares metadata and identical queries across a mixed Page, generates repeated keys and resolves Page links', async () => {
+    const feed = { ...list, navigation: 'more' as const, placements: [] }
+    const mixed = { ...body, content: { type: 'doc', content: [feed, { ...feed, id: 'b', morePageId: 'feature' }].map(attrs => ({ type: 'contentList', attrs })) } }
+    const html = await renderPageWithLists(fixture.db, mixed, { origin }, initial)
+    expect(html).toContain('/post?topic=city&amp;topic=culture')
+    expect(html).toContain('href="/daily"')
+    expect(queries.length).toBeLessThanOrEqual(6)
+    expect(queries.filter(sql => sql.includes('join "content"'))).toHaveLength(1)
+  })
+
+  it('rejects unpublishable references and omits withdrawn inserts without exposing private content', async () => {
+    const { db } = fixture
+    await db.update(publicationRevision).set({ contentJson: JSON.stringify(body.content) }).where(eq(publicationRevision.id, 'approved'))
+    await expect(validatePageLists(db, body)).rejects.toThrow(/circular/)
+    await db.update(page).set({ publishedRevisionId: null })
+    await expect(validatePageLists(db, body)).rejects.toThrow(/published Page/)
+    expect(await renderPageWithLists(db, body, { origin }, initial)).toContain('/post/post-22')
+    await db.update(schemaRole).set({ canRead: false })
+    await expect(validatePageLists(db, { ...body, content: { type: 'doc', content: [
+      { ...node, attrs: { ...list, placements: [] } }
+    ] } })).rejects.toThrow(/publicly readable/)
+    expect(await renderPageWithLists(db, body, { origin }, initial)).not.toContain('/post/post-22')
+  })
+})

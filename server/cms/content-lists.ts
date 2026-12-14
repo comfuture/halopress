@@ -1,0 +1,242 @@
+import { createHash } from 'node:crypto'
+import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { contentLists, type ContentList } from '../../shared/content-list'
+import { collectionHref } from '../../shared/collection-filters'
+import { publicPathToHref } from '../../shared/public-routing'
+import type { Db } from '../db/db'
+import {
+  asset, content, contentListing as listing, contentSearchData as search, page, publicationRevision,
+  publicRoute, schema, schemaActive, schemaRole, searchConfig
+} from '../db/schema'
+import { badRequest } from '../utils/http'
+import { assertPublishedFieldCompatibility, loadPublishedSchemaFieldsByKey } from './published-search'
+import { coerceSearchValue } from './search-helpers'
+import type { SchemaRegistry } from './types'
+
+type PageBody = { id: string, content: unknown }
+type PageReference = PageBody & { path: string }
+type Config = typeof searchConfig.$inferSelect
+type Source = { fields: SchemaRegistry['fields'], configs: Config[] }
+type Story = Pick<typeof listing.$inferSelect, 'contentId' | 'title' | 'description' | 'createdAt' | 'image'> & {
+  path: string
+  category: string | null
+}
+
+async function loadPages(db: Db, ids: string[]) {
+  if (!ids.length) return []
+  const rows: { id: string, path: string, json: string }[] = await db.select({
+    id: page.id, path: publicRoute.path, json: publicationRevision.contentJson
+  }).from(page)
+    .innerJoin(publicationRevision, and(
+      eq(publicationRevision.id, page.publishedRevisionId),
+      eq(publicationRevision.documentKind, 'page'), eq(publicationRevision.documentId, page.id)
+    ))
+    .innerJoin(publicRoute, and(
+      eq(publicRoute.documentKind, 'page'), eq(publicRoute.documentId, page.id), eq(publicRoute.routeKind, 'canonical')
+    ))
+    .where(and(inArray(page.id, ids), ne(page.status, 'deleted')))
+  return rows.map(row => ({ id: row.id, path: row.path, content: JSON.parse(row.json) }))
+}
+
+// Discover references breadth first, then account for repeated placements separately.
+// Preview and publication reject broken references. Live reads omit a withdrawn insert.
+async function resources(db: Db, root: PageBody, strict: boolean) {
+  const pages = new Map<string, PageReference>()
+  const assetIds = new Set<string>()
+  const keys = new Set<string>()
+  const filtered = new Set<string>()
+  const visited = new Set([root.id])
+  let bodies = [root]
+  for (let level = 0; bodies.length; level++) {
+    const ids = new Set<string>()
+    for (const body of bodies) {
+      for (const list of contentLists(body.content)) {
+        keys.add(list.schemaKey)
+        if (list.filters.length) filtered.add(list.schemaKey)
+        if (list.morePageId) ids.add(list.morePageId)
+        for (const slot of list.placements) {
+          if (slot.kind === 'banner') assetIds.add(slot.assetId)
+          if (slot.kind === 'page') ids.add(slot.pageId)
+        }
+      }
+    }
+    const next = [...ids].filter(id => !visited.has(id))
+    if (next.length + visited.size > 17 || assetIds.size > 24 || keys.size > 12) throw badRequest('Too many Content List references')
+    if (level >= 3) break
+    const loaded = await loadPages(db, next)
+    bodies = loaded
+    for (const id of next) visited.add(id)
+    for (const body of loaded) pages.set(body.id, body)
+  }
+  let nodes = 0
+  let count = 0
+  function walk(body: PageBody, path: string[]) {
+    for (const list of contentLists(body.content)) {
+      count += list.limit
+      if (++nodes > 12 || count > 120) throw badRequest('Too many embedded lists or stories')
+      if (strict && list.morePageId && !pages.has(list.morePageId)) throw badRequest('Choose a published More destination')
+      for (const slot of list.placements) {
+        if (slot.kind !== 'page') continue
+        const target = pages.get(slot.pageId)
+        if (path.includes(slot.pageId) || path.length > 3 || !target) {
+          if (strict) throw badRequest('Choose a published Page without circular or deep references')
+          continue
+        }
+        walk(target, [...path, slot.pageId])
+      }
+    }
+  }
+  walk(root, [root.id])
+  const assets = new Set<string>()
+  if (assetIds.size) {
+    const rows = await db.select({ id: asset.id }).from(asset).where(and(
+      inArray(asset.id, [...assetIds]), eq(asset.status, 'ready'), eq(asset.kind, 'image')
+    ))
+    for (const { id } of rows) assets.add(id)
+    if (strict && assets.size !== assetIds.size) throw badRequest('Choose a ready image for each banner')
+  }
+
+  const sources = new Map<string, Source>()
+  if (keys.size) {
+    const rows = await db.select({ key: schema.schemaKey, registry: schema.registryJson })
+      .from(schema)
+      .innerJoin(schemaActive, and(
+        eq(schemaActive.schemaKey, schema.schemaKey), eq(schemaActive.activeVersion, schema.version),
+        eq(schemaActive.status, 'active')
+      ))
+      .innerJoin(schemaRole, and(
+        eq(schemaRole.schemaKey, schema.schemaKey), eq(schemaRole.roleKey, 'anonymous'), eq(schemaRole.canRead, true)
+      )).where(inArray(schema.schemaKey, [...keys]))
+    for (const row of rows) {
+      if (row.registry) sources.set(row.key, { fields: JSON.parse(row.registry).fields, configs: [] })
+    }
+    const configs: Config[] = await db.select().from(searchConfig).where(and(
+      inArray(searchConfig.schemaKey, [...keys]), eq(searchConfig.filterable, true),
+      eq(searchConfig.kind, 'enum'), inArray(searchConfig.searchMode, ['exact', 'exact_set'])
+    ))
+    for (const config of configs) sources.get(config.schemaKey)?.configs.push(config)
+  }
+  const versions = await loadPublishedSchemaFieldsByKey(db, [...filtered], 'published')
+  return { sources, versions, assets, pages }
+}
+
+type Resources = Awaited<ReturnType<typeof resources>>
+
+function resolveSource(data: Resources, list: ContentList) {
+  const key = list.schemaKey
+  const source = data.sources.get(key)
+  if (!source || data.versions.errorsBySchemaKey.has(key)) throw badRequest('Choose an active, publicly readable collection')
+  const selections: Record<string, string[]> = Object.create(null)
+  const fields = list.filters.map(({ fieldId, values }) => {
+    const config = source.configs.find(c => c.fieldId === fieldId)
+    const field = source.fields.find(f => f.fieldId === fieldId)
+    if (!config || !field || field.kind !== 'enum' || config.fieldKey !== field.key
+      || (values.length > 1 && config.searchMode !== 'exact_set')
+      || !field.enumValues?.length || values.some(value => coerceSearchValue(field, value) !== value)) {
+      throw badRequest('Choose published filterable fields and valid options')
+    }
+    assertPublishedFieldCompatibility({
+      config, capability: 'filterable', publishedSchemas: data.versions.fieldsBySchemaKey.get(key) ?? []
+    })
+    selections[field.key] = values
+    return field
+  })
+  const label = fields[0] ?? source.fields.find(f => f.kind === 'enum' && source.configs.some(c => c.fieldId === f.fieldId))
+  return { label, more: collectionHref(key, selections) }
+}
+
+export async function validatePageLists(db: Db, root: PageBody) {
+  if (!contentLists(root.content).length) return
+  const data = await resources(db, root, true)
+  for (const list of contentLists(root.content)) resolveSource(data, list)
+}
+
+const cursorShape = z.tuple([z.string(), z.enum(['next', 'prev']), z.number().int().safe(), z.string().min(1).max(128)])
+type Cursor = z.infer<typeof cursorShape>
+function parseCursor(url: URL, list: ContentList, scope: string) {
+  const input = url.searchParams.getAll('list.' + list.id)
+  if (!input.length || list.navigation !== 'pages') return
+  try {
+    if (input.length !== 1 || input[0]!.length > 512) throw new Error()
+    const cursor = cursorShape.parse(JSON.parse(input[0]!))
+    if (cursor[0] !== scope || !Number.isFinite(new Date(cursor[2]).getTime())) throw new Error()
+    return cursor
+  } catch {
+    throw badRequest('Invalid Content List cursor')
+  }
+}
+
+async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cursor) {
+  const descending = (list.order === 'desc') !== (cursor?.[1] === 'prev')
+  const order = descending ? desc : asc
+  const cmp = descending ? lt : gt
+  const conditions = list.filters.map(filter => inArray(listing.contentId,
+    db.select({ id: search.contentId }).from(search).where(and(
+      eq(search.projectionScope, 'published'), eq(search.fieldId, filter.fieldId),
+      eq(search.dataType, 'text'), inArray(search.text, filter.values)
+    ))
+  ))
+  const rows: Story[] = await db.select({
+    contentId: listing.contentId, title: listing.title, description: listing.description, image: listing.image,
+    createdAt: listing.createdAt, path: publicRoute.path,
+    category: labelId
+? sql<string | null>`(select text from content_search_data where content_id = ${listing.contentId}
+      and projection_scope = 'published' and field_id = ${labelId})`
+: sql`null`
+  }).from(listing)
+    .innerJoin(content, and(eq(content.id, listing.contentId), eq(content.schemaKey, listing.schemaKey)))
+    .innerJoin(publicationRevision, and(eq(publicationRevision.id, content.publishedRevisionId),
+      eq(publicationRevision.documentKind, 'content'), eq(publicationRevision.documentId, listing.contentId),
+      eq(publicationRevision.schemaVersion, listing.schemaVersion)))
+    .innerJoin(publicRoute, and(eq(publicRoute.documentId, listing.contentId),
+      eq(publicRoute.documentKind, 'content'), eq(publicRoute.routeKind, 'canonical')))
+    .where(and(
+      eq(listing.schemaKey, list.schemaKey), eq(listing.projectionScope, 'published'),
+      eq(listing.status, 'published'), ne(content.status, 'deleted'), ...conditions,
+      cursor
+? or(cmp(listing.createdAt, new Date(cursor[2])),
+        and(eq(listing.createdAt, new Date(cursor[2])), cmp(listing.contentId, cursor[3])))
+: undefined
+    )).orderBy(order(listing.createdAt), order(listing.contentId)).limit(list.limit + 1).offset(list.skip)
+  return rows
+}
+
+export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false) {
+  const data = await resources(db, root, preview)
+  const cache = new Map<string, Promise<Story[]>>()
+  async function query(list: ContentList, embedded: boolean) {
+    const { label, more } = resolveSource(data, list)
+    const { schemaKey, filters, limit, skip, order } = list
+    const key = { schemaKey, filters, limit, skip, order }
+    const scope = createHash('sha256').update(JSON.stringify([root.id, list.id, key])).digest('hex').slice(0, 24)
+    const cursor = embedded ? undefined : parseCursor(url, list, scope)
+    const cacheKey = JSON.stringify([key, cursor])
+    if (!cache.has(cacheKey)) cache.set(cacheKey, stories(db, list, label?.fieldId, cursor))
+    const rows = await cache.get(cacheKey)!
+    const hasMore = rows.length > limit
+    const items = rows.slice(0, limit).map(row => ({
+      ...row, category: label?.enumValues?.find(option => row.category === option.value)?.label
+    }))
+    const reverse = cursor?.[1] === 'prev'
+    if (reverse) items.reverse()
+    function link(direction: 'next' | 'prev') {
+      if (embedded || list.navigation !== 'pages') return
+      const forward = direction === 'next'
+      const row = forward ? items.at(-1) : items[0]
+      const href = new URL(url)
+      const param = 'list.' + list.id
+      if (!row && cursor && !forward) href.searchParams.delete(param)
+      else if (row && (forward !== reverse ? hasMore : cursor)) {
+        href.searchParams.set(param, JSON.stringify([scope, direction, row.createdAt.getTime(), row.contentId]))
+      } else return
+      return href.search + '#feed-' + list.id
+    }
+    const target = list.morePageId && data.pages.get(list.morePageId)
+    return {
+      items, previous: link('prev'), next: link('next'),
+      more: list.morePageId ? (target ? publicPathToHref(target.path) : undefined) : more
+    }
+  }
+  return { ...data, query }
+}

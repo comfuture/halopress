@@ -52,5 +52,5 @@ export function validComposition(type: CompositionNode, content: unknown, parent
   return content.every((child, index) => (index === 0 && type === 'disclosure')
     || (type === 'card' && index > 0 && index === content.length - 1 && child?.type === 'cardActions')
     || ['paragraph', 'heading', 'blockquote', 'bulletList', 'orderedList', 'taskList', 'codeBlock',
-      'image', 'horizontalRule', 'table', 'segment', 'card', 'callout', 'disclosure', 'columns'].includes(child?.type))
+      'contentList', 'image', 'horizontalRule', 'table', 'segment', 'card', 'callout', 'disclosure', 'columns'].includes(child?.type))
 }

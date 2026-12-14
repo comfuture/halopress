@@ -499,6 +499,7 @@ function writeRichTextMarks(
 type PortableNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode | CompositionNode
 
 type RichTextWriteOptions = {
+  listFragments?: ReadonlyMap<string, string>
   standaloneV2: boolean
   context: PortableNodeContext
 }
@@ -568,6 +569,13 @@ function writeRichTextNode(
     }
   }
 
+  if (type === 'contentList' && acceptsChild(options.context, type)) {
+    // Only the server-owned Site projection supplies fragments. Standalone
+    // exports never expose saved filters, Page IDs or an executable runtime.
+    writer.push(options.listFragments?.get(node.attrs?.id)
+      ?? '<p class="halo-content-fallback">Open the published page to view this list.</p>')
+    return
+  }
   if (isComposition(type)) {
     if (!options.standaloneV2 || !validComposition(type, node.content, options.context)) {
       writeRichTextFallback(writer, options.context)
@@ -1004,7 +1012,7 @@ function writeRichTextDocumentContent(
   writer: PortableWriter,
   value: unknown,
   origin: string,
-  options: { allowPageBlocks: boolean, allowPageHero?: boolean, standaloneV2?: boolean }
+  options: { allowPageBlocks: boolean, allowPageHero?: boolean, standaloneV2?: boolean, listFragments?: ReadonlyMap<string, string> }
 ) {
   if (typeof value === 'string') {
     writer.push('<p>')
@@ -1060,6 +1068,7 @@ function writeRichTextDocumentContent(
     } else {
       writeRichTextNode(writer, candidate, origin, 1, {
         standaloneV2: options.standaloneV2 === true,
+        listFragments: options.listFragments,
         context: 'block'
       })
     }
@@ -1141,12 +1150,14 @@ export function createPortablePageRendering(
  */
 export function createPortablePageRenderingForStandaloneV2(
   document: unknown,
-  options: DocumentRenderOptions
+  options: DocumentRenderOptions,
+  listFragments?: ReadonlyMap<string, string>
 ): PortableDocumentRendering {
   const rendered = renderWithFallback(options, { className: 'halo-page', contentKind: 'page', standaloneV2: true }, (writer, origin) => {
     writeRichTextDocumentContent(writer, document, origin, {
       allowPageBlocks: true,
       allowPageHero: true,
+      listFragments,
       standaloneV2: true
     })
   })

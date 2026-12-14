@@ -23,6 +23,7 @@ export const editorStarterKit = {
 
 export const palette = [
   ...insertItems,
+  { kind: 'contentList', label: 'Content List', icon: 'i-lucide-newspaper' },
   { kind: 'imageUpload', label: 'Image', icon: 'i-lucide-image' },
   { kind: 'table', label: 'Table', icon: 'i-lucide-table' },
   { kind: 'taskList', label: 'Checklist', icon: 'i-lucide-list-checks' },
@@ -229,6 +230,7 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
     const column = (content: Fragment) => schema.node('column', null, content)
     const create = () => {
       switch (kind) {
+        case 'contentList': return schema.node(kind, { id: crypto.randomUUID() })
         case 'columns': return schema.node(kind, null, [column(body), column(Fragment.from(paragraph))])
         case 'disclosure': return schema.node(kind, null, Fragment.from(schema.node('disclosureTitle')).append(body))
         case 'card': {

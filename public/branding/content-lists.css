@@ -1,0 +1,52 @@
+.halo-feed {
+  min-width: 0;
+  margin-block: 1.5rem;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+  scroll-margin-block-start: 1rem;
+}
+.halo-feed[aria-busy] { opacity: .65 }
+.halo-feed .halo-feed-head h2 { margin: 0 0 .65em; font-size: 1.35em; letter-spacing: -.025em }
+.halo-feed-body { display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr) }
+.halo-feed .halo-story {
+  display: grid;
+  align-items: center;
+  gap: .9rem;
+  color: inherit;
+  text-decoration: none;
+  border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  padding-top: 1rem;
+}
+.halo-story > div { min-width: 0 }
+.halo-feed .halo-story:has(> img) { grid-template-columns: min(25%, 7.5rem) minmax(0,1fr) }
+.halo-feed .halo-story > img {
+  width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover;
+  margin: 0; border-radius: .4rem;
+}
+.halo-feed .halo-story small, .halo-feed-insert > small {
+  display: block; font-size: .76rem; margin-bottom: .25rem; opacity: .8;
+}
+.halo-feed .halo-story strong { display: block; font-weight: 650; font-size: 1.08em; line-height: 1.32 }
+.halo-feed .halo-story:hover strong, .halo-feed .halo-story:focus-visible strong { text-decoration: underline }
+.halo-feed .halo-story p {
+  font-size: .93em; line-height: 1.6; opacity: .85;
+  margin: .45em 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.halo-feed[data-display=blog] > .halo-feed-body > .halo-story,
+.halo-feed[data-display=cards] > .halo-feed-body > .halo-story {
+  display: flex; flex-flow: column; align-items: stretch; border: 0; padding: 0;
+}
+.halo-feed[data-display=blog] > .halo-feed-body { gap: 2.25rem }
+.halo-feed[data-display=blog] > .halo-feed-body > .halo-story strong { font-size: 1.45em; letter-spacing: -.03em }
+.halo-feed[data-display=blog] > .halo-feed-body > .halo-story img { aspect-ratio: 2/1 }
+.halo-feed[data-display=blog] > .halo-feed-body > .halo-story p { -webkit-line-clamp: 4 }
+.halo-feed[data-display=cards] > .halo-feed-body { grid-template-columns: repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap: 1.5rem }
+.halo-feed-insert { grid-column: 1 / -1; padding-block: .65rem }
+.halo-feed-insert > p { white-space: pre-wrap }
+.halo-feed-insert .halo-feed-ad { width: 100%; aspect-ratio: 5/1; height: auto; object-fit: contain; margin: 0 }
+.halo-feed > nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1rem }
+.halo-feed > nav > a[rel=next] { margin-left: auto }
+.halo-feed > nav a, .halo-feed .halo-feed-more { display: inline-block; font-weight: 600; padding-block: .8rem; font-size: .9rem }
+@container (width < 22rem) {
+  .halo-feed-body .halo-story:has(> img) { grid-template-columns: minmax(0,1fr) }
+}

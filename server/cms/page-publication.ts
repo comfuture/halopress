@@ -13,6 +13,7 @@ import {
   pageLayoutAssignmentOwner,
   syncLayoutAssignmentReference
 } from '../utils/layout-assignments'
+import { validatePageLists } from './content-lists'
 import { syncDocumentAssetRefs } from './asset-refs'
 import { mutateWithDocumentRevision } from './document-revisions'
 import { normalizePageContent } from './page-content'
@@ -115,6 +116,7 @@ export async function publishPageWorking(args: {
   expectedRevision: number
 }) {
   assertEditorialTransition(args.existing.status, 'publish')
+  await validatePageLists(args.db, { id: args.existing.id, content: args.content })
   const layoutId = args.layoutId === undefined ? args.existing.layoutId ?? null : args.layoutId
   const revisionId = newId()
   const publicPath = pageCanonicalPath({

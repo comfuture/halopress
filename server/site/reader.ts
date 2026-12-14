@@ -15,16 +15,19 @@ import { resolvePublicLayoutRendering } from '../utils/layout-rendering'
 import { requireTrustedRequestOrigin } from '../utils/request-origin'
 import { getPublicSitePresentation } from '../utils/site-presentation-settings'
 import { getPublicSiteThemeManifest } from '../utils/site-theme-settings'
-import { createStandalonePageRendering, type StandaloneOptions } from '../utils/standalone-document-renderer'
+import type { StandaloneOptions } from '../utils/standalone-document-renderer'
+import { contentLists } from '../../shared/content-list'
+import { renderPageWithLists } from './content-lists'
 import { renderArticle } from './document'
 import { builtInLayout, renderLayout } from './layout'
 
 type Route = NonNullable<Awaited<ReturnType<typeof resolvePublicRoute>>>
 
-async function publishedDocument(db: Db, route: Route) {
+async function publishedDocument(db: Db, route: Route, event: H3Event) {
   if (route.documentKind === 'page') {
     const page = await getPublishedPage(db, route.documentId)
-    return (options: StandaloneOptions) => `<article data-site-document-renderer><header><h1>${escape(page.title || 'Untitled page')}</h1></header>${createStandalonePageRendering(page.content, options).html}</article>`
+    if (contentLists(page.content).length) event.context.listNonce = crypto.randomUUID()
+    return async (options: StandaloneOptions) => `<article data-site-document-renderer><header><h1>${escape(page.title || 'Untitled page')}</h1></header>${await renderPageWithLists(db, page, options, new URL(event.path, options.origin))}</article>`
   }
   const key = route.schemaKey
   if (!key || route.documentKind !== 'content') throw notFound('Not found')
@@ -45,7 +48,7 @@ export async function renderReader(event: H3Event, db: Db, route: Route) {
   const origin = requireTrustedRequestOrigin(event)
   const { documentKind, documentId, schemaKey, canonicalPath } = route
   const [render, site, layout] = await Promise.all([
-    publishedDocument(db, route),
+    publishedDocument(db, route, event),
     getPublicSitePresentation(event),
     resolvePublicLayoutRendering(event, {
       visibility: 'public', documentKind, documentId, schemaKey, schemaVersion: null, canonicalPath
@@ -57,7 +60,7 @@ export async function renderReader(event: H3Event, db: Db, route: Route) {
   ])
   const preference = theme.siteModeEnabled ? theme.colorMode : site.appearance.colorMode
   const mode = preference === 'system' ? 'default' : preference
-  const article = render({ origin, colorMode: mode })
+  const article = await render({ origin, colorMode: mode })
   const body = layout.status === 'ready' ? renderLayout(layout, article) : builtInLayout(site, article)
   const scheme = mode === 'default' ? '' : ` class="${mode}" style="color-scheme:${mode}"`
   const meta = { title: seo.title, description: seo.description, image: seo.imageUrl }
@@ -67,6 +70,9 @@ export async function renderReader(event: H3Event, db: Db, route: Route) {
   const styles = [STANDALONE_DOCUMENT_STYLESHEET_PATH, '/branding/reader.css']
   if (layout.status === 'ready') styles.push('/branding/layout.css')
   if (theme.siteModeEnabled) styles.push(theme.stylesheetUrl)
+  const nonce = event.context.listNonce
+  if (nonce) styles.push('/branding/content-lists.css')
+  const script = nonce ? `<script nonce="${nonce}" src="/branding/content-lists.js" defer></script>` : ''
   return `<!doctype html><html lang="${escape(site.general.locale)}"${scheme}><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(seo.title)}</title><meta name="description" content="${escape(seo.description)}">
@@ -75,5 +81,5 @@ ${tags}<meta property="og:type" content="${seo.ogType}"><meta property="og:url" 
 <meta name="twitter:card" content="${seo.imageUrl ? 'summary_large_image' : 'summary'}">
 <script type="application/ld+json">${JSON.stringify(seo.structuredData).replaceAll('<', '\\u003c')}</script>
 ${styles.map(href => `<link rel="stylesheet" href="${escape(href)}">`).join('')}
-</head><body data-halo-theme-enabled="${theme.siteModeEnabled}" data-halo-color-mode="${mode}">${body}</body></html>`
+${script}</head><body data-halo-theme-enabled="${theme.siteModeEnabled}" data-halo-color-mode="${mode}">${body}</body></html>`
 }
