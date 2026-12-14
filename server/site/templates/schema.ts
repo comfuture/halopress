@@ -4,6 +4,7 @@ import { isReservedSchemaKey } from '../../../shared/public-routing'
 import { getCanonicalPublicPath, publishSchemaCollectionRoute } from '../../cms/public-routes'
 import { compileSchemaAst } from '../../cms/compiler'
 import { revisionValues } from '../../cms/document-revisions'
+import { assertPublishedFieldCompatibility, getPublishedSchemaFields } from '../../cms/published-search'
 import { getDraft, getPublishedSchema } from '../../cms/repo'
 import { writeSchemaPublication } from '../../cms/schema-publication'
 import type { SchemaAst } from '../../cms/types'
@@ -73,6 +74,23 @@ export async function prepareSchema(db: Db, template: SiteTemplate, plan: Templa
   const compiled = compileSchemaAst(schemaAstSchema.parse(ast), version)
   const requiredKeys = new Set(template.schema.fields.map(f => f.key))
   const fieldIds = Object.fromEntries(ast.fields.filter(f => requiredKeys.has(f.key)).map(f => [f.key, f.id]))
+  // A removed enum key may still be bound to a different ID by published
+  // entries. Check the same history as the public Menu and widget readers.
+  if (existing && !conflicts.length) {
+    try {
+      const publishedSchemas = await getPublishedSchemaFields(db, schemaKey, 'published')
+      for (const field of template.schema.fields) {
+        if (field.kind !== 'enum') continue
+        assertPublishedFieldCompatibility({
+          config: { fieldId: fieldIds[field.key]!, fieldKey: field.key, kind: field.kind },
+          publishedSchemas, capability: 'filterable'
+        })
+      }
+    } catch (error) {
+      if (!(error instanceof Error) || !('statusCode' in error) || error.statusCode !== 409) throw error
+      conflicts.push(`Published ${schemaKey} entries have incompatible search fields. Review those entries or choose another Schema.`)
+    }
+  }
   if (!publish && !path) changes.push(`Restore collection URL /${schemaKey}.`)
   const source = { path, version: existing?.version, draft: draft?.revision, permission: role?.canRead, status: existing?.status }
   // A stale D1 write must abort the whole batch, including a concurrent

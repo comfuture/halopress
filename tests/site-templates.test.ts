@@ -4,7 +4,7 @@ import { siteTemplates } from '../shared/site-templates'
 import { getActiveSchema } from '../server/cms/repo'
 import { getPublishedPage } from '../server/cms/page-delivery'
 import { resolvePublicRoute } from '../server/cms/public-routes'
-import { content, layoutResource, page, settings, siteMenuSet, schemaRole } from '../server/db/schema'
+import { content, layoutResource, page, schema, settings, siteMenuSet, schemaRole } from '../server/db/schema'
 import { ensureBootstrapSchema, runMigrations, seedRoles } from '../server/utils/install'
 import { activateTemplate, prepareTemplate, rollbackTemplate, templateStatus } from '../server/utils/site-templates'
 import { createTestSqliteDb } from './fixtures/sqlite'
@@ -113,6 +113,23 @@ describe('Site Template installation', () => {
     await expect(activateTemplate(local, db, news!, { ...selection, token: plan.token }, null)).rejects.toMatchObject({ statusCode: 409 })
     const other = await prepareTemplate(db, brand!, { id: brand!.id, pagePaths: { studio: '/article' } })
     expect(other.plan.conflicts.join(' ')).toContain('/article')
+  })
+
+  it('keeps existing stories and blocks a reused filter key with a different published identity', async () => {
+    await ensureBootstrapSchema(db, 'admin', local)
+    const stories = await db.select().from(content)
+    const selection = { id: news!.id }
+    const before = await prepareTemplate(db, news!, selection)
+    expect(before.plan.conflicts).toEqual([])
+    const original = await db.select().from(schema).where(eq(schema.schemaKey, 'article')).get()
+    const registry = JSON.parse(original!.registryJson!)
+    registry.fields.push({ fieldId: 'retired-topic', key: 'category', kind: 'enum' })
+    await db.update(schema).set({ registryJson: JSON.stringify(registry) }).where(eq(schema.schemaKey, 'article'))
+    const after = await prepareTemplate(db, news!, selection)
+    expect(after.plan.conflicts.join(' ')).toContain('incompatible search fields')
+    await expect(activateTemplate(local, db, news!, { ...selection, token: before.plan.token }, null)).rejects.toMatchObject({ statusCode: 409 })
+    expect(await db.select().from(content)).toEqual(stories)
+    expect((await getActiveSchema(db, 'article'))!.version).toBe(1)
   })
 
   it('fences a stale plan and rolls a losing D1 batch back before any activation writes', async () => {
