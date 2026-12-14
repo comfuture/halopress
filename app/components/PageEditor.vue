@@ -7,6 +7,7 @@ import { markRaw } from 'vue'
 import { convertLegacyPageHero, type PageHeroAttrs } from '~~/shared/page-hero'
 import { clonePagePatternContent, pagePatternRegistry, type PagePatternKey } from '~~/shared/page-patterns'
 
+import PageEditorSidebar from '~/components/page-editor/PageEditorSidebar.vue'
 import PageEditorPanel from '~/components/page-editor/PageEditorPanel.vue'
 import RichEditorLinkPopover from '~/components/cms/RichEditorLinkPopover.vue'
 import PageBlock from '~/editor/page/PageBlock'
@@ -25,7 +26,7 @@ import type { EditorProfileCustomization } from '~/editor/profiles'
 import ImageUpload from '~/editor/RichEditorImageUpload'
 import RichEditorImageUploadNode from '~/editor/RichEditorImageUploadNode.vue'
 
-defineOptions({ inheritAttrs: false })
+
 
 const props = withDefaults(defineProps<{
   editable?: boolean
@@ -76,8 +77,8 @@ const selectedDragNode = ref<{ node: JSONContent | null, pos: number } | null>(n
 const mode = ref<'edit' | 'preview'>('edit')
 const viewport = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
 const activePanel = ref<'library' | 'inspector'>('inspector')
-const panelCollapsed = ref(false)
-const mobilePanelOpen = ref(false)
+const panelOpen = ref(false)
+const desktop = ref(false)
 const dropPosition = ref<number | null>(null)
 const dropIndicatorTop = ref<number | null>(null)
 let desktopPanelMediaQuery: MediaQueryList | null = null
@@ -111,21 +112,17 @@ const canvasSurfaceClass = computed(() => isFullWidthCanvas.value
   ? 'rounded-none border-0 shadow-none'
   : 'rounded-md border border-muted shadow-sm')
 const workspaceColumns = computed(() => {
-  if (!isEditMode.value || panelCollapsed.value) return 'lg:grid-cols-1'
+  if (!isEditMode.value || !panelOpen.value) return 'lg:grid-cols-1'
   return 'lg:grid-cols-[minmax(0,1fr)_22rem]'
 })
 
-function usesDesktopPanel() {
-  return desktopPanelMediaQuery?.matches
-    ?? (import.meta.client && window.matchMedia(desktopPanelMediaQueryText).matches)
-}
-
 function handlePanelBreakpointChange(event: MediaQueryListEvent) {
-  if (event.matches) mobilePanelOpen.value = false
+  desktop.value = event.matches
 }
 
 onMounted(() => {
   desktopPanelMediaQuery = window.matchMedia(desktopPanelMediaQueryText)
+  desktop.value = desktopPanelMediaQuery.matches
   desktopPanelMediaQuery.addEventListener('change', handlePanelBreakpointChange)
 })
 
@@ -144,7 +141,10 @@ function syncSelection(editor: Editor) {
     ? clonePageBlockAttrs(node.attrs as PageBlockAttrs)
     : null
   selectedHero.value = selectedPageHero(editor.state)?.attrs ?? null
-  if (selectedBlock.value || selectedHero.value) activePanel.value = 'inspector'
+  if (selectedBlock.value || selectedHero.value) {
+    activePanel.value = 'inspector'
+    if (desktop.value) panelOpen.value = true
+  }
 }
 
 watch(getEditor, (editor, _previous, onCleanup) => {
@@ -170,10 +170,9 @@ function blockAttrs(key: PageBlockComponentKey): PageBlockAttrs & { component: P
 }
 
 function finishPageLibraryInsertion(editor: Editor) {
-  const closingMobilePanel = mobilePanelOpen.value && !usesDesktopPanel()
-  if (closingMobilePanel) refocusEditorAfterMobilePanelClose = true
-  mobilePanelOpen.value = false
-  if (!closingMobilePanel) focusPageLibraryInsertion(editor)
+  if (desktop.value || !panelOpen.value) return focusPageLibraryInsertion(editor)
+  refocusEditorAfterMobilePanelClose = true
+  panelOpen.value = false
 }
 
 function handleMobilePanelCloseAutoFocus(event: Event) {
@@ -247,20 +246,11 @@ function showPageProperties() {
 function openPanel(tab: 'library' | 'inspector') {
   if (!isEditMode.value) return
   activePanel.value = tab
-  if (usesDesktopPanel()) {
-    panelCollapsed.value = false
-  } else {
-    mobilePanelOpen.value = true
-  }
+  panelOpen.value = true
 }
 
 function togglePanel() {
-  if (!isEditMode.value) return
-  if (usesDesktopPanel()) {
-    panelCollapsed.value = !panelCollapsed.value
-  } else {
-    mobilePanelOpen.value = !mobilePanelOpen.value
-  }
+  panelOpen.value = !panelOpen.value
 }
 
 const getDragHandleItems = (editor: Editor): DropdownMenuItem[][] => {
@@ -335,6 +325,7 @@ function clearDropTarget() {
 }
 
 function handleCanvasDrop(event: DragEvent) {
+  if (!event.dataTransfer?.types.includes('application/x-halopress-page-library')) return
   event.preventDefault()
   const position = dropPosition.value
   let item: PagePaletteItem | null = null
@@ -364,12 +355,12 @@ defineShortcuts({
 })
 
 watch(mode, (nextMode) => {
-  if (nextMode === 'preview') mobilePanelOpen.value = false
+  if (nextMode === 'preview' && !desktop.value) panelOpen.value = false
 })
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col bg-muted/30" data-page-editor-workspace>
+  <div class="flex h-full min-h-0 flex-col bg-default" data-page-editor-workspace>
     <UDashboardToolbar>
       <template #left>
         <UButton
@@ -382,6 +373,7 @@ watch(mode, (nextMode) => {
           @click="mode = mode === 'edit' ? 'preview' : 'edit';"
         />
         <UFieldGroup
+          v-if="!isEditMode"
           size="sm"
           role="group"
           aria-label="Canvas viewport"
@@ -402,15 +394,17 @@ watch(mode, (nextMode) => {
       </template>
 
       <template #right>
+        <UButton v-if="isEditing" :aria-expanded="panelOpen && activePanel === 'library'" icon="i-lucide-plus" color="neutral" variant="ghost" size="sm" @click="openPanel('library')">Blocks</UButton>
         <UButton
           v-if="isEditMode"
-          aria-label="Toggle page editor panel"
+          :aria-expanded="panelOpen && activePanel === 'inspector'"
           data-page-editor-panel-toggle
           icon="i-lucide-panel-right"
+          :label="selectedBlock || selectedHero ? 'Inspector' : 'Properties'"
           color="neutral"
           variant="ghost"
           size="sm"
-          @click="togglePanel"
+          @click="activePanel === 'inspector' ? togglePanel() : openPanel('inspector')"
         />
       </template>
     </UDashboardToolbar>
@@ -433,7 +427,7 @@ watch(mode, (nextMode) => {
         >
           <div
             ref="canvasRef"
-            class="relative mx-auto h-full min-h-0 transition-[max-width] duration-200"
+            class="relative mx-auto h-full min-h-0 transition-[max-width] duration-100"
             :style="canvasStyle"
             data-page-editor-canvas
             @dragover="handleCanvasDragOver"
@@ -447,7 +441,12 @@ watch(mode, (nextMode) => {
               :aria-hidden="mode === 'preview'"
               data-page-editor-edit-surface
             >
+              <div class="mx-auto max-w-4xl px-6 pt-7 sm:px-16">
+                <input v-model="pageTitle" aria-label="Page title" placeholder="Untitled page" :disabled="!editable" class="w-full bg-transparent text-3xl font-semibold tracking-tight text-highlighted outline-none placeholder:text-dimmed focus-visible:underline decoration-primary/40 underline-offset-8">
+              </div>
               <UEditor
+                placeholder="Write or type / for commands"
+                :editor-props="{ attributes: { 'aria-label': 'Page body' } }"
                 ref="editorRef"
                 v-slot="{ editor }"
                 v-model="value"
@@ -455,22 +454,26 @@ watch(mode, (nextMode) => {
                 :extensions="extensions"
                 :handlers="editorProfile.handlers"
                 :editable="isEditing"
-                class="flex h-full min-h-0 w-full flex-col bg-default"
+                class="hp-editor mx-auto flex min-h-full w-full max-w-4xl flex-col bg-default"
                 :class="canvasSurfaceClass"
-                :ui="{ base: 'min-h-full px-4 py-4 sm:px-6' }"
+                :ui="{ base: 'min-h-[55vh] px-6 py-4 sm:px-16' }"
               >
                 <Teleport v-if="isEditing && toolbarHostRef" :to="toolbarHostRef">
                   <UEditorToolbar
                     :editor="editor"
                     :items="toolbarGroups"
-                    class="min-h-12 w-max min-w-full flex-nowrap px-2 py-2"
+                    class="min-h-12 w-full flex-wrap px-2 py-1"
                   >
+                    <template #table>
+                      <CmsEditorTableMenu :editor="editor" :disabled="!!selectedBlock" />
+                    </template>
                     <template #link="{ item, isDisabled }">
                       <RichEditorLinkPopover :editor="editor" auto-open :disabled="isDisabled(item)" />
                     </template>
                   </UEditorToolbar>
                 </Teleport>
 
+                <UEditorSuggestionMenu v-if="isEditing" :editor="editor" :items="editorProfile.suggestionGroups" :plugin-key="editorProfile.pluginKeys.suggestion" />
                 <UEditorDragHandle
                   v-if="isEditing"
                   v-slot="{ ui }"
@@ -501,6 +504,7 @@ watch(mode, (nextMode) => {
                 </UEditorDragHandle>
               </UEditor>
             </div>
+            <h1 v-show="mode === 'preview'" class="px-6 pt-7 text-3xl font-semibold">{{ pageTitle || 'Untitled page' }}</h1>
             <PageDocumentRenderer
               v-show="mode === 'preview'"
               :document="value"
@@ -512,10 +516,14 @@ watch(mode, (nextMode) => {
         </div>
       </main>
 
-      <aside v-if="isEditMode && !panelCollapsed" class="hidden min-h-0 border-l border-muted bg-default lg:flex lg:flex-col" aria-label="Page editor panel">
+      <PageEditorSidebar
+        v-if="isEditMode"
+        v-model:open="panelOpen"
+        :desktop="desktop"
+        :on-close-auto-focus="handleMobilePanelCloseAutoFocus"
+      >
         <PageEditorPanel
           v-model:active-tab="activePanel"
-          v-model:page-title="pageTitle"
           v-model:public-path="publicPath"
           v-model:description="description"
           v-model:social-image-asset-id="socialImageAssetId"
@@ -536,42 +544,7 @@ watch(mode, (nextMode) => {
           @convert-legacy-hero="convertSelectedHero"
           @show-page-properties="showPageProperties"
         />
-      </aside>
+      </PageEditorSidebar>
     </div>
-
-    <USlideover
-      v-if="isEditMode"
-      v-model:open="mobilePanelOpen"
-      title="Page editor"
-      side="right"
-      :content="{ onCloseAutoFocus: handleMobilePanelCloseAutoFocus }"
-      :ui="{ body: 'p-0 sm:p-0 min-h-0' }"
-    >
-      <template #body>
-        <PageEditorPanel
-          v-model:active-tab="activePanel"
-          v-model:page-title="pageTitle"
-          v-model:public-path="publicPath"
-          v-model:description="description"
-          v-model:social-image-asset-id="socialImageAssetId"
-          v-model:layout-id="layoutId"
-          :selected-block="selectedBlock"
-          :selected-hero="selectedHero"
-          :active-fields="activeFields"
-          :active-label="activeComponent?.label"
-          :editable="isEditing"
-          :page-validation-message="pageValidationMessage"
-          :published-layout-id="props.publishedLayoutId"
-          :has-published-revision="props.hasPublishedRevision"
-          :legacy-hero-conversion="legacyHeroConversion"
-          @insert="insertPaletteItem"
-          @dragstart="startPaletteDrag"
-          @update-block="updateSelectedBlock"
-          @update-hero="updateSelectedHero"
-          @convert-legacy-hero="convertSelectedHero"
-          @show-page-properties="showPageProperties"
-        />
-      </template>
-    </USlideover>
   </div>
 </template>

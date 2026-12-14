@@ -14,20 +14,6 @@ definePageMeta({
   layout: 'desk'
 })
 
-function stableStringify(value: any): string {
-  const seen = new WeakSet()
-  const normalize = (v: any): any => {
-    if (v === null || typeof v !== 'object') return v
-    if (seen.has(v)) return null
-    seen.add(v)
-    if (Array.isArray(v)) return v.map(normalize)
-    const out: Record<string, any> = {}
-    for (const k of Object.keys(v).sort()) out[k] = normalize(v[k])
-    return out
-  }
-  return JSON.stringify(normalize(value))
-}
-
 const route = useRoute()
 const toast = useToast()
 const { confirm } = useConfirmDialog()
@@ -73,15 +59,7 @@ function buildContentSnapshot() {
   }
 }
 
-function buildContentSnapshotFromDoc(source: any) {
-  return {
-    content: source?.content || source?.extra || {},
-    seo: source?.seo || {}
-  }
-}
-
-const savingDraft = ref(false)
-const publishing = ref(false)
+const action = ref<'save' | 'publish' | null>(null)
 const historyOpen = ref(false)
 const conflictDetails = ref<Record<string, any> | null>(null)
 const currentRevision = computed(() => Number(doc.value?.revision ?? 0))
@@ -94,10 +72,11 @@ const canDeletePermission = computed(() => !!permission.value && (permission.val
 const lastSavedContentJson = ref('')
 const currentContentJson = computed(() => stableStringify(buildContentSnapshot()))
 const isDirty = computed(() => !!doc.value && currentContentJson.value !== lastSavedContentJson.value)
-const canSaveDraft = computed(() => !!doc.value && !isDeleted.value && canWrite.value && isDirty.value && !savingDraft.value)
+const { allowNextNavigation } = useUnsavedNavigationGuard(isDirty)
+const canSaveDraft = computed(() => !!doc.value && !isDeleted.value && canWrite.value && isDirty.value && !action.value)
 const canPublish = computed(() => !!doc.value && !isDeleted.value && canPublishPermission.value && (
   isDirty.value || ['never-published', 'unpublished', 'published-with-draft'].includes(doc.value?.publicationState)
-) && !publishing.value)
+) && !action.value)
 const canDiscard = computed(() => !isDeleted.value && canWrite.value && !!doc.value?.hasPublishedRevision && doc.value?.hasDraftChanges)
 const canArchive = computed(() => !isDeleted.value && canArchivePermission.value && doc.value?.status !== 'archived')
 
@@ -141,24 +120,24 @@ watch(
   () => doc.value,
   (next) => {
     if (!next) return
-    state.content = { ...(next.content || next.extra || {}) }
+    state.content = contentDraft(next.schema?.registry?.fields, next.content)
     state.seoTitle = next.seo?.title || ''
     state.seoDescription = next.seo?.description || ''
     state.seoImageAssetId = next.seo?.imageAssetId || ''
     state.structuredDataType = next.seo?.structuredDataType || ''
-    lastSavedContentJson.value = stableStringify(buildContentSnapshotFromDoc(next))
+    lastSavedContentJson.value = stableStringify(buildContentSnapshot())
   },
   { immediate: true }
 )
 
 async function saveDraft() {
-  if (!isDirty.value) return
-  if (!(await contentFormRef.value?.validate?.())) {
-    toast.add({ title: 'Fix validation errors', color: 'error' })
-    return
-  }
-  savingDraft.value = true
+  if (!canSaveDraft.value) return
+  action.value = 'save'
   try {
+    if (!(await contentFormRef.value?.validate?.())) {
+      toast.add({ title: 'Fix validation errors', color: 'error' })
+      return
+    }
     await $fetch(`/api/content/${schemaKey.value}/${id.value}`, {
       method: 'PUT',
       body: { revision: currentRevision.value, content: state.content, seo: seoPayload() }
@@ -168,18 +147,18 @@ async function saveDraft() {
   } catch (e: any) {
     handleMutationError('Save', e)
   } finally {
-    savingDraft.value = false
+    action.value = null
   }
 }
 
 async function publish() {
   if (!canPublish.value) return
-  if (!(await contentFormRef.value?.validate?.())) {
-    toast.add({ title: 'Fix validation errors', color: 'error' })
-    return
-  }
-  publishing.value = true
+  action.value = 'publish'
   try {
+    if (!(await contentFormRef.value?.validate?.())) {
+      toast.add({ title: 'Fix validation errors', color: 'error' })
+      return
+    }
     await $fetch(`/api/content/${schemaKey.value}/${id.value}/publish`, {
       method: 'POST',
       body: {
@@ -192,7 +171,7 @@ async function publish() {
   } catch (e: any) {
     handleMutationError('Publish', e)
   } finally {
-    publishing.value = false
+    action.value = null
   }
 }
 
@@ -256,6 +235,7 @@ async function remove() {
       body: { revision: currentRevision.value }
     })
     toast.add({ title: 'Deleted (soft)' })
+    allowNextNavigation()
     await navigateTo(`/_desk/content/${schemaKey.value}`)
   } catch (e: any) {
     handleMutationError('Delete', e)
@@ -351,7 +331,7 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
         <template #title>
           <div class="flex flex-col min-w-0">
             <UBreadcrumb :items="breadcrumbItems" />
-            <span class="text-xs text-muted truncate">{{ `${schema?.title || schemaKey} • ${doc?.publicationState || 'never-published'}` }}</span>
+            <span class="text-xs text-muted truncate">{{ isDirty ? 'Unsaved changes' : doc?.hasPublishedRevision ? doc.publicationState === 'published-with-draft' ? 'Unpublished changes' : 'Published' : 'Draft' }}</span>
           </div>
         </template>
 
@@ -360,10 +340,10 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
             :preview-to="isDeleted ? undefined : `/_preview/content/${schemaKey}/${id}`"
             :show-save-draft="!isDeleted && canWrite"
             :can-save-draft="canSaveDraft"
-            :saving-draft="savingDraft"
+            :saving-draft="action === 'save'"
             :show-publish="!isDeleted && canPublishPermission"
             :can-publish="canPublish"
-            :publishing="publishing"
+            :publishing="action === 'publish'"
             :menu-items="actionMenuItems"
             :menu-loading="discarding || unpublishing || removing"
             @save-draft="saveDraft"
@@ -397,23 +377,24 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
         variant="subtle"
       />
 
-      <CmsContentForm
-        v-if="schema?.registry"
-        ref="contentFormRef"
-        :schema="schema"
-        :model="state.content"
-        :disabled="isDeleted || !canWrite"
-        class="shrink-0"
-      />
+      <div class="mx-auto w-full max-w-4xl space-y-6" :inert="!!action">
+        <CmsContentForm
+          v-if="schema?.registry"
+          ref="contentFormRef"
+          :schema="schema"
+          :model="state.content"
+          :disabled="isDeleted || !canWrite"
+          class="shrink-0"
+        />
 
-      <CmsPublicMetadataFields
-        v-model:title="state.seoTitle"
-        v-model:description="state.seoDescription"
-        v-model:image-asset-id="state.seoImageAssetId"
-        v-model:structured-data-type="state.structuredDataType"
-        :disabled="isDeleted || !canWrite"
-        class="mt-4"
-      />
+        <CmsPublicMetadataFields
+          v-model:title="state.seoTitle"
+          v-model:description="state.seoDescription"
+          v-model:image-asset-id="state.seoImageAssetId"
+          v-model:structured-data-type="state.structuredDataType"
+          :disabled="isDeleted || !canWrite"
+        />
+      </div>
 
       <CmsRevisionHistorySlideover
         v-model:open="historyOpen"

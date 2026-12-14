@@ -1,7 +1,7 @@
 import type { AuthoredOutlineEntry, AuthoredSchemaField } from './authored-document'
 
 export const STANDALONE_DOCUMENT_CONTRACT_VERSION = 2 as const
-export const STANDALONE_DOCUMENT_STYLESHEET_REVISION = '6d010ca6e3a8523dfa95f6173f8896c6347663a32f85d498273dfa831bfd3fa6'
+export const STANDALONE_DOCUMENT_STYLESHEET_REVISION = 'a794815116341b5776952a24370950ce357ad327925d6169ff37477fb00e4fd1'
 export const STANDALONE_DOCUMENT_STYLESHEET_PATH = `/_halo/content/v2/${STANDALONE_DOCUMENT_STYLESHEET_REVISION}.css`
 
 export type StandaloneDocumentRendering = {

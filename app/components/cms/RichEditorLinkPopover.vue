@@ -91,6 +91,7 @@ function handleKeyDown(event: KeyboardEvent) {
     <UTooltip text="Link">
       <UButton
         icon="i-lucide-link"
+        aria-label="Link"
         color="neutral"
         active-color="primary"
         variant="ghost"
@@ -106,6 +107,7 @@ function handleKeyDown(event: KeyboardEvent) {
         v-model="url"
         autofocus
         name="url"
+        aria-label="Link URL"
         type="url"
         variant="none"
         placeholder="Paste a link..."

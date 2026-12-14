@@ -315,3 +315,14 @@ body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-warning) {
 body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-error) {
   --ui-text-inverted: var(--halo-site-color-on-error);
 }
+
+.hp-editor .tableWrapper, .site-document .halo-table { overflow-x: auto; margin-block: 1rem; }
+:is(.hp-editor, .site-document) table { width: 100%; border-collapse: collapse; }
+:is(.hp-editor, .site-document) :is(td, th) { min-width: 5rem; padding: .5rem .75rem; border: 1px solid var(--ui-border-accented); vertical-align: top; text-align: start; }
+:is(.hp-editor, .site-document) th { background: var(--ui-bg-muted); }
+.hp-editor .selectedCell { background: color-mix(in srgb, var(--ui-primary) 14%, transparent); }
+:is(.hp-editor [data-type="taskList"], .site-document .halo-tasks) { list-style: none; padding: 0; }
+:is(.hp-editor [data-type="taskList"], .site-document .halo-tasks) > li { display: flex; align-items: baseline; gap: .6rem; }
+:is(.hp-editor [data-type="taskList"], .site-document .halo-tasks) > li > div { flex: 1; min-width: 0; }
+:is(.hp-editor, .site-document) :is(td, th, [data-type="taskItem"], .halo-tasks) p { margin: 0; }
+.hp-editor input[type="checkbox"] { accent-color: var(--ui-primary); }

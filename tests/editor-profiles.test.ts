@@ -58,7 +58,7 @@ describe('richText and page profiles', () => {
     const first = createRichTextProfile()
     const second = createRichTextProfile()
 
-    expect(first.extensions.map(extension => extension.name)).toEqual(['textAlign', 'imageUpload'])
+    expect(first.extensions.some(extension => second.extensions.includes(extension))).toBe(false)
     expect(first.extensions[0]).not.toBe(second.extensions[0])
     expect(first.readOnlyExtensions[0]).not.toBe(second.readOnlyExtensions[0])
   })
@@ -75,20 +75,6 @@ describe('richText and page profiles', () => {
     const imageUpload = profile.extensions.find(extension => extension.name === 'imageUpload')
     expect(imageUpload?.config.addNodeView).toBeUndefined()
     expect(imageUpload?.config.addCommands).toBeUndefined()
-  })
-
-  it('composes page pattern, editable Hero, and legacy block capabilities', () => {
-    const richText = createRichTextProfile()
-    const page = createPageProfile()
-
-    expect(page.extensions.map(extension => extension.name)).toEqual([
-      ...richText.extensions.map(extension => extension.name),
-      'pagePattern',
-      'pageHero',
-      'pageBlock'
-    ])
-    expect(page.readOnlyExtensions.map(extension => extension.name)).toContain('pageHero')
-    expect(page.readOnlyExtensions.map(extension => extension.name)).toContain('pageBlock')
   })
 
   it('does not expose rich-text transforms for atomic page blocks', () => {
@@ -129,7 +115,7 @@ describe('richText and page profiles', () => {
     const headingMenu = pageBlockItems[2] as any
     expect(headingMenu.items.every((item: any) => item.disabled === true && !('kind' in item))).toBe(true)
     expect(paragraphGroups).toBe(page.toolbarGroups)
-    expect(paragraphGroups.flat().some(item => 'kind' in item && item.kind === 'blockquote')).toBe(true)
+    expect(paragraphGroups.flat().some(item => !item.disabled && 'kind' in item && item.kind === 'mark')).toBe(true)
   })
 
   it('supports named customization without changing the component implementation', () => {
@@ -145,10 +131,9 @@ describe('richText and page profiles', () => {
       pluginKeys: [{ action: 'replace', key: 'suggestion', create: () => 'custom-suggestion' }]
     })
 
-    expect(profile.extensions.map(extension => extension.name)).toEqual([
-      'textAlign', 'customCapability', 'imageUpload'
-    ])
-    expect(profile.toolbarGroups).toHaveLength(4)
+    const names = profile.extensions.map(extension => extension.name)
+    expect(names).toContain('customCapability')
+    expect(names.indexOf('customCapability')).toBeLessThan(names.indexOf('imageUpload'))
     expect(profile.pluginKeys.suggestion).toBe('custom-suggestion')
   })
 

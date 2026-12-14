@@ -212,6 +212,9 @@
   overflow: hidden;
   border: 1px solid var(--halo-border);
   border-radius: var(--halo-radius-large);
+}
+
+.halo-content .halo-block[data-halo-legacy-block="true"] {
   color: var(--halo-text);
   background: var(--halo-surface-raised);
 }
@@ -350,15 +353,12 @@
 
 .halo-content .halo-hero {
   border: 0;
+}
+
+.halo-content .halo-hero[data-halo-legacy-block="true"] {
   background:
     radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--halo-primary) 22%, transparent), transparent 42%),
     var(--halo-surface);
-}
-
-/* Structural pageHero nodes have authored children rather than legacy block props. */
-.halo-content .halo-hero:not([data-halo-legacy-block="true"]) {
-  color: inherit;
-  background: transparent;
 }
 
 .halo-content .halo-card {
@@ -731,3 +731,12 @@
     font-weight: 400;
   }
 }
+
+.halo-content .halo-table { overflow-x: auto; margin-block: 1rem; }
+.halo-content table { width: 100%; border-collapse: collapse; }
+.halo-content :is(td, th) { min-width: 5rem; padding: .5rem .75rem; border: 1px solid var(--halo-border); vertical-align: top; text-align: start; }
+.halo-content th { background: var(--halo-surface); }
+.halo-content .halo-tasks { list-style: none; padding: 0; }
+.halo-content .halo-tasks > li { display: flex; align-items: baseline; gap: .6rem; }
+.halo-content .halo-tasks > li > div { flex: 1; min-width: 0; }
+.halo-content :is(td, th, .halo-tasks) p { margin: 0; }

@@ -1,7 +1,8 @@
+import { TaskList, TaskItem } from '@tiptap/extension-list'
+import type { Editor, AnyExtension } from '@tiptap/core'
 import PageBlock from '../page/PageBlock'
 import PageHero from '../page/PageHero'
 import PagePattern from '../page/PagePattern'
-import type { AnyExtension } from '@tiptap/core'
 import { createEditorProfile } from './merge'
 import { richTextProfileDefinition } from './richText'
 import type {
@@ -47,17 +48,40 @@ const pageQuickMenuGroups = richTextProfileDefinition.quickMenuGroups.map((contr
   }
 })
 
+const tasks = [
+  { key: 'taskList', create: () => TaskList.configure({}) },
+  { key: 'taskItem', create: () => TaskItem.extend({ content: 'paragraph+' }) }
+]
+const checklist = { kind: 'taskList', icon: 'i-lucide-list-checks' } as const
+
 export const pageProfileDefinition: EditorProfileDefinition = {
   ...richTextProfileDefinition,
   name: 'page',
+  handlers: [...richTextProfileDefinition.handlers, {
+    key: 'taskList',
+    create: () => ({
+      canExecute: (editor: Editor) => editor.can().toggleTaskList(),
+      execute: (editor: Editor) => editor.chain().focus().toggleTaskList(),
+      isActive: (editor: Editor) => editor.isActive('taskList'),
+      isDisabled: undefined
+    })
+  }],
+  toolbarGroups: richTextProfileDefinition.toolbarGroups.map(group => group.key === 'blocks'
+    ? { ...group, create: () => [...group.create(), { ...checklist, tooltip: { text: 'Checklist' }, 'aria-label': 'Checklist' }] }
+    : group),
+  suggestionGroups: [...richTextProfileDefinition.suggestionGroups, {
+    key: 'tasks', create: () => [{ ...checklist, label: 'Checklist' }]
+  }],
   extensions: [
     ...richTextProfileDefinition.extensions,
     { key: 'pagePattern', create: () => PagePattern.configure({}) },
+    ...tasks,
     { key: 'pageHero', create: () => PageHero.configure({}) },
     { key: 'pageBlock', create: () => PageBlock.configure({}) }
   ],
   readOnlyExtensions: [
     ...richTextProfileDefinition.readOnlyExtensions,
+    ...tasks,
     { key: 'pageHero', create: () => PageHero.configure({}) },
     { key: 'pageBlock', create: () => PageBlock.configure({}) }
   ],

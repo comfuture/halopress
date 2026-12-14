@@ -1,3 +1,4 @@
+import { listWindow } from '../utils/list-window'
 import { getQuery } from 'h3'
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 
@@ -102,7 +103,7 @@ export default defineEventHandler(async (event) => {
   if (policy.isPublic) applyLifecyclePublicDeliveryHeaders(event)
   else applyPrivateDeliveryHeaders(event)
 
-  const limit = Math.min(Number(q.limit ?? 20) || 20, 50)
+  const { limit, offset } = listWindow(q, 20, 50)
   const cursor = q.cursor ? new Date(Number(q.cursor)) : null
   const status = policy.effectiveStatus
 
@@ -261,7 +262,7 @@ export default defineEventHandler(async (event) => {
     })
     .from(contentListingTable)
     .where(and(...whereParts))
-    .limit(limit)
+    .limit(limit + 1).offset(offset)
 
   if (sortKey) {
     const config = fieldByKey.get(sortKey)
@@ -283,7 +284,8 @@ export default defineEventHandler(async (event) => {
     query = query.orderBy(desc(contentListingTable.updatedAt), desc(contentListingTable.contentId))
   }
 
-  const rows = await query
+  const results = await query
+  const rows = results.slice(0, limit)
   const nextCursor = !sortKey && rows.length
     ? String(new Date(rows[rows.length - 1]!.updatedAt).getTime())
     : null
@@ -338,5 +340,5 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return { items, nextCursor }
+  return { items, nextCursor, hasMore: results.length > limit }
 })

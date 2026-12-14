@@ -1,9 +1,12 @@
 <script setup lang="ts">
-const publicPath = defineModel<string>('publicPath', { default: '' })
 const title = defineModel<string>('title', { default: '' })
 const description = defineModel<string>('description', { default: '' })
 const imageAssetId = defineModel<string>('imageAssetId', { default: '' })
 const structuredDataType = defineModel<string>('structuredDataType', { default: '' })
+const socialImage = computed<string | null>({
+  get: () => imageAssetId.value || null,
+  set: value => { imageAssetId.value = value || '' }
+})
 const schemaDefaultValue = '__schema_default__'
 const structuredDataTypeValue = computed({
   get: () => structuredDataType.value || schemaDefaultValue,
@@ -12,15 +15,7 @@ const structuredDataTypeValue = computed({
   }
 })
 
-withDefaults(defineProps<{
-  showPath?: boolean
-  disabled?: boolean
-  compact?: boolean
-}>(), {
-  showPath: false,
-  disabled: false,
-  compact: false
-})
+defineProps<{ disabled?: boolean }>()
 
 const structuredDataTypes = [
   { label: 'Schema default', value: schemaDefaultValue },
@@ -33,20 +28,9 @@ const structuredDataTypes = [
 </script>
 
 <template>
-  <section class="space-y-4 border-t border-default pt-4">
-    <div>
-      <h3 class="font-medium text-highlighted">Public route and SEO</h3>
-    </div>
-
-    <div class="grid gap-4" :class="compact ? 'grid-cols-1' : 'md:grid-cols-2'">
-      <UFormField
-        v-if="showPath"
-        label="Custom public path"
-        :class="{ 'md:col-span-2': !compact }"
-      >
-        <UInput v-model="publicPath" placeholder="Generated from the page title" class="w-full" :disabled="disabled" />
-      </UFormField>
-
+  <details class="border-t border-default">
+    <summary class="cursor-pointer py-4 text-sm font-medium text-highlighted">Search and sharing</summary>
+    <div class="grid gap-4 md:grid-cols-2">
       <UFormField label="SEO title">
         <UInput v-model="title" maxlength="120" placeholder="Use the mapped public title" class="w-full" :disabled="disabled" />
       </UFormField>
@@ -62,7 +46,7 @@ const structuredDataTypes = [
         />
       </UFormField>
 
-      <UFormField label="SEO description" :class="{ 'md:col-span-2': !compact }">
+      <UFormField label="SEO description" class="md:col-span-2">
         <UTextarea
           v-model="description"
           maxlength="320"
@@ -74,12 +58,7 @@ const structuredDataTypes = [
         />
       </UFormField>
 
-      <UFormField
-        label="Social image asset ID"
-        :class="{ 'md:col-span-2': !compact }"
-      >
-        <UInput v-model="imageAssetId" placeholder="Asset ID" class="w-full" :disabled="disabled" />
-      </UFormField>
+      <CmsAssetPicker v-model="socialImage" label="Social image" :disabled="disabled" class="md:col-span-2" />
     </div>
-  </section>
+  </details>
 </template>

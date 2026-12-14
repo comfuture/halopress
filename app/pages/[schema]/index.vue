@@ -4,7 +4,7 @@ import {
   collectionKeywordFilterFields,
   collectionKeywordFilters
 } from '~~/shared/collection-keyword-search'
-import { resolveSchemaPresentation } from '~/utils/schema-presentation'
+import { resolveSchemaPresentation } from '~~/shared/schema-presentation'
 import BuiltInLayoutRenderer from '~/components/layout-renderer/BuiltInLayoutRenderer.vue'
 import LayoutComposition from '~/components/layout-renderer/LayoutComposition.vue'
 
@@ -31,27 +31,14 @@ if (isAlias) {
   applyPublic()
   await navigateTo(publicPathToHref(resolvedRoute.canonicalPath), { redirectCode: 301 })
 }
-if (!isAlias && !['schema', 'page'].includes(resolvedRoute.documentKind)) {
+if (!isAlias && resolvedRoute.documentKind !== 'schema') {
   applyPrivateNoindex()
   throw createError({ statusCode: 404, statusMessage: 'Not Found' })
 }
 const schemaKey = computed(() => String(resolvedRoute.documentId))
 
-const standalonePage = ref<any>(null)
-if (!isAlias && resolvedRoute?.documentKind === 'page') {
-  const { data, error } = await useFetch<any>(
-    () => `/api/delivery/page/${resolvedRoute.documentId}`,
-    { query: { rendering: '0' } }
-  )
-  if (error.value || !data.value) {
-    applyPrivateNoindex()
-    throw createError({ statusCode: 404, statusMessage: 'Not Found' })
-  }
-  standalonePage.value = data.value
-}
-
 const schema = ref<any>(null)
-if (!isAlias && !standalonePage.value) {
+if (!isAlias) {
   const result = await useFetch<any>(() => `/api/schema/${schemaKey.value}/active`)
   if (result.error.value || !result.data.value) {
     applyPrivateNoindex()
@@ -81,7 +68,7 @@ const keywordFilters = computed(() =>
 )
 
 let queryResult: Awaited<ReturnType<typeof useHalopressQuery>> | null = null
-if (!isAlias && !standalonePage.value) {
+if (!isAlias) {
   queryResult = await useHalopressQuery(schemaKey, {
     status: 'published',
     pageSize,
@@ -151,13 +138,7 @@ async function updateKeywordQuery(query: string) {
 
 <template>
   <LayoutComposition v-if="resolvedRoute?.layout" :projection="resolvedRoute.layout">
-    <article v-if="standalonePage" class="layout-route-page-content">
-      <header><h1>{{ standalonePage.title || 'Untitled page' }}</h1></header>
-      <PageDocumentRenderer :document="standalonePage.content" />
-    </article>
-
     <PublicCollectionView
-      v-else
       :title="schema?.title || schemaKey"
       :description="heroDescription"
       :schema-key="schemaKey"
@@ -175,14 +156,7 @@ async function updateKeywordQuery(query: string) {
 
     <template #fallback>
       <BuiltInLayoutRenderer>
-        <UContainer v-if="standalonePage" class="py-8">
-          <UPage>
-            <UPageHeader :title="standalonePage.title || 'Untitled page'" />
-            <UPageBody><PageDocumentRenderer :document="standalonePage.content" /></UPageBody>
-          </UPage>
-        </UContainer>
-
-        <UContainer v-else class="py-10 sm:py-16">
+        <UContainer class="py-10 sm:py-16">
           <PublicCollectionView
             :title="schema?.title || schemaKey"
             :description="heroDescription"
@@ -203,8 +177,3 @@ async function updateKeywordQuery(query: string) {
     </template>
   </LayoutComposition>
 </template>
-
-<style scoped>
-.layout-route-page-content { display: grid; gap: 2rem; width: 100%; }
-.layout-route-page-content h1 { font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
-</style>

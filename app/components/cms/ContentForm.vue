@@ -2,32 +2,10 @@
 import * as z from 'zod'
 
 const props = defineProps<{
-  // Server response shape is tenant/schema dependent; keep flexible for MVP.
   schema: any
   model: Record<string, any>
   disabled?: boolean
 }>()
-
-function ensureRichtextDoc(fieldKey: string) {
-  const v = props.model[fieldKey]
-  if (v === null || v === undefined) {
-    props.model[fieldKey] = { type: 'doc', content: [{ type: 'paragraph' }] }
-    return
-  }
-
-  if (typeof v === 'object' && v?.type === 'doc' && Array.isArray(v.content) && v.content.length === 0) {
-    props.model[fieldKey] = { type: 'doc', content: [{ type: 'paragraph' }] }
-  }
-}
-
-watchEffect(() => {
-  const fields = props.schema?.registry?.fields
-  if (!Array.isArray(fields)) return
-  for (const field of fields) {
-    if (field?.kind === 'richtext') ensureRichtextDoc(field.key)
-    if (field?.kind === 'asset_list' && !Array.isArray(props.model[field.key])) props.model[field.key] = []
-  }
-})
 
 const editableFields = computed(() =>
   (props.schema?.registry?.fields ?? []).filter((field: any) => !field?.system)
@@ -207,7 +185,7 @@ defineExpose({
     :state="model"
   >
     <fieldset :disabled="disabled" class="min-w-0 space-y-4">
-      <legend class="mb-4 text-sm font-semibold text-highlighted">
+      <legend class="sr-only">
         Content
       </legend>
       <UFormField
@@ -292,6 +270,7 @@ defineExpose({
           v-else-if="field.kind === 'richtext'"
           v-model="model[field.key]"
           :placeholder="field.ui?.placeholder || 'Write…'"
+          :editor-props="{ attributes: { 'aria-label': field.title || field.key } }"
           :editable="!disabled"
           class="w-full min-h-48"
         />

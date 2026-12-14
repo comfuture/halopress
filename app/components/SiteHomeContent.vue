@@ -25,14 +25,14 @@ const itemPath = (item: HalopressItem) => item.publicPath || `/${item.schemaKey}
 
     <div class="grid gap-12 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-16">
       <section class="min-w-0 space-y-10" aria-label="Latest stories">
-        <UBlogPost v-if="featured" :title="featured.title || 'Untitled'" :description="featured.description || undefined" :to="itemPath(featured)" :badge="collectionName(featured.schemaKey)" :date="featured.updatedAt" variant="naked" :ui="{ title: 'text-3xl sm:text-4xl font-semibold tracking-tight', description: 'text-base leading-relaxed', body: 'p-0 pt-6' }">
+        <UBlogPost v-if="featured" :title="featured.title || 'Untitled'" :description="featured.description || undefined" external :to="itemPath(featured)" :badge="collectionName(featured.schemaKey)" :date="featured.updatedAt" variant="naked" :ui="{ title: 'text-3xl sm:text-4xl font-semibold tracking-tight', description: 'text-base leading-relaxed', body: 'p-0 pt-6' }">
           <template v-if="featured.image" #header>
             <AssetImage :src="featured.image" :alt="featured.title || ''" preset="content" sizes="(max-width: 1024px) 100vw, 800px" class="aspect-[16/9] w-full rounded-xl object-cover" loading="eager" />
           </template>
         </UBlogPost>
         <div v-if="remaining.length" class="border-t border-default">
           <div v-for="item in remaining" :key="item.id" class="border-b border-default py-8">
-            <UBlogPost :title="item.title || 'Untitled'" :description="item.description || undefined" :date="item.updatedAt" :to="itemPath(item)" :badge="{ label: collectionName(item.schemaKey), color: 'neutral', variant: 'soft' }" variant="naked" :ui="{ body: 'p-0', title: 'text-xl font-semibold tracking-tight' }" />
+            <UBlogPost :title="item.title || 'Untitled'" :description="item.description || undefined" :date="item.updatedAt" external :to="itemPath(item)" :badge="{ label: collectionName(item.schemaKey), color: 'neutral', variant: 'soft' }" variant="naked" :ui="{ body: 'p-0', title: 'text-xl font-semibold tracking-tight' }" />
           </div>
         </div>
         <div v-if="!items.length" class="rounded-xl border border-dashed border-default px-8 py-16 text-center">

@@ -4,6 +4,7 @@ import HorizontalRule from '@tiptap/extension-horizontal-rule'
 import Image from '@tiptap/extension-image'
 import Mention from '@tiptap/extension-mention'
 import TextAlign from '@tiptap/extension-text-align'
+import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 
 import ImageUpload from '../RichEditorImageUpload'
@@ -28,9 +29,17 @@ const ReadOnlyImageUpload = Node.create({
 
 const createReadOnlyImageUpload = () => ReadOnlyImageUpload.configure({})
 
+const tableExtensions = [
+  { key: 'table', create: () => Table.configure({ renderWrapper: true, cellMinWidth: 80 }) },
+  { key: 'tableRow', create: () => TableRow.configure({}) },
+  { key: 'tableHeader', create: () => TableHeader.extend({ content: 'paragraph+' }) },
+  { key: 'tableCell', create: () => TableCell.extend({ content: 'paragraph+' }) }
+]
+
 const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
   extensions: [
     { key: 'textAlign', create: () => TextAlign.configure({ types: ['heading', 'paragraph'] }) },
+    ...tableExtensions,
     { key: 'imageUpload', create: () => ImageUpload.configure({}) }
   ],
   readOnlyExtensions: [
@@ -46,9 +55,18 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     { key: 'image', create: () => Image.configure({}) },
     { key: 'mention', create: () => Mention.configure({}) },
     { key: 'textAlign', create: () => TextAlign.configure({ types: ['heading', 'paragraph'] }) },
+    ...tableExtensions,
     { key: 'imageUpload', create: createReadOnlyImageUpload }
   ],
   handlers: [{
+    key: 'table',
+    create: () => ({
+      canExecute: (editor: Editor) => !editor.isActive('table') && editor.can().insertTable(),
+      execute: (editor: Editor) => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+      isActive: (editor: Editor) => editor.isActive('table'),
+      isDisabled: undefined
+    })
+  }, {
     key: 'imageUpload',
     create: () => ({
       canExecute: (editor: Editor) => editor.can().insertContent({ type: 'imageUpload' }),
@@ -69,13 +87,13 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
         { kind: 'heading', level: 3, icon: 'i-lucide-heading-3', label: 'Heading 3' },
         { kind: 'heading', level: 4, icon: 'i-lucide-heading-4', label: 'Heading 4' }
       ] },
-      { icon: 'i-lucide-list', tooltip: { text: 'Lists' }, content: { align: 'start' }, items: [
-        { kind: 'bulletList', icon: 'i-lucide-list', label: 'Bullet List' },
-        { kind: 'orderedList', icon: 'i-lucide-list-ordered', label: 'Ordered List' }
-      ] },
-      { kind: 'blockquote', icon: 'i-lucide-text-quote', tooltip: { text: 'Blockquote' } },
-      { kind: 'codeBlock', icon: 'i-lucide-square-code', tooltip: { text: 'Code Block' } },
-      { kind: 'horizontalRule', icon: 'i-lucide-separator-horizontal', tooltip: { text: 'Horizontal Rule' } }
+      { icon: 'i-lucide-list', tooltip: { text: 'Blocks' }, content: { align: 'start' }, items: [
+        { kind: 'bulletList', icon: 'i-lucide-list', label: 'Bullet list' },
+        { kind: 'orderedList', icon: 'i-lucide-list-ordered', label: 'Numbered list' },
+        { kind: 'blockquote', icon: 'i-lucide-text-quote', label: 'Quote' },
+        { kind: 'codeBlock', icon: 'i-lucide-square-code', label: 'Code block' },
+        { kind: 'horizontalRule', icon: 'i-lucide-separator-horizontal', label: 'Divider' }
+      ] }
     ] },
     { key: 'marks', create: () => [
       { kind: 'mark', mark: 'bold', icon: 'i-lucide-bold', tooltip: { text: 'Bold' } },
@@ -85,6 +103,7 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
       { kind: 'mark', mark: 'code', icon: 'i-lucide-code', tooltip: { text: 'Code' } }
     ] },
     { key: 'insert', create: () => [
+      { slot: 'table', icon: 'i-lucide-table' },
       { slot: 'link', icon: 'i-lucide-link' },
       { kind: 'imageUpload', icon: 'i-lucide-image', tooltip: { text: 'Image' } }
     ] },
@@ -114,6 +133,7 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     ] },
     { key: 'insert', create: () => [
       { type: 'label', label: 'Insert' },
+      { kind: 'table', label: 'Table', icon: 'i-lucide-table' },
       { kind: 'imageUpload', label: 'Image', icon: 'i-lucide-image' },
       { kind: 'horizontalRule', label: 'Horizontal Rule', icon: 'i-lucide-separator-horizontal' }
     ] }

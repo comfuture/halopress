@@ -35,7 +35,6 @@ const emit = defineEmits<{
 }>()
 
 const activeTab = defineModel<'library' | 'inspector'>('activeTab', { default: 'inspector' })
-const pageTitle = defineModel<string>('pageTitle', { default: '' })
 const publicPath = defineModel<string>('publicPath', { default: '' })
 const description = defineModel<string>('description', { default: '' })
 const socialImageAssetId = defineModel<string>('socialImageAssetId', { default: '' })
@@ -133,7 +132,6 @@ function forwardDragStart(event: DragEvent, item: PagePaletteItem) {
         />
         <PagePropertiesInspector
           v-else
-          v-model:page-title="pageTitle"
           v-model:public-path="publicPath"
           v-model:description="description"
           v-model:social-image-asset-id="socialImageAssetId"

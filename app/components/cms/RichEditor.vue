@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, EditorToolbarItem } from '@nuxt/ui'
-import { mapEditorItems } from '@nuxt/ui/utils/editor'
-import type { DragHandleProps } from '@tiptap/extension-drag-handle-vue-3'
-import type { Editor, JSONContent } from '@tiptap/vue-3'
+import type { EditorToolbarItem } from '@nuxt/ui'
+import type { Editor } from '@tiptap/vue-3'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import { markRaw } from 'vue'
 
@@ -44,26 +42,6 @@ const editorProfile = createRichTextProfile(props.profile, {
   imageUploadFactory: () => ImageUploadEditor.configure({})
 })
 const extensions = markRaw(editorProfile.extensions.map(extension => markRaw(extension)))
-const selectedNode = ref<{ node: JSONContent | null, pos: number } | null>(null)
-
-const getDragHandleItems = (editor: Editor): DropdownMenuItem[][] => {
-  const selected = selectedNode.value
-  if (!selected?.node?.type) return []
-
-  const groups = editorProfile.quickMenuGroups.flatMap(create => create({
-    editor,
-    node: selected.node!,
-    pos: selected.pos
-  }))
-  return mapEditorItems(editor, groups as any, editorProfile.handlers) as DropdownMenuItem[][]
-}
-
-const onNodeChange = (event: { node: JSONContent | null, pos: number }) => {
-  selectedNode.value = event
-}
-
-const dragHandleNestedOptions = undefined as unknown as DragHandleProps['nestedOptions']
-
 const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
   const node = editor.state.doc.nodeAt(editor.state.selection.from)
 
@@ -99,28 +77,26 @@ const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
 <template>
   <ClientOnly>
     <UEditor
-      v-slot="{ editor, handlers }"
+      v-slot="{ editor }"
       v-model="value"
       content-type="json"
       :extensions="extensions"
       :handlers="editorProfile.handlers"
       :editable="editable"
       :placeholder="placeholder"
-      class="w-full min-h-48 rounded-md border border-muted bg-default"
-      :style="{ borderRadius: 'var(--ui-radius)' }"
-      :ui="{ base: 'px-4 py-3' }"
+      class="hp-editor w-full min-h-48 rounded-md border border-default bg-default focus-within:border-primary"
+      :ui="{ base: 'min-h-40 px-4 py-3' }"
       v-bind="$attrs"
     >
       <UEditorToolbar
         v-if="editable"
         :editor="editor"
         :items="editorProfile.toolbarGroups"
-        class="border-b border-muted bg-default px-2 py-2 flex-wrap"
-        :style="{
-          borderTopLeftRadius: 'var(--ui-radius)',
-          borderTopRightRadius: 'var(--ui-radius)'
-        }"
+        class="flex-wrap border-b border-muted px-2 py-1"
       >
+        <template #table>
+          <CmsEditorTableMenu :editor="editor" />
+        </template>
         <template #link>
           <RichEditorLinkPopover :editor="editor" auto-open />
         </template>
@@ -135,53 +111,6 @@ const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
         :should-show="({ editor: currentEditor, view }: any) => currentEditor.isActive('image') && view.hasFocus()"
       />
 
-      <UEditorDragHandle
-        v-if="editable"
-        v-slot="{ ui, onClick }"
-        :editor="editor"
-        :nested-options="dragHandleNestedOptions"
-        :plugin-key="editorProfile.pluginKeys.dragHandle"
-        @node-change="onNodeChange"
-      >
-        <UButton
-          icon="i-lucide-plus"
-          color="neutral"
-          variant="ghost"
-          size="sm"
-          :class="ui.handle()"
-          @click="(event: MouseEvent) => {
-            event.stopPropagation()
-            const node = onClick()
-            handlers.suggestion?.execute(editor, { pos: node?.pos }).run()
-          }"
-        />
-
-        <UDropdownMenu
-          v-slot="{ open }"
-          :modal="false"
-          :items="getDragHandleItems(editor)"
-          :content="{ side: 'left' }"
-          :ui="{ content: 'w-48', label: 'text-xs' }"
-          @update:open="editor.chain().setMeta('lockDragHandle', $event).run()"
-        >
-          <UButton
-            color="neutral"
-            variant="ghost"
-            active-variant="soft"
-            size="sm"
-            icon="i-lucide-grip-vertical"
-            :active="open"
-            :class="ui.handle()"
-          />
-        </UDropdownMenu>
-      </UEditorDragHandle>
-
-      <UEditorSuggestionMenu
-        v-if="editable"
-        :editor="editor"
-        :items="editorProfile.suggestionGroups"
-        :plugin-key="editorProfile.pluginKeys.suggestion"
-      />
     </UEditor>
     <template #fallback>
       <USkeleton class="h-48 w-full" />

@@ -10,20 +10,6 @@ definePageMeta({
   layout: 'desk'
 })
 
-function stableStringify(value: any): string {
-  const seen = new WeakSet()
-  const normalize = (v: any): any => {
-    if (v === null || typeof v !== 'object') return v
-    if (seen.has(v)) return null
-    seen.add(v)
-    if (Array.isArray(v)) return v.map(normalize)
-    const out: Record<string, any> = {}
-    for (const k of Object.keys(v).sort()) out[k] = normalize(v[k])
-    return out
-  }
-  return JSON.stringify(normalize(value))
-}
-
 const route = useRoute()
 const toast = useToast()
 const { confirm } = useConfirmDialog()
@@ -40,7 +26,6 @@ const emptyDoc: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] }
 
 const state = reactive({
   title: '',
-  status: 'draft',
   publicPath: '',
   description: '',
   socialImageAssetId: '',
@@ -64,15 +49,13 @@ function publicMetadataPayload() {
 function buildSnapshot() {
   return {
     title: state.title || '',
-    status: state.status,
     layoutId: state.layoutId,
     ...publicMetadataPayload(),
     content: state.content
   }
 }
 
-const savingDraft = ref(false)
-const publishing = ref(false)
+const action = ref<'save' | 'publish' | null>(null)
 const historyOpen = ref(false)
 const conflictDetails = ref<Record<string, any> | null>(null)
 const currentRevision = computed(() => Number(doc.value?.revision ?? 0))
@@ -82,10 +65,10 @@ const currentJson = computed(() => stableStringify(buildSnapshot()))
 const isDirty = computed(() => !!doc.value && currentJson.value !== lastSavedJson.value)
 const draftValidationIssues = computed(() => validatePageDocumentBlocks(state.content, { allowUnknown: true }))
 const publishValidationIssues = computed(() => validatePageDocumentForPublication(state.content))
-const canSaveDraft = computed(() => !!doc.value && !isDeleted.value && isDirty.value && !draftValidationIssues.value.length && !savingDraft.value)
+const canSaveDraft = computed(() => !!doc.value && !isDeleted.value && isDirty.value && !draftValidationIssues.value.length && !action.value)
 const canPublish = computed(() => !!doc.value && !isDeleted.value && (
   isDirty.value || ['never-published', 'unpublished', 'published-with-draft'].includes(doc.value?.publicationState)
-) && !publishValidationIssues.value.length && !publishing.value)
+) && !publishValidationIssues.value.length && !action.value)
 const canDiscard = computed(() => !isDeleted.value && !!doc.value?.hasPublishedRevision && doc.value?.hasDraftChanges)
 const canArchive = computed(() => !isDeleted.value && doc.value?.status !== 'archived')
 const { allowNextNavigation } = useUnsavedNavigationGuard(isDirty)
@@ -131,7 +114,6 @@ watch(
   (next) => {
     if (!next) return
     state.title = next.title || ''
-    state.status = next.status || 'draft'
     state.publicPath = next.publicPath || ''
     state.description = next.seo?.description || ''
     state.socialImageAssetId = next.seo?.imageAssetId || ''
@@ -144,36 +126,36 @@ watch(
 )
 
 async function saveDraft() {
-  if (!isDirty.value) return
-  savingDraft.value = true
+  if (!canSaveDraft.value) return
+  action.value = 'save'
   try {
     await $fetch(`/api/page/${id.value}`, {
       method: 'PUT',
-      body: { revision: currentRevision.value, title: state.title, content: state.content, layoutId: state.layoutId, ...publicMetadataPayload() }
+      body: { revision: currentRevision.value, ...buildSnapshot() }
     })
     toast.add({ title: 'Saved draft' })
     await refresh()
   } catch (e: any) {
     handleMutationError('Save', e)
   } finally {
-    savingDraft.value = false
+    action.value = null
   }
 }
 
 async function publish() {
   if (!canPublish.value) return
-  publishing.value = true
+  action.value = 'publish'
   try {
     await $fetch(`/api/page/${id.value}/publish`, {
       method: 'POST',
-      body: { revision: currentRevision.value, title: state.title, content: state.content, layoutId: state.layoutId, ...publicMetadataPayload() }
+      body: { revision: currentRevision.value, ...buildSnapshot() }
     })
     toast.add({ title: 'Published' })
     await refresh()
   } catch (e: any) {
     handleMutationError('Publish', e)
   } finally {
-    publishing.value = false
+    action.value = null
   }
 }
 
@@ -333,7 +315,7 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
           <div class="flex min-w-0 flex-col">
             <UBreadcrumb :items="breadcrumbItems" />
             <div class="flex items-center gap-2">
-              <UBadge :label="isDeleted ? 'Deleted' : (doc?.publicationState || state.status)" color="neutral" variant="subtle" size="sm" />
+              <UBadge :label="isDeleted ? 'Deleted' : doc?.publicationState === 'published-with-draft' ? 'Unpublished changes' : doc?.hasPublishedRevision ? 'Published' : 'Draft'" color="neutral" variant="subtle" size="sm" />
               <UBadge v-if="isDirty" label="Unsaved" color="warning" variant="subtle" size="sm" />
             </div>
           </div>
@@ -345,10 +327,10 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
             :show-preview="false"
             :show-save-draft="!isDeleted"
             :can-save-draft="canSaveDraft"
-            :saving-draft="savingDraft"
+            :saving-draft="action === 'save'"
             :show-publish="!isDeleted"
             :can-publish="canPublish"
-            :publishing="publishing"
+            :publishing="action === 'publish'"
             :menu-items="actionMenuItems"
             :menu-loading="discarding || unpublishing || removing"
             @save-draft="saveDraft"
@@ -387,6 +369,7 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
         </div>
 
         <PageEditor
+          :inert="!!action"
           v-model="state.content"
           v-model:page-title="state.title"
           v-model:public-path="state.publicPath"

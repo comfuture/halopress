@@ -40,18 +40,12 @@ type LifecycleImpact = {
 }
 
 const toast = useToast()
-const { data: session } = useAuth()
-const isAdmin = computed(() => session.value?.user?.role === 'admin')
-const schemaListUrl = computed(() => isAdmin.value
-  ? '/api/schema/list?includeInactive=1'
-  : '/api/schema/list')
-
 const {
   data,
   status: listStatus,
   error: listError,
   refresh: refreshSchemas
-} = useFetch<{ items: SchemaListItem[] }>(schemaListUrl, {
+} = useFetch<{ items: SchemaListItem[] }>('/api/schema/list?includeInactive=1', {
   key: 'schema-inventory'
 })
 
@@ -291,31 +285,21 @@ async function runLifecycleAction() {
         </template>
       </UEmpty>
 
-      <UPageGrid v-else-if="listStatus === 'success'">
+      <div class="divide-y divide-default" v-else-if="listStatus === 'success'">
         <div
           v-for="schema in items"
           :key="schema.schemaKey"
-          class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-stretch gap-2"
+          class="flex min-w-0 items-center gap-3 py-2"
         >
-          <UPageCard
-            :title="schema.title || schema.schemaKey"
-            :to="`/_desk/schemas/${schema.schemaKey}`"
-            icon="i-lucide-braces"
-            :highlight="schema.status === 'inactive'"
-            highlight-color="warning"
-          >
-            <template #footer>
-              <UBadge
-                :color="schema.status === 'inactive' ? 'warning' : 'success'"
-                variant="soft"
-                size="sm"
-                :label="`${schema.status === 'inactive' ? 'Inactive' : 'Active'} · v${schema.activeVersion}`"
-              />
-            </template>
-          </UPageCard>
-
+          <NuxtLink :to="`/_desk/schemas/${schema.schemaKey}`" class="flex min-w-0 flex-1 items-center gap-3 py-2 text-sm hover:text-primary">
+            <UIcon name="i-lucide-braces" class="size-4 shrink-0 text-muted" />
+            <span class="min-w-0 flex-1 truncate font-medium">{{ schema.title || schema.schemaKey }}</span>
+            <code class="hidden w-1/3 truncate text-xs text-muted sm:block">{{ schema.schemaKey }}</code>
+            <UBadge v-if="schema.status === 'inactive'" color="warning" variant="soft">Inactive</UBadge>
+            <span class="text-muted">v{{ schema.activeVersion }}</span>
+          </NuxtLink>
           <ClientOnly>
-            <div v-if="isAdmin" class="flex items-start pt-2">
+            <div class="flex items-center">
               <UDropdownMenu :items="actionMenuItems(schema)" :content="{ align: 'end' }">
                 <UButton
                   icon="i-lucide-ellipsis-vertical"
@@ -327,7 +311,7 @@ async function runLifecycleAction() {
             </div>
           </ClientOnly>
         </div>
-      </UPageGrid>
+      </div>
 
       <UModal
         v-model:open="lifecycleOpen"

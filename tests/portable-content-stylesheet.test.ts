@@ -158,7 +158,7 @@ describe('standalone document v2 stylesheet', () => {
     vi.stubGlobal('useStorage', () => ({
       getItem: () => readFile(resolve(root, 'server/assets/standalone-document-v2.css'), 'utf8')
     }))
-    const handler = (await import('../server/routes/_halo/content/v2/6d010ca6e3a8523dfa95f6173f8896c6347663a32f85d498273dfa831bfd3fa6.css.get')).default as Handler
+    const handler = (await import(`../server/routes/_halo/content/v2/${STANDALONE_DOCUMENT_STYLESHEET_REVISION}.css.get.ts`)).default as Handler
     const request = requestEvent()
     const stylesheet = await handler(request.event) as string
     const digest = createHash('sha256').update(stylesheet).digest('hex')
@@ -208,8 +208,8 @@ describe('standalone document v2 stylesheet', () => {
       window.getComputedStyle(window.document.querySelector('#structural')!).color
     )
     expect(transparentValues).toContain(window.getComputedStyle(window.document.querySelector('#structural')!).backgroundColor)
-    expect(stylesheet).toMatch(/\.halo-content \.halo-hero \{[\s\S]*?radial-gradient/)
-    expect(stylesheet).toContain('.halo-content .halo-hero:not([data-halo-legacy-block="true"])')
+    expect(window.getComputedStyle(window.document.querySelector('#legacy')!).color)
+      .not.toBe(window.getComputedStyle(window.document.querySelector('#structural')!).color)
     window.close()
   })
 

@@ -5,8 +5,10 @@ definePageMeta({
 
 const toast = useToast()
 const locale = useDisplayLocale()
-const { data, refresh } = await useFetch<{ items: Array<{ id: string; kind: string; status: string; mimeType: string; sizeBytes: number; createdAt: string }> }>('/api/assets/list', { query: { limit: 100 } })
-const formatCreatedAt = (value: string) => formatDateTime(value, locale.value)
+const timeZone = useDisplayTimeZone()
+const pageNumber = ref(1)
+const { data, pending, error, refresh } = useFetch<{ hasMore: boolean, items: Array<{ id: string; kind: string; status: string; mimeType: string; sizeBytes: number; createdAt: string }> }>('/api/assets/list', { query: computed(() => ({ limit: 30, offset: (pageNumber.value - 1) * 30 })) })
+const formatCreatedAt = (value: string) => formatDateTime(value, locale.value, { timeZone: timeZone.value })
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes)) return ''
@@ -37,14 +39,15 @@ watch(files, async (selected) => {
     for (const f of selected) {
       const form = new FormData()
       form.append('file', f, f.name)
-      const res = await $fetch<{ assetId: string }>('/api/assets/upload', { method: 'POST', body: form })
-      toast.add({ title: 'Uploaded', description: res.assetId })
+      await $fetch<{ assetId: string }>('/api/assets/upload', { method: 'POST', body: form })
     }
-    await refresh()
+    toast.add({ title: 'Upload complete', color: 'success' })
     uploadOpen.value = false
   } catch (err: any) {
     toast.add({ title: 'Upload failed', description: err?.statusMessage || 'Error', color: 'error' })
   } finally {
+    if (pageNumber.value === 1) await refresh()
+    else pageNumber.value = 1
     uploading.value = false
     files.value = null
   }
@@ -56,7 +59,7 @@ watch(files, async (selected) => {
     <template #header>
       <DeskNavbar title="Assets">
         <template #actions>
-          <UModal v-model:open="uploadOpen" title="Upload assets" description="Add new files to the asset library."
+          <UModal v-model:open="uploadOpen" title="Upload assets"
             :ui="{ footer: 'justify-end' }">
             <UButton icon="i-lucide-plus" color="primary">
               Upload
@@ -79,38 +82,22 @@ watch(files, async (selected) => {
     </template>
 
     <template #body>
-      <UPageGrid>
-        <UCard v-for="a in (data?.items || [])" :key="a.id"
-          :ui="{ root: 'overflow-hidden', body: 'p-0 sm:p-0', footer: 'p-3 sm:p-4' }">
-          <template #default>
-            <NuxtLink :to="`/_desk/assets/${a.id}`">
-              <AssetImage v-if="a.kind === 'image'" :src="`/assets/${a.id}/raw`" alt="" preset="card"
-                class="w-full aspect-4/3 object-cover" />
-              <div v-else class="w-full aspect-4/3 flex items-center justify-center bg-elevated/50">
-                <UIcon name="i-lucide-file" size="40" class="text-muted" />
-              </div>
-            </NuxtLink>
-          </template>
-
-          <template #footer>
-            <div class="flex items-center justify-between gap-2">
-              <UBadge variant="soft">
-                {{ a.kind }}
-              </UBadge>
-              <span class="text-xs text-muted">
-                {{ formatBytes(a.sizeBytes) }}
-              </span>
-            </div>
-            <div class="flex items-end justify-between gap-2 mt-1">
-              <span class="text-xs text-muted">
-                {{ formatCreatedAt(a.createdAt) }}
-              </span>
-              <AssetActions :asset="a" :assets="data?.items || []" variant="menu" @updated="refresh()"
-                @deleted="refresh()" />
-            </div>
-          </template>
-        </UCard>
-      </UPageGrid>
+      <USkeleton v-if="pending" class="h-40" aria-label="Loading assets" />
+      <UAlert v-else-if="error" title="Unable to load assets" color="error"><template #actions><UButton variant="soft" @click="refresh()">Retry</UButton></template></UAlert>
+      <UEmpty v-else-if="!data?.items.length" title="No assets" icon="i-lucide-image" variant="naked" />
+      <div v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
+        <div v-for="a in data.items" :key="a.id" class="min-w-0">
+          <NuxtLink :to="`/_desk/assets/${a.id}`" :aria-label="`Open ${a.kind} ${a.id}`" class="flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-muted hover:ring-2 hover:ring-primary">
+            <AssetImage v-if="a.kind === 'image'" :src="`/assets/${a.id}/raw`" alt="" preset="card" class="size-full object-contain" />
+            <UIcon v-else name="i-lucide-file" class="size-8 text-muted" />
+          </NuxtLink>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="truncate text-xs text-muted" :title="formatCreatedAt(a.createdAt)">{{ a.mimeType }} · {{ formatBytes(a.sizeBytes) }}</span>
+            <AssetActions :asset="a" :assets="data.items" variant="menu" @updated="refresh()" @deleted="refresh()" />
+          </div>
+        </div>
+      </div>
+      <DeskPagination v-model="pageNumber" :pending="pending" :has-more="data?.hasMore" />
     </template>
   </UDashboardPanel>
 </template>

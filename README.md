@@ -93,16 +93,14 @@ and asset projections together. Keyword search reads those committed listings di
 Existing articles keep their stored Schema version when a new version is published;
 saving or republishing an article never silently upgrades its structure.
 
-Standalone pages use the same page document renderer in Desk preview and public
-delivery. The initial public route is `/p/:id`, backed by the published-only
-`/api/delivery/page/:id` endpoint. The singular `p` prefix is reserved for new
-standalone-page routes and cannot be selected for a new schema. On upgraded sites
-that already have a schema named `p`, `/p/:id` resolves a published standalone
-page first and falls back to a readable published legacy schema item only when no
-standalone page exists. Custom paths and public slugs are not part of this initial
-ID-based contract, and `/p` itself is not a public page listing. On upgraded sites
-with a readable legacy schema named `p`, `/p` remains that schema's collection
-index; otherwise the bare prefix returns 404.
+Desk opens on collections and recently edited documents. Rich-text fields use
+a compact formatting toolbar. Pages start with an empty title and body, support
+slash commands, tables, checklists and reusable blocks, and expose publishing
+properties on demand. Choose a starter from the New page menu when useful.
+
+Publication assigns a canonical path from the page title or the schema's slug
+field. Editors can set a custom page path. The public route registry also resolves
+aliases and checks anonymous access before a document is served.
 
 Page blocks come from a curated registry. Stored unknown or retired blocks remain
 in the document and render a safe fallback, while arbitrary Vue components,
@@ -110,13 +108,13 @@ scripts, classes, attributes, and unsafe URLs are never taken from stored data.
 The [page pattern guide](docs/page-patterns.md) documents the reviewed starter
 library, compatibility metadata, copy-on-insert upgrades, and visual fixtures.
 
-Published Page and rich-text detail APIs also expose a versioned standalone HTML
-projection alongside their canonical JSON. The transparent, color-mode-independent
-projection is rendered and sanitized on the server and can be consumed without Vue,
-Nuxt UI, Tailwind, the editor runtime, or the HaloPress application bundle. HaloPress
-Site pages render the JSON natively through Vue SSR and hydration instead of injecting
-that standalone projection. See the [standalone authored-document guide](docs/portable-content.md)
-and its [plain HTML consumer](examples/portable-content/index.html).
+The headless API delivers published JSON and an optional HTML fragment. The
+built-in site uses the same serializer to serve complete HTML for pages and
+content details directly from Nitro. These documents need no client JavaScript.
+The home page, collections, search, Desk and private previews run in Nuxt.
+
+See the [document delivery guide](docs/portable-content.md) and the
+[plain HTML consumer](examples/portable-content/index.html).
 
 ## Project status
 

@@ -1,3 +1,4 @@
+import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
   isPortablePageAssetPath,
   isSafePageUrl,
@@ -77,6 +78,7 @@ export type AuthoredPageHeroNode = {
 export type AuthoredDocumentNode =
   | AuthoredTextNode
   | AuthoredContainerNode
+  | { type: StructuredNode, content: AuthoredDocumentNode[], checked?: boolean, colspan?: number, rowspan?: number }
   | AuthoredOrderedListNode
   | AuthoredHeadingNode
   | AuthoredImageNode
@@ -110,7 +112,7 @@ const containerTypes = new Set(['paragraph', 'blockquote', 'bulletList', 'listIt
 const alignments = new Set(['left', 'center', 'right', 'justify'])
 const inlineNodeTypes = new Set(['text', 'hardBreak', 'image', 'mention'])
 
-type AuthoredNodeContext = 'block' | 'inline' | 'list' | 'code'
+type AuthoredNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode
 
 class AuthoredNormalizationBudgetError extends Error {}
 
@@ -348,6 +350,20 @@ function normalizeNode(
     if (nodeContext === 'block' && type === 'listItem') return contextualFallbackNode(type, nodeContext)
     if (nodeContext === 'code' && type !== 'text' && type !== 'hardBreak') {
       return contextualFallbackNode(type, nodeContext)
+    }
+    if (!acceptsChild(nodeContext, type)) return contextualFallbackNode(type, nodeContext)
+    if (isStructuredNode(type)) {
+      if ((type === 'table' || type === 'taskList') && !validStructure(type, node.content)) {
+        return contextualFallbackNode(type, nodeContext)
+      }
+      const content = Array.isArray(node.content)
+        ? node.content.map((child: unknown) => normalizeNode(child, context, depth + 1, false, type))
+        : []
+      if (type === 'taskItem') return { type, checked: node.attrs?.checked === true, content }
+      if (type === 'tableCell' || type === 'tableHeader') {
+        return { type, colspan: cellSpan(node.attrs?.colspan), rowspan: cellSpan(node.attrs?.rowspan), content }
+      }
+      return { type, content }
     }
     if (type === 'text') {
       const text = typeof node.text === 'string' ? node.text : ''

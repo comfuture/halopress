@@ -4,9 +4,15 @@ definePageMeta({
 })
 
 const locale = useDisplayLocale()
+const timeZone = useDisplayTimeZone()
 const status = ref<'all' | 'draft' | 'published' | 'archived' | 'deleted'>('all')
+const pageNumber = ref(1)
+watch(status, () => {
+  pageNumber.value = 1
+}, { flush: 'sync' })
 const query = computed(() => ({
-  limit: 100,
+  limit: 30,
+  offset: (pageNumber.value - 1) * 30,
   status: status.value === 'all' ? undefined : status.value
 }))
 const statusOptions = [
@@ -16,11 +22,11 @@ const statusOptions = [
   { label: 'Archived', value: 'archived' },
   { label: 'Deleted', value: 'deleted' }
 ]
-const { data, pending, refresh } = await useFetch<{ items: Array<{ id: string; title: string | null; status: string; createdAt: string; updatedAt: string }> }>('/api/page', {
+const { data, pending, error, refresh } = useFetch<{ hasMore: boolean, items: Array<{ id: string; title: string | null; publicPath: string | null; publicationState: string; status: string; createdAt: string; updatedAt: string }> }>('/api/page', {
   query
 })
 
-const formatUpdatedAt = (value: string) => formatDateTime(value, locale.value)
+const formatUpdatedAt = (value: string) => formatDateTime(value, locale.value, { timeZone: timeZone.value })
 </script>
 
 <template>
@@ -28,65 +34,47 @@ const formatUpdatedAt = (value: string) => formatDateTime(value, locale.value)
     <template #header>
       <DeskNavbar title="Pages">
         <template #actions>
-          <UButton icon="i-lucide-plus" color="primary" to="/_desk/pages/new">
-            New Page
-          </UButton>
+          <UFieldGroup>
+            <UButton icon="i-lucide-plus" to="/_desk/pages/new">New page</UButton>
+            <UDropdownMenu :items="[{ label: 'Use starter page', to: '/_desk/pages/new?template=starter', icon: 'i-lucide-panels-top-left' }]">
+              <UButton icon="i-lucide-chevron-down" aria-label="Page templates" />
+            </UDropdownMenu>
+          </UFieldGroup>
         </template>
       </DeskNavbar>
 
       <UDashboardToolbar>
         <template #left>
-          <USelect v-model="status" :items="statusOptions" class="w-44" />
+          <USelect v-model="status" aria-label="Page status" :items="statusOptions" class="w-44" />
         </template>
         <template #right>
           <UButton
             color="neutral"
-            variant="outline"
+            variant="ghost" aria-label="Refresh pages"
             icon="i-lucide-rotate-cw"
             :loading="pending"
             @click="refresh()"
-          >
-            Refresh
-          </UButton>
+          />
         </template>
       </UDashboardToolbar>
     </template>
 
     <template #body>
-      <UPageGrid>
-        <UCard
-          v-for="page in (data?.items || [])"
-          :key="page.id"
-          :ui="{ root: 'overflow-hidden', body: 'p-4', footer: 'p-3 sm:p-4' }"
-        >
-          <template #default>
-            <NuxtLink :to="`/_desk/pages/${page.id}`" class="block">
-              <div class="text-base font-semibold truncate">
-                {{ page.title || 'Untitled Page' }}
-              </div>
-              <div class="text-xs text-muted mt-1">
-                Updated {{ formatUpdatedAt(page.updatedAt) }}
-              </div>
-            </NuxtLink>
-          </template>
-
-          <template #footer>
-            <div class="flex items-center justify-between">
-              <UBadge variant="soft">
-                {{ page.status }}
-              </UBadge>
-              <UButton
-                color="neutral"
-                variant="ghost"
-                size="sm"
-                icon="i-lucide-refresh-cw"
-                :loading="pending"
-                @click="refresh()"
-              />
-            </div>
-          </template>
-        </UCard>
-      </UPageGrid>
+      <USkeleton v-if="pending" class="h-14 w-full" aria-label="Loading pages" />
+      <UAlert v-else-if="error" title="Unable to load pages" color="error" />
+      <UEmpty v-else-if="!data?.items.length" title="No pages" icon="i-lucide-file" variant="naked" />
+      <div v-else class="divide-y divide-default">
+        <NuxtLink v-for="page in data.items" :key="page.id" :to="`/_desk/pages/${page.id}`" class="flex items-center gap-3 py-3 text-sm hover:bg-muted/50">
+          <UIcon name="i-lucide-file-text" class="size-4 shrink-0 text-muted" />
+          <span class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ page.title || 'Untitled page' }}</span>
+          <span class="hidden w-1/4 truncate text-muted md:block">{{ page.publicPath }}</span>
+          <UBadge :color="page.publicationState === 'published-with-draft' ? 'warning' : page.status === 'published' ? 'success' : 'neutral'" variant="subtle" class="capitalize">
+            {{ page.publicationState === 'published-with-draft' ? 'Unpublished changes' : page.status }}
+          </UBadge>
+          <time :datetime="page.updatedAt" class="hidden w-48 text-right text-muted sm:block">{{ formatUpdatedAt(page.updatedAt) }}</time>
+        </NuxtLink>
+      </div>
+      <DeskPagination v-model="pageNumber" :pending="pending" :has-more="data?.hasMore" />
     </template>
   </UDashboardPanel>
 </template>

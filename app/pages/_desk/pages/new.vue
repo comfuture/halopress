@@ -11,22 +11,6 @@ definePageMeta({
   layout: 'desk'
 })
 
-function stableStringify(value: any): string {
-  const seen = new WeakSet()
-  const normalize = (v: any): any => {
-    if (v === null || typeof v !== 'object') return v
-    if (seen.has(v)) return null
-    seen.add(v)
-    if (Array.isArray(v)) return v.map(normalize)
-    const out: Record<string, any> = {}
-    for (const k of Object.keys(v).sort()) out[k] = normalize(v[k])
-    return out
-  }
-  return JSON.stringify(normalize(value))
-}
-
-const toast = useToast()
-
 const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([
   { label: 'Pages', icon: 'i-lucide-panels-top-left', to: '/_desk/pages' },
   { label: 'New' }
@@ -55,14 +39,7 @@ function publicMetadataPayload() {
     }
   }
 }
-const starterChoice = ref<'blank' | 'starter' | null>(null)
-
-function chooseStarter(choice: 'blank' | 'starter') {
-  starterChoice.value = choice
-  state.content = choice === 'starter'
-    ? buildPageDocumentFromPattern('starter-page')
-    : structuredClone(emptyDoc)
-}
+const starter = useRoute().query.template === 'starter'
 
 function buildSnapshot() {
   return {
@@ -73,63 +50,16 @@ function buildSnapshot() {
   }
 }
 
-const savingDraft = ref(false)
-const publishing = ref(false)
-const lastSavedJson = ref(stableStringify(buildSnapshot()))
-const currentJson = computed(() => stableStringify(buildSnapshot()))
-const isDirty = computed(() => currentJson.value !== lastSavedJson.value)
+const { action, isDirty, create } = useCreateDocument({
+  endpoint: '/api/page',
+  destination: '/_desk/pages',
+  snapshot: buildSnapshot
+})
+if (starter) state.content = buildPageDocumentFromPattern('starter-page')
 const draftValidationIssues = computed(() => validatePageDocumentBlocks(state.content, { allowUnknown: true }))
 const publishValidationIssues = computed(() => validatePageDocumentForPublication(state.content))
-const hasStarterChoice = computed(() => starterChoice.value !== null)
-const canSaveDraft = computed(() => hasStarterChoice.value && isDirty.value && !draftValidationIssues.value.length && !savingDraft.value)
-const canPublish = computed(() => hasStarterChoice.value && isDirty.value && !publishValidationIssues.value.length && !publishing.value)
-const { allowNextNavigation } = useUnsavedNavigationGuard(isDirty)
-
-async function saveDraft() {
-  if (!canSaveDraft.value) return
-  savingDraft.value = true
-  try {
-    const res = await $fetch<{ id: string }>('/api/page', {
-      method: 'POST',
-      body: { title: state.title, content: state.content, layoutId: state.layoutId, ...publicMetadataPayload() }
-    })
-    toast.add({ title: 'Created', description: res.id })
-    allowNextNavigation()
-    await navigateTo(`/_desk/pages/${res.id}`)
-  } catch (e: any) {
-    toast.add({ title: 'Create failed', description: e?.statusMessage || 'Error', color: 'error' })
-  } finally {
-    savingDraft.value = false
-  }
-}
-
-async function publish() {
-  if (!canPublish.value) return
-  publishing.value = true
-  let createdId: string | null = null
-  try {
-    const created = await $fetch<{ id: string; revision: number }>('/api/page', {
-      method: 'POST',
-      body: { title: state.title, content: state.content, layoutId: state.layoutId, ...publicMetadataPayload() }
-    })
-    createdId = created.id
-    await $fetch(`/api/page/${created.id}/publish`, {
-      method: 'POST',
-      body: { revision: created.revision, title: state.title, content: state.content, layoutId: state.layoutId, ...publicMetadataPayload() }
-    })
-    toast.add({ title: 'Published', description: created.id })
-    allowNextNavigation()
-    await navigateTo(`/_desk/pages/${created.id}`)
-  } catch (e: any) {
-    toast.add({ title: 'Publish failed', description: e?.statusMessage || 'The draft was saved, but could not be published.', color: 'error' })
-    if (createdId) {
-      allowNextNavigation()
-      await navigateTo(`/_desk/pages/${createdId}`)
-    }
-  } finally {
-    publishing.value = false
-  }
-}
+const canSaveDraft = computed(() => !action.value && isDirty.value && !draftValidationIssues.value.length)
+const canPublish = computed(() => !action.value && isDirty.value && !publishValidationIssues.value.length)
 </script>
 
 <template>
@@ -140,45 +70,28 @@ async function publish() {
     <template #header>
       <DeskNavbar title="New Page">
         <template #title>
-          <div class="flex min-w-0 flex-col">
+          <div class="flex min-w-0 items-center gap-2">
             <UBreadcrumb :items="breadcrumbItems" />
-            <div class="flex items-center gap-2">
-              <UBadge label="Draft" color="neutral" variant="subtle" size="sm" />
-              <UBadge v-if="isDirty" label="Unsaved" color="warning" variant="subtle" size="sm" />
-            </div>
+            <UBadge v-if="isDirty" label="Unsaved" color="warning" variant="subtle" size="sm" />
           </div>
         </template>
 
         <template #actions>
           <CmsEditorActions
             :can-save-draft="canSaveDraft"
-            :saving-draft="savingDraft"
+            :saving-draft="action === 'save'"
             :can-publish="canPublish"
-            :publishing="publishing"
-            @save-draft="saveDraft"
-            @publish="publish"
+            :publishing="action === 'publish'"
+            @save-draft="canSaveDraft && create('save')"
+            @publish="canPublish && create('publish')"
           />
         </template>
       </DeskNavbar>
     </template>
 
     <template #body>
-      <div class="flex h-full min-h-0 flex-col">
-        <div
-          v-if="!starterChoice"
-          class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30 p-4 sm:p-8"
-          data-page-starter-choices
-        >
-          <div class="w-full max-w-3xl space-y-5">
-            <h2 class="text-center text-xl font-semibold text-highlighted">New page</h2>
-            <div class="flex flex-wrap justify-center gap-3">
-              <UButton label="Start blank" icon="i-lucide-file-plus-2" color="neutral" variant="outline" size="xl" @click="chooseStarter('blank')" />
-              <UButton label="Use starter page" icon="i-lucide-panels-top-left" color="neutral" variant="outline" size="xl" @click="chooseStarter('starter')" />
-            </div>
-          </div>
-        </div>
+      <div class="flex h-full min-h-0 flex-col" :inert="!!action">
         <PageEditor
-          v-else
           v-model="state.content"
           v-model:page-title="state.title"
           v-model:public-path="state.publicPath"

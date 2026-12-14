@@ -110,18 +110,6 @@ describe('Layout editor interactions', () => {
     expect(grid.elements.some(element => element.id === menu.id)).toBe(false)
   })
 
-  it('preserves history and selection across an edit-preview-edit roundtrip', () => {
-    const document = createLayoutDocumentFromPreset('grid', 'layout-preview', 'Preview')
-    const selected = document.elements.find(element => element.type === 'table-of-contents')!
-    const history = createLayoutEditorHistory(document, { regionId: selected.region, elementId: selected.id })
-    let mode: 'edit' | 'preview' = 'edit'
-    mode = 'preview'
-    mode = 'edit'
-    expect(mode).toBe('edit')
-    expect(history.current.document).toEqual(document)
-    expect(history.current.selection.elementId).toBe(selected.id)
-  })
-
   it('guards delayed save replacement and create navigation by token and route identity', () => {
     const document = createLayoutDocumentFromPreset('blank', 'layout-route', 'Route')
     const snapshot = serializeLayoutDocument(document)

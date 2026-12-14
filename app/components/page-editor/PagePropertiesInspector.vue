@@ -1,5 +1,4 @@
 <script setup lang="ts">
-const pageTitle = defineModel<string>('pageTitle', { default: '' })
 const publicPath = defineModel<string>('publicPath', { default: '' })
 const description = defineModel<string>('description', { default: '' })
 const socialImageAssetId = defineModel<string>('socialImageAssetId', { default: '' })
@@ -26,16 +25,9 @@ const socialImageAsset = computed<string | null>({
 <template>
   <section aria-label="Page properties" class="flex h-full min-h-0 flex-col">
     <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-      <UFormField label="Title">
-        <UInput v-model="pageTitle" placeholder="Page title" class="w-full" :disabled="disabled" />
-      </UFormField>
-
-      <UFormField
-        label="SEO description"
-      >
+      <UFormField label="SEO description">
         <UTextarea
           v-model="description"
-          placeholder="Describe this page"
           class="w-full"
           :rows="3"
           :maxlength="320"
@@ -44,9 +36,7 @@ const socialImageAsset = computed<string | null>({
         />
       </UFormField>
 
-      <UFormField
-        label="Canonical path"
-      >
+      <UFormField label="Canonical path">
         <UInput v-model="publicPath" placeholder="/page-path" class="w-full" :disabled="disabled" />
       </UFormField>
 

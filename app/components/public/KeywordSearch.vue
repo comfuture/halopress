@@ -70,7 +70,7 @@ watch(() => JSON.stringify([props.schemaKeys, props.filters, props.operator]), (
       <template #actions><UButton color="error" variant="soft" @click="execute()">Retry</UButton></template>
     </UAlert>
     <div v-else-if="items.length" class="divide-y divide-default border-y border-default">
-      <NuxtLink v-for="item in items" :key="item.id" :to="item.to" class="group flex items-start justify-between gap-6 py-6 focus-visible:outline-primary">
+      <NuxtLink v-for="item in items" :key="item.id" external :to="item.to" class="group flex items-start justify-between gap-6 py-6 focus-visible:outline-primary">
         <div class="min-w-0">
           <p class="mb-2 text-xs font-medium uppercase tracking-widest text-muted">{{ item.schemaKey }}</p>
           <h3 class="text-xl font-semibold tracking-tight text-highlighted group-hover:text-primary">{{ item.title || 'Untitled' }}</h3>

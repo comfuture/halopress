@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
     updatedBy: draft.updatedBy
   }, requireExpectedRevision(body?.revision))
 
-  let requestedAst: any = null
+  let requestedAst: any
   if (body?.ast) {
     const parsed = schemaAstSchema.safeParse(body.ast)
     if (!parsed.success) throw badRequest('Invalid AST', parsed.error.flatten())

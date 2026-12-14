@@ -13,23 +13,14 @@ useHead({
 
 const { data, signOut } = useAuth()
 const { enabled: siteModeEnabled } = useSiteMode()
-const { data: schemaList } = await useFetch<{ items: any[] }>('/api/schema/list')
+const { collections, pending, error, refresh } = useDeskCollections()
 const openNavItems = ref<string[]>(['content'])
 
-function setNavigationOpen(value: string, open: boolean) {
-  const next = new Set(openNavItems.value)
-  if (open) next.add(value)
-  else next.delete(value)
-  openNavItems.value = [...next]
-}
-
-watch(siteModeEnabled, enabled => {
-  const siteRoute = route.path === '/_desk/site' || route.path.startsWith('/_desk/site/')
-  setNavigationOpen('site', enabled || siteRoute)
-}, { immediate: true })
-watch(() => route.path, path => {
-  if (path === '/_desk/site' || path.startsWith('/_desk/site/')) setNavigationOpen('site', true)
-  if (path === '/_desk/settings' || path.startsWith('/_desk/settings/')) setNavigationOpen('settings', true)
+watch(() => route.path, (path) => {
+  const section = path.split('/')[2]
+  if (section && ['site', 'settings', 'content'].includes(section) && !openNavItems.value.includes(section)) {
+    openNavItems.value = [...openNavItems.value, section]
+  }
 }, { immediate: true })
 
 const activeContentBase = computed(() => {
@@ -47,8 +38,9 @@ const isAssetsRoute = computed(() => route.path === '/_desk/assets' || route.pat
 const isPagesRoute = computed(() => route.path === '/_desk/pages' || route.path.startsWith('/_desk/pages/'))
 
 const contentChildren = computed(() => {
-  const items = schemaList.value?.items ?? []
-  return items.map((s: any) => ({
+  if (pending.value) return [{ label: 'Loading…', disabled: true }]
+  if (error.value) return [{ label: 'Retry collections', onSelect: () => refresh() }]
+  return collections.value.map(s => ({
     label: s.title ?? s.schemaKey,
     to: `/_desk/content/${s.schemaKey}`,
     icon: 'i-lucide-file-text',
@@ -80,7 +72,7 @@ async function logout() {
 
 <template>
   <UDashboardGroup>
-    <UDashboardSidebar class="min-h-dvh" resizable collapsible :min-size="12" :max-size="25" :default-size="15">
+    <UDashboardSidebar class="min-h-dvh bg-muted/40" resizable collapsible :min-size="12" :max-size="25" :default-size="15">
       <template #header="{ collapsed }">
         <div class="flex items-center justify-between gap-2">
           <NuxtLink to="/_desk" aria-label="HaloPress Desk">
@@ -103,19 +95,19 @@ async function logout() {
         />
       </template>
 
-      <template #footer>
+      <template #footer="{ collapsed }">
         <div class="flex items-center justify-between gap-2">
-          <ClientOnly>
-            <span class="text-xs text-muted truncate">{{ data?.user?.email || 'Guest' }}</span>
+          <ClientOnly v-if="!collapsed">
+            <span class="text-xs text-muted truncate">{{ data?.user?.email || '' }}</span>
             <template #fallback>
-              <span class="text-xs text-muted truncate">Guest</span>
+              <span class="text-xs text-muted truncate"></span>
             </template>
           </ClientOnly>
-          <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" @click="logout" />
+          <UButton aria-label="Sign out" icon="i-lucide-log-out" color="neutral" variant="ghost" @click="logout" />
         </div>
       </template>
     </UDashboardSidebar>
 
-    <NuxtPage />
+    <slot />
   </UDashboardGroup>
 </template>

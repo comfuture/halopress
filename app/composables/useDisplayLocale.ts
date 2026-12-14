@@ -47,3 +47,12 @@ export function formatDateTime(value: string | number | Date, locale: string, op
     ...options
   }).format(date)
 }
+
+// Worker dates are UTC. Use the same zone on the first client render.
+export function useDisplayTimeZone() {
+  const zone = ref('UTC')
+  onMounted(() => {
+    zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
+  })
+  return zone
+}
