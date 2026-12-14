@@ -6,6 +6,8 @@ import { content as contentTable, documentAssetRef, schemaActive } from '../db/s
 import { getAuthSession } from './auth'
 import { applyLifecyclePublicDeliveryHeaders, applyPrivateDeliveryHeaders } from './delivery-policy'
 import { conflict, notFound } from './http'
+import { hasPublishedLayoutAsset } from './layout-assets'
+import { getSiteMode } from './site-mode-settings'
 import { applyPortablePublicResourceHeaders } from './portable-content-delivery'
 
 export async function assertAssetIsNotRetained(db: Awaited<ReturnType<typeof getDb>>, assetId: string) {
@@ -57,7 +59,9 @@ export async function requireAssetDelivery(event: H3Event, assetId: string) {
       )
     ))
     .limit(1)
-  if (!publishedRef[0]) throw notFound('Asset not found')
+  if (!publishedRef[0] && (!await hasPublishedLayoutAsset(db, assetId) || !(await getSiteMode(event)).enabled)) {
+    throw notFound('Asset not found')
+  }
   applyLifecyclePublicDeliveryHeaders(event)
   applyPortablePublicResourceHeaders(event)
   return { isPublic: true }

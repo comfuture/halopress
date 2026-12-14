@@ -5,6 +5,7 @@ const props = withDefaults(defineProps<{
   modelValue: string | null | undefined
   label?: string
   imageOnly?: boolean
+  compact?: boolean
   required?: boolean
   disabled?: boolean
 }>(), {
@@ -101,11 +102,11 @@ function clear() {
 
 <template>
   <fieldset class="min-w-0 space-y-2" :disabled="disabled">
-    <legend class="mb-2 text-sm font-medium text-highlighted">
+    <legend :class="compact ? 'sr-only' : 'mb-2 text-sm font-medium text-highlighted'">
       {{ label || 'Asset' }}<span v-if="required" class="ms-0.5 text-error" aria-hidden="true">*</span>
     </legend>
 
-    <div v-if="modelValue" class="flex justify-end">
+    <div v-if="modelValue && !compact" class="flex justify-end">
       <UButton
         size="xs"
         color="neutral"
@@ -119,7 +120,9 @@ function clear() {
     </div>
 
     <div v-if="previewUrl" class="rounded-md border border-muted overflow-hidden">
+      <img v-if="compact" :src="previewUrl" alt="" class="max-h-40 w-full object-contain">
       <AssetImage
+        v-else
         :src="previewUrl"
         alt=""
         preset="content"
@@ -128,6 +131,7 @@ function clear() {
     </div>
 
     <UFileUpload
+      v-if="!compact || !modelValue"
       v-model="file"
       accept="image/*"
       :disabled="disabled || uploading"
@@ -137,6 +141,7 @@ function clear() {
     />
 
     <div class="flex items-center justify-between">
+      <UButton v-if="compact && modelValue" size="sm" variant="ghost" color="neutral" @click="clear">Replace</UButton>
       <UModal
         v-model:open="paletteOpen"
         title="Select existing asset"
@@ -198,7 +203,7 @@ function clear() {
     <p v-if="uploading" class="text-xs text-muted">
       Uploading…
     </p>
-    <p v-else-if="modelValue" class="text-xs text-muted break-all">
+    <p v-else-if="modelValue && !compact" class="text-xs text-muted break-all">
       {{ modelValue }}
     </p>
   </fieldset>

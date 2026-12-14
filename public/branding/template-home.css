@@ -1,9 +1,5 @@
 /* Typography and composition for the first-party home Page. Template data
    chooses a finite design and the active Theme supplies the colors and fonts. */
-.layout-runtime:has(.template-home) .layout-runtime-grid {
-  align-content: start;
-  grid-template-rows: auto 1fr auto;
-}
 .layout-runtime:has(.template-home) [data-layout-region="header"] {
   align-items: center;
   border-bottom: 1px solid var(--halo-site-color-border);

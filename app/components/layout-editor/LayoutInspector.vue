@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import LayoutLinkField from './LayoutLinkField.vue'
 import {
   layoutElementRegistry,
   type LayoutDocument,
   type LayoutElement,
   type LayoutElementProps,
+  type LayoutIntro,
   type LayoutRegionKey,
   type LayoutViewport
 } from '~~/shared/site-layout'
@@ -11,12 +13,15 @@ import type { SiteMenuAdminResource } from '~~/shared/site-menu'
 
 const props = defineProps<{
   document: LayoutDocument
+  viewport: LayoutViewport
   selectedRegionId: LayoutRegionKey
   selectedElementId?: string
   menuSets: SiteMenuAdminResource[]
   menuPending: boolean
 }>()
 const emit = defineEmits<{
+  chooseImage: [id: string]
+  requestIntro: [parentId: string, type: LayoutIntro['type']]
   updateDocument: [document: LayoutDocument]
   updateElement: [elementId: string, props: LayoutElement['props']]
   selectRegion: [regionId: LayoutRegionKey]
@@ -29,18 +34,18 @@ const selectedElement = computed(() => selectedLayoutElement(props.document, pro
 const descriptor = computed(() => selectedElement.value ? layoutElementRegistry[selectedElement.value.type] : null)
 const selectedRegion = computed(() => props.document.grid.regions.find(region => region.id === props.selectedRegionId) ?? null)
 const regionOptions = computed(() => props.document.grid.regions.map(region => ({
-  label: region.id.replaceAll('-', ' '),
+  label: displayName(region.id),
   value: region.id
 })))
 const allowedRegionOptions = computed(() => selectedElement.value
-  ? allowedLayoutRegions(props.document, selectedElement.value.type).map(region => ({ label: region.replaceAll('-', ' '), value: region }))
+  ? allowedLayoutRegions(props.document, selectedElement.value.type).map(region => ({ label: displayName(region), value: region }))
   : [])
 const siblings = computed(() => selectedElement.value ? layoutElementsInRegion(props.document, selectedElement.value.region) : [])
 const selectedIndex = computed(() => siblings.value.findIndex(element => element.id === selectedElement.value?.id))
 const menuOptions = computed(() => props.menuSets.map(menu => ({
   label: menu.name,
   value: menu.id,
-  description: menu.malformedStoredValue ? 'Needs repair' : `Stable ID: ${menu.id}`,
+  description: menu.malformedStoredValue ? 'Needs repair' : undefined,
   disabled: menu.malformedStoredValue
 })))
 const selectedMenuMissing = computed(() => {
@@ -95,17 +100,31 @@ function stringFieldValue(key: string) {
   return typeof value === 'string' ? value : ''
 }
 
+function displayName(value: string) {
+  return value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase())
+}
+
 function fieldOptions(options: readonly { label: string, value: string | number }[] | undefined) {
-  return options ? options.map(option => ({ ...option })) : []
+  return options?.map(option => ({ ...option, label: displayName(option.label) })) ?? []
 }
 
 function updateElementProperty(key: string, value: unknown) {
   const element = selectedElement.value
   if (!element) return
   const next = structuredClone(element.props) as Record<string, unknown>
-  if (value === undefined || value === null || value === '') delete next[key]
+  if (value === undefined || value === null || (value === '' && key !== 'alt')) delete next[key]
   else next[key] = value
   emit('updateElement', element.id, next as LayoutElementProps<typeof element.type>)
+}
+
+function updateIntro(index: number, alt?: string) {
+  const element = selectedElement.value
+  if (element?.type !== 'table-of-contents' && element?.type !== 'page-list') return
+  const intro = structuredClone(element.props.intro ?? [])
+  const item = intro[index]
+  if (alt === undefined) intro.splice(index, 1)
+  else if (item?.type === 'image') item.props.alt = alt
+  updateElementProperty('intro', intro.length ? intro : undefined)
 }
 
 function moveRegion(value: LayoutRegionKey) {
@@ -117,7 +136,7 @@ function moveRegion(value: LayoutRegionKey) {
 
 <template>
   <div class="h-full min-h-0 overflow-y-auto p-4">
-    <div v-if="selectedElement && descriptor" class="space-y-5" data-layout-element-inspector>
+    <div v-if="selectedElement && descriptor" class="space-y-3" data-layout-element-inspector>
       <div>
         <div class="flex items-center gap-2">
           <UIcon :name="descriptor.icon" class="size-5 text-muted" />
@@ -136,13 +155,14 @@ function moveRegion(value: LayoutRegionKey) {
         />
       </UFormField>
 
-      <div class="flex flex-wrap gap-2" role="group" aria-label="Element movement">
+      <div class="grid grid-cols-2 gap-1" role="group" aria-label="Element movement">
         <UButton
           type="button"
           icon="i-lucide-arrow-up"
           color="neutral"
           variant="outline"
           :disabled="selectedIndex <= 0"
+          size="sm"
           :data-layout-element-id="selectedElement.id"
           data-layout-move="up"
           @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex - 1, 'up')"
@@ -155,6 +175,7 @@ function moveRegion(value: LayoutRegionKey) {
           color="neutral"
           variant="outline"
           :disabled="selectedIndex < 0 || selectedIndex >= siblings.length - 1"
+          size="sm"
           :data-layout-element-id="selectedElement.id"
           data-layout-move="down"
           @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex + 1, 'down')"
@@ -164,7 +185,7 @@ function moveRegion(value: LayoutRegionKey) {
       </div>
 
       <template v-for="field in descriptor.inspectorFields" :key="field.key">
-        <UFormField :label="field.label" :required="field.required">
+        <UFormField :label="field.label">
           <USelect
             v-if="field.control === 'select'"
             :model-value="fieldValue(field.key)"
@@ -206,13 +227,38 @@ function moveRegion(value: LayoutRegionKey) {
         />
       </template>
 
-      <div class="flex flex-wrap gap-2 border-t border-muted pt-4">
+      <template v-if="selectedElement.type === 'image'">
+        <UButton label="Replace image" color="neutral" variant="outline" icon="i-lucide-image" @click="emit('chooseImage', selectedElement.id)" />
+        <UFormField label="Alternative text">
+          <UInput :model-value="selectedElement.props.alt" class="w-full" :maxlength="500" @update:model-value="updateElementProperty('alt', $event)" />
+        </UFormField>
+      </template>
+      <LayoutLinkField
+        v-if="selectedElement.type === 'image' || selectedElement.type === 'paragraph' || selectedElement.type === 'heading'"
+        :key="selectedElement.id" :href="selectedElement.props.href" @change="updateElementProperty('href', $event)"
+      />
+      <section v-if="selectedElement.type === 'table-of-contents' || selectedElement.type === 'page-list'" class="space-y-2">
+        <h4 class="text-sm font-medium">Introduction</h4>
+        <div v-for="(entry, i) in selectedElement.props.intro" :key="i" class="flex min-w-0 items-center gap-1">
+          <UInput v-if="entry.type === 'image'" :model-value="entry.props.alt" aria-label="Alternative text" placeholder="Alternative text" :maxlength="500" @update:model-value="updateIntro(i, String($event))" />
+          <span v-else class="min-w-0 grow truncate text-sm">{{ entry.props.text || layoutElementRegistry[entry.type].label }}</span>
+          <UButton color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="'Remove introduction block ' + (i + 1)" @click="updateIntro(i)" />
+        </div>
+        <div v-if="(selectedElement.props.intro?.length ?? 0) < 4" class="flex gap-1">
+          <UButton
+            v-for="kind in (['heading', 'paragraph', 'image'] as const)" :key="kind"
+            color="neutral" size="sm" variant="soft" :aria-label="'Add introduction ' + kind"
+            :label="kind === 'paragraph' ? 'Text' : layoutElementRegistry[kind].label"
+            @click="emit('requestIntro', selectedElement.id, kind)"
+          />
+        </div>
+      </section>
+      <div v-if="descriptor.deletion !== 'required'" class="flex flex-wrap gap-2 border-t border-muted pt-4">
         <UButton
           type="button"
           icon="i-lucide-copy"
           color="neutral"
           variant="outline"
-          :disabled="descriptor.deletion === 'required'"
           @click="emit('duplicateElement', selectedElement.id)"
         >
           Duplicate
@@ -222,7 +268,6 @@ function moveRegion(value: LayoutRegionKey) {
           icon="i-lucide-trash-2"
           color="error"
           variant="outline"
-          :disabled="descriptor.deletion === 'required'"
           @click="emit('removeElement', selectedElement.id)"
         >
           Delete
@@ -230,7 +275,7 @@ function moveRegion(value: LayoutRegionKey) {
       </div>
     </div>
 
-    <div v-else class="space-y-5" data-layout-properties-inspector>
+    <div v-else class="space-y-3" data-layout-properties-inspector>
       <div>
         <h3 class="font-semibold text-highlighted">Layout properties</h3>
       </div>
@@ -263,12 +308,12 @@ function moveRegion(value: LayoutRegionKey) {
         <UFormField label="Region flow">
           <USelect
             :model-value="selectedRegion.flow"
-            :items="['start', 'center', 'end', 'space-between']"
+            :items="['start', 'center', 'end', 'space-between'].map(value => ({ label: displayName(value), value }))"
             class="w-full"
             @update:model-value="updateRegionFlow(String($event))"
           />
         </UFormField>
-        <fieldset v-for="viewport in (['mobile', 'tablet', 'desktop'] as LayoutViewport[])" :key="viewport" class="space-y-3 border-t border-muted pt-3">
+        <fieldset :key="viewport" class="space-y-3 border-t border-muted pt-3">
           <legend class="px-1 text-sm font-medium capitalize text-highlighted">{{ viewport }}</legend>
           <div class="grid grid-cols-3 gap-2">
             <UFormField label="Row">

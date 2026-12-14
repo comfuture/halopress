@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { layoutDocumentSchema, layoutIdSchema, layoutNameSchema, layoutRegionKeys } from './site-layout'
+import { layoutDocumentSchema, layoutIdSchema, layoutNameSchema, layoutRegionKeys, layoutIntroSchema, staticLayoutElements } from './site-layout'
 import { publicSiteMenuDocumentSchema, siteMenuIdSchema } from './site-menu'
 import { SITE_THEME_CONTRACT_VERSION } from './site-theme'
 
@@ -108,6 +108,7 @@ const resolvedElementBase = {
 } as const
 
 export const resolvedLayoutElementSchema = z.discriminatedUnion('type', [
+  ...staticLayoutElements,
   z.object({
     ...resolvedElementBase,
     type: z.literal('page-content'),
@@ -148,6 +149,7 @@ export const resolvedLayoutElementSchema = z.discriminatedUnion('type', [
       scope: z.enum(['all-pages', 'current-section']),
       sort: z.enum(['title-ascending', 'recently-updated']),
       limit: z.number().int().min(1).max(50),
+      intro: z.array(layoutIntroSchema).max(4).optional(),
       items: z.array(layoutPageListItemSchema).max(50)
     }).strict()
   }).strict(),
@@ -157,6 +159,7 @@ export const resolvedLayoutElementSchema = z.discriminatedUnion('type', [
     props: z.object({
       maxDepth: z.union([z.literal(2), z.literal(3), z.literal(4)]),
       marker: z.enum(['none', 'ordered']),
+      intro: z.array(layoutIntroSchema).max(4).optional(),
       items: z.array(layoutOutlineEntrySchema).max(LAYOUT_RENDERING_MAX_OUTLINE_ENTRIES)
     }).strict()
   }).strict(),

@@ -4,6 +4,7 @@ import type { SiteAdminSectionId } from '~~/shared/site-admin-sections'
 const props = defineProps<{
   section: SiteAdminSectionId
   title: string
+  workspace?: boolean
 }>()
 
 const {
@@ -21,15 +22,17 @@ const verifyingMode = computed(() => (
 const generalSection = computed(() => props.section === 'general')
 
 defineSlots<{
+  title?: () => unknown
   actions?: () => unknown
   default?: () => unknown
 }>()
 </script>
 
 <template>
-  <UDashboardPanel :id="`desk-site-${section}`">
+  <UDashboardPanel :id="`desk-site-${section}`" :ui="workspace ? { body: 'p-0 sm:p-0 gap-0' } : undefined">
     <template #header>
       <DeskNavbar :title="title">
+        <template v-if="$slots.title && enabled" #title><slot name="title" /></template>
         <template v-if="$slots.actions && (generalSection || (enabled && !verifyingMode && !error))" #actions>
           <slot name="actions" />
         </template>
@@ -37,7 +40,7 @@ defineSlots<{
     </template>
 
     <template #body>
-      <div class="mx-auto w-full space-y-4 pb-4" :class="section === 'overview' ? 'max-w-screen-2xl' : 'max-w-6xl'">
+      <div :class="workspace && enabled ? 'flex min-h-0 flex-1 flex-col' : ['mx-auto w-full space-y-4 pb-4', section === 'overview' ? 'max-w-screen-2xl' : 'max-w-6xl']">
         <div v-if="!generalSection && verifyingMode" class="space-y-3" aria-busy="true" aria-label="Loading Site mode">
           <USkeleton class="h-24 w-full" />
           <USkeleton class="h-40 w-full" />

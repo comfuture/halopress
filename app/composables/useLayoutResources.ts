@@ -129,6 +129,10 @@ export function useLayoutResources() {
   // Keep this synchronous wrapper plain. Nuxt AsyncData is thenable, and
   // spreading it would leak Promise methods into this mutation contract.
   return {
+    // Mutable editors initialize their baseline before the first render.
+    initialLoad: async () => {
+      await result
+    },
     data: result.data,
     pending: result.pending,
     status: result.status,

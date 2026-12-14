@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { h } from 'vue'
+import { renderToString } from '@vue/server-renderer'
+import LayoutBlock from '../app/components/layout-renderer/LayoutBlock'
+import { renderLayout } from '../server/site/layout'
+import { layoutGridStyle } from '../shared/site-layout-renderer'
 
 import {
   LAYOUT_RENDERING_MAX_DIAGNOSTICS,
@@ -43,6 +48,22 @@ function base(element: LayoutElement) {
 
 function createReadyProjection() {
   const document = createLayoutDocumentFromPreset('grid', 'public-grid', 'Public grid')
+  document.version = 2
+  const blocks = [
+    { id: 'lead', type: 'paragraph', props: { text: 'News <today>', href: '/news?topic=arts&topic=music' }, region: 'header', order: 3 },
+    { id: 'contact', type: 'heading', props: { text: 'Contact', level: 3 }, region: 'footer', order: 1 },
+    { id: 'sponsor', type: 'image', props: { assetId: 'brand', alt: 'A "logo"', href: 'https://example.test' }, region: 'footer', order: 2 },
+    { id: 'rule', type: 'divider', props: {}, region: 'footer', order: 3 },
+    { id: 'find', type: 'search', props: {}, region: 'header', order: 4 }
+  ] satisfies LayoutElement[]
+  document.elements.push(...blocks)
+  for (const element of document.elements) {
+    if (element.type === 'page-list') element.props.intro = [{ type: 'heading', props: { level: 2, text: 'Read next' } }]
+    if (element.type === 'table-of-contents') element.props.intro = [
+      { type: 'paragraph', props: { text: 'In this guide' } },
+      { type: 'image', props: { assetId: 'bookmark', alt: '', href: '/guide' } }
+    ]
+  }
   const menu = {
     status: 'ready' as const,
     menuSetId: 'global-navigation',
@@ -88,6 +109,7 @@ function createReadyProjection() {
       socialImageUrl: '/assets/site-social/raw'
     },
     elements: [
+      ...blocks,
       {
         ...base(byType(document, 'page-content')),
         type: 'page-content' as const,
@@ -205,7 +227,7 @@ describe('runtime Layout rendering contract', () => {
     expect(layoutDiagnosticSchema.safeParse({ code: 'element-unavailable', message: 'x'.repeat(501) }).success).toBe(false)
   })
 
-  it('keeps the resolved element union exhaustive across all seven semantic types', () => {
+  it('keeps the resolved element union exhaustive across all semantic types', () => {
     const ready = createReadyProjection()
     const resolvedTypes = ready.elements.map(element => element.type)
 
@@ -220,6 +242,63 @@ describe('runtime Layout rendering contract', () => {
       order: 0,
       type: 'vue-component',
       props: {}
+    }).success).toBe(false)
+  })
+
+  it('renders matching escaped Worker and Vue blocks, introductions and a native search form', async () => {
+    const projection = layoutRenderProjectionSchema.parse(createReadyProjection())
+    if (projection.status !== 'ready') throw new Error('Missing test projection')
+    const html = renderLayout(projection, '<article>Reader</article>')
+    for (const element of projection.elements) {
+      const blocks = element.type === 'page-list' || element.type === 'table-of-contents'
+        ? element.props.intro ?? []
+        : element.type === 'paragraph' || element.type === 'heading' || element.type === 'image' ? [element] : []
+      for (const block of blocks) {
+        const markup = await renderToString(h(LayoutBlock, { block }))
+        // Vue serializes empty attributes without a value.
+        expect(html).toContain(markup.replace(' alt>', ' alt="">'))
+      }
+    }
+    expect(html).toContain('href="/news?topic=arts&amp;topic=music">News &lt;today&gt;</a>')
+    expect(html).toContain('<h3 class="layout-block" data-layout-element="heading">Contact</h3>')
+    expect(html).toContain('src="/assets/brand/raw" alt="A &quot;logo&quot;"')
+    expect(html).toContain('href="/guide" aria-label="/guide"')
+    expect(html).toMatch(/Read next<\/h2><ul><li><a href="\/about">About/)
+    expect(html).toMatch(/In this guide<\/p><figure.*<\/figure><[ou]l><li.*#halo-heading-introduction/)
+    expect(html).toContain('<hr class="layout-divider"')
+    expect(html).toMatch(/role="search" action="\/search" method="get">\s*<input type="search" name="q"/)
+    expect(html.match(/<main /g)).toHaveLength(1)
+  })
+
+  it('allocates the remaining height to the body row independently at each viewport', () => {
+    const projection = layoutRenderProjectionSchema.parse(createReadyProjection())
+    if (projection.status !== 'ready') throw new Error('Missing test projection')
+    const grid = projection.document.grid
+    const tracks = layoutGridStyle(grid)
+    expect(tracks).toEqual({
+      '--layout-mobile-rows': 'auto auto minmax(min-content, 1fr)',
+      '--layout-tablet-rows': 'auto minmax(min-content, 1fr)',
+      '--layout-desktop-rows': 'auto minmax(min-content, 1fr)'
+    })
+    const html = renderLayout(projection, 'Short Page')
+    for (const [name, value] of Object.entries(tracks)) expect(html).toContain(`${name}:${value}`)
+    const blank = createLayoutDocumentFromPreset('blank', 'solo', 'Solo')
+    expect(Object.values(layoutGridStyle(blank.grid))).toEqual(Array(3).fill('minmax(min-content, 1fr)'))
+  })
+
+  it('rejects unsafe links, arbitrary image paths and nested placeholders in resolved blocks', () => {
+    const base = { id: 'copy', region: 'footer', order: 1 }
+    for (const block of [
+      { type: 'heading', props: { level: 1, text: 'Override title' } },
+      { type: 'paragraph', props: { text: 'Danger', href: 'javascript:alert(1)' } },
+      { type: 'image', props: { assetId: '../secret', alt: '' } },
+      { type: 'search', props: { action: 'https://external.test' } }
+    ]) {
+      expect(resolvedLayoutElementSchema.safeParse({ ...base, ...block }).success).toBe(false)
+    }
+    const toc = createReadyProjection().elements.find(element => element.type === 'table-of-contents')!
+    expect(resolvedLayoutElementSchema.safeParse({
+      ...toc, props: { ...toc.props, intro: [{ type: 'search', props: {} }] }
     }).success).toBe(false)
   })
 

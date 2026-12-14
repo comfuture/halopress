@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import type { LayoutRenderProjection, ResolvedLayoutElement } from '~~/shared/layout-rendering'
-import { defineLayoutRendererRegistry, resolveLayoutRenderer } from '~~/shared/site-layout-renderer'
+import { defineLayoutRendererRegistry, layoutGridStyle, resolveLayoutRenderer } from '~~/shared/site-layout-renderer'
 import type { LayoutElement } from '~~/shared/site-layout'
+import LayoutBlock from './LayoutBlock'
 
 type ReadyProjection = Extract<LayoutRenderProjection, { status: 'ready' }>
 type ElementView = { element: ResolvedLayoutElement }
@@ -16,6 +17,11 @@ const colorMode = useColorMode()
 // that enters this exhaustive code-owned registry. No API string is resolved
 // as a Vue component, import, class, slot, Nuxt UI payload, or Nuxt layout.
 const elementRegistry = defineLayoutRendererRegistry<ElementView>({
+  paragraph: element => ({ element }),
+  heading: element => ({ element }),
+  image: element => ({ element }),
+  divider: element => ({ element }),
+  search: element => ({ element }),
   'page-content': element => ({ element: element as ResolvedLayoutElement }),
   'site-logo': element => ({ element: element as ResolvedLayoutElement }),
   'site-title': element => ({ element: element as ResolvedLayoutElement }),
@@ -116,7 +122,7 @@ useHead(() => ({
     :data-layout-max-width="props.projection.document.grid.maxWidth"
     :style="themeAdapterStyle"
   >
-    <div class="layout-runtime-grid">
+    <div class="layout-runtime-grid" :style="layoutGridStyle(props.projection.document.grid)">
       <section
         v-for="regionView in regions"
         :key="regionView.region.id"
@@ -136,6 +142,25 @@ useHead(() => ({
           >
             <slot />
           </main>
+
+          <LayoutBlock
+            v-else-if="view.element.type === 'paragraph' || view.element.type === 'heading' || view.element.type === 'image'"
+            :block="view.element"
+          />
+
+          <hr v-else-if="view.element.type === 'divider'" class="layout-divider" data-layout-element="divider">
+
+          <form
+            v-else-if="view.element.type === 'search'"
+            class="layout-search"
+            data-layout-element="search"
+            role="search"
+            action="/search"
+            method="get"
+          >
+            <input type="search" name="q" aria-label="Search this site" maxlength="256" required>
+            <button type="submit">Search</button>
+          </form>
 
           <div
             v-else-if="view.element.type === 'site-logo'"
@@ -193,6 +218,7 @@ useHead(() => ({
             data-layout-element="page-list"
             aria-label="Pages"
           >
+            <LayoutBlock v-for="(block, index) in view.element.props.intro" :key="index" :block="block" />
             <ul>
               <li v-for="item in view.element.props.items" :key="item.id">
                 <NuxtLink external :to="item.path" :aria-current="route.path === item.path ? 'page' : undefined">{{ item.title }}</NuxtLink>
@@ -206,6 +232,7 @@ useHead(() => ({
             data-layout-element="table-of-contents"
             aria-label="Table of contents"
           >
+            <LayoutBlock v-for="(block, index) in view.element.props.intro" :key="index" :block="block" />
             <ol v-if="view.element.props.marker === 'ordered'">
               <li v-for="item in view.element.props.items" :key="item.id" :data-heading-level="item.level">
                 <a :href="`#${item.id}`">{{ item.text }}</a>

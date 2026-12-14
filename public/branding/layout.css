@@ -5,7 +5,9 @@
 }
 
 .layout-runtime-grid {
+  box-sizing: border-box;
   display: grid;
+  grid-template-rows: var(--layout-mobile-rows);
   width: min(100%, 80rem);
   min-width: 0;
   min-height: 100dvh;
@@ -38,10 +40,10 @@
 .layout-runtime-region[data-layout-flow="space-between"] { justify-content: space-between; }
 .layout-runtime-region[data-layout-region="left-sidebar"],
 .layout-runtime-region[data-layout-region="right-sidebar"],
-.layout-runtime-region[data-layout-region="content"] { flex-direction: column; }
+.layout-runtime-region[data-layout-region="content"] { flex-direction: column; flex-wrap: nowrap; }
 
 .layout-runtime-region > *, .layout-page-content { min-width: 0; max-width: 100%; }
-.layout-page-content { width: 100%; }
+.layout-page-content { flex: 1 0 auto; width: 100%; }
 .layout-site-logo img { display: block; width: auto; max-width: min(100%, 14rem); object-fit: contain; }
 .layout-site-logo[data-logo-size="small"] img { height: 1.75rem; }
 .layout-site-logo[data-logo-size="medium"] img { height: 2.5rem; }
@@ -54,8 +56,73 @@
 .layout-table-of-contents li[data-heading-level="4"] { margin-inline-start: 1.5rem; }
 .layout-copyright { color: var(--halo-site-color-text-muted); }
 
+.layout-runtime :is(.layout-page-list, .layout-table-of-contents) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.layout-runtime .layout-table-of-contents ol { list-style: decimal; }
+.layout-runtime .layout-table-of-contents ul { list-style: none; padding-inline-start: 0; }
+.layout-runtime .layout-block { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.layout-runtime .layout-block[data-layout-element="heading"] {
+  font-family: var(--halo-font-family-heading, inherit);
+  line-height: var(--halo-line-height-heading, 1.2);
+  font-weight: 650;
+  text-wrap: balance;
+}
+.layout-runtime h2.layout-block { font-size: 1.5em; }
+.layout-runtime h3.layout-block { font-size: 1.25em; }
+.layout-runtime h4.layout-block { font-size: 1.0625em; }
+.layout-runtime .layout-block a {
+  color: var(--halo-site-color-primary, LinkText);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.layout-runtime .layout-block img { display: block; max-width: 100%; height: auto; }
+.layout-runtime :is([data-layout-region="header"], [data-layout-region="footer"]) .layout-block img {
+  max-height: 8rem;
+  width: auto;
+  object-fit: contain;
+}
+.layout-runtime .layout-divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--halo-site-color-border, GrayText);
+}
+.layout-runtime .layout-search {
+  display: flex;
+  width: min(100%, 18rem);
+  align-items: stretch;
+  border: 1px solid var(--halo-site-color-border, GrayText);
+  border-radius: var(--halo-radius-control, 0.5rem);
+}
+.layout-runtime .layout-search :is(input, button) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: inherit;
+}
+.layout-runtime .layout-search input { min-width: 0; flex: 1; }
+.layout-runtime .layout-search button {
+  color: var(--halo-site-color-primary, LinkText);
+  font-weight: 600;
+  cursor: pointer;
+}
+.layout-runtime .layout-search button:hover { text-decoration: underline; }
+.layout-runtime :is(.layout-search, .layout-block) :focus-visible {
+  outline: 2px solid var(--halo-site-color-primary, Highlight);
+  outline-offset: 2px;
+}
+
 @media (min-width: 640px) {
-  .layout-runtime-grid { padding: 1.5rem; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .layout-runtime-grid {
+    padding: 1.5rem;
+    grid-template-rows: var(--layout-tablet-rows);
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
   .layout-runtime-region {
     grid-row: var(--layout-tablet-row);
     grid-column: var(--layout-tablet-column) / span var(--layout-tablet-span);
@@ -65,7 +132,11 @@
 }
 
 @media (min-width: 1024px) {
-  .layout-runtime-grid { padding: 2rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .layout-runtime-grid {
+    padding: 2rem;
+    grid-template-rows: var(--layout-desktop-rows);
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
   .layout-runtime-region {
     grid-row: var(--layout-desktop-row);
     grid-column: var(--layout-desktop-column) / span var(--layout-desktop-span);

@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { caseFold } from 'unicode-case-folding'
 
+import { isSafePageUrl } from './page-blocks'
 import { GLOBAL_SITE_MENU_ID } from './site-menu'
 
-export const LAYOUT_DOCUMENT_VERSION = 1 as const
+export const LAYOUT_DOCUMENT_VERSION = 2 as const
+const layoutVersionSchema = z.union([z.literal(1), z.literal(LAYOUT_DOCUMENT_VERSION)])
 
 export const layoutViewportKeys = Object.freeze(['mobile', 'tablet', 'desktop'] as const)
 export const layoutRegionKeys = Object.freeze(['header', 'left-sidebar', 'content', 'right-sidebar', 'footer'] as const)
@@ -14,7 +16,12 @@ export const layoutElementTypes = Object.freeze([
   'menu',
   'page-list',
   'table-of-contents',
-  'copyright'
+  'copyright',
+  'paragraph',
+  'heading',
+  'image',
+  'divider',
+  'search'
 ] as const)
 export const layoutPresetKeys = Object.freeze([
   'blank',
@@ -118,13 +125,40 @@ const menuElementSchema = z.object({
   }).strict()
 }).strict()
 
+const href = z.string().max(2048).refine(isSafePageUrl, 'Unsafe Layout link').optional()
+const paragraphSchema = z.object({
+  type: z.literal('paragraph'),
+  props: z.object({ text: z.string().max(2000), href }).strict()
+}).strict()
+const headingSchema = z.object({
+  type: z.literal('heading'),
+  props: z.object({
+    text: z.string().max(240),
+    level: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    href
+  }).strict()
+}).strict()
+const imageSchema = z.object({
+  type: z.literal('image'),
+  props: z.object({
+    assetId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/, 'Choose an image'),
+    alt: z.string().max(500),
+    href
+  }).strict()
+}).strict()
+
+export const layoutIntroSchema = z.discriminatedUnion('type', [paragraphSchema, headingSchema, imageSchema])
+export type LayoutIntro = z.output<typeof layoutIntroSchema>
+const intro = z.array(layoutIntroSchema).max(4).optional()
+
 const pageListElementSchema = z.object({
   ...elementBase,
   type: z.literal('page-list'),
   props: z.object({
     scope: z.enum(['all-pages', 'current-section']),
     sort: z.enum(['title-ascending', 'recently-updated']),
-    limit: z.number().int().min(1).max(50)
+    limit: z.number().int().min(1).max(50),
+    intro
   }).strict()
 }).strict()
 
@@ -133,7 +167,8 @@ const tableOfContentsElementSchema = z.object({
   type: z.literal('table-of-contents'),
   props: z.object({
     maxDepth: z.union([z.literal(2), z.literal(3), z.literal(4)]),
-    marker: z.enum(['none', 'ordered'])
+    marker: z.enum(['none', 'ordered']),
+    intro
   }).strict()
 }).strict()
 
@@ -146,6 +181,14 @@ const copyrightElementSchema = z.object({
   }).strict()
 }).strict()
 
+export const staticLayoutElements = [
+  paragraphSchema.extend(elementBase),
+  headingSchema.extend(elementBase),
+  imageSchema.extend(elementBase),
+  z.object({ ...elementBase, type: z.literal('divider'), props: z.object({}).strict() }).strict(),
+  z.object({ ...elementBase, type: z.literal('search'), props: z.object({}).strict() }).strict()
+] as const
+
 export const layoutElementSchema = z.discriminatedUnion('type', [
   pageContentElementSchema,
   siteLogoElementSchema,
@@ -153,7 +196,8 @@ export const layoutElementSchema = z.discriminatedUnion('type', [
   menuElementSchema,
   pageListElementSchema,
   tableOfContentsElementSchema,
-  copyrightElementSchema
+  copyrightElementSchema,
+  ...staticLayoutElements
 ])
 
 const gridSchema = z.object({
@@ -174,11 +218,26 @@ const allowedRegionsByType: Record<LayoutElementType, readonly LayoutRegionKey[]
   menu: ['header', 'left-sidebar', 'right-sidebar', 'footer'],
   'page-list': ['left-sidebar', 'right-sidebar', 'footer'],
   'table-of-contents': ['left-sidebar', 'right-sidebar'],
-  copyright: ['footer']
+  copyright: ['footer'],
+  paragraph: layoutRegionKeys,
+  heading: layoutRegionKeys,
+  image: layoutRegionKeys,
+  divider: layoutRegionKeys,
+  search: layoutRegionKeys
+}
+
+export function layoutDocumentVersion(elements: readonly LayoutElement[], previous: 1 | 2 = 1): 1 | 2 {
+  if (previous === 2) return 2
+  const extended = elements.some(element =>
+    element.type === 'paragraph' || element.type === 'heading' || element.type === 'image'
+    || element.type === 'divider' || element.type === 'search'
+    || ((element.type === 'table-of-contents' || element.type === 'page-list') && element.props.intro !== undefined)
+  )
+  return extended ? 2 : 1
 }
 
 const layoutDocumentObjectSchema = z.object({
-  version: z.literal(LAYOUT_DOCUMENT_VERSION),
+  version: layoutVersionSchema,
   layoutId: layoutIdSchema,
   name: layoutNameSchema,
   grid: gridSchema,
@@ -238,6 +297,9 @@ function canonicalizeValidatedLayoutDocument(document: ValidatedLayoutDocument):
 }
 
 const validatedLayoutDocumentSchema = layoutDocumentObjectSchema.superRefine((document, context) => {
+  if (document.version !== layoutDocumentVersion(document.elements, document.version)) {
+    context.addIssue({ code: 'custom', message: 'This Layout requires version 2', path: ['version'] })
+  }
   const regionIds = new Set<LayoutRegionKey>()
   for (const [index, region] of document.grid.regions.entries()) {
     if (regionIds.has(region.id)) {
@@ -369,15 +431,15 @@ const forbiddenLayoutIdentifiers = [
   /(?:^|[/#])components(?:\/|$)/i,
   /^(?:~|~~)\//,
   /^U(?=[A-Z])(?=.*[a-z])[A-Za-z0-9]*$/,
-  /^(?:[A-Z][a-z0-9]+){2,}$/,
   /^Desk(?:Layout|Header|Sidebar|Shell|Navigation|Workspace)$/,
   /^SiteWorkspaceShell$/,
   /^NavigationMenuItem$/,
   /\.vue$/i
 ]
 
-function isForbiddenLayoutIdentifier(value: string) {
-  return forbiddenLayoutIdentifiers.some(pattern => pattern.test(value))
+function isForbiddenLayoutIdentifier(value: string, plainCopy = false) {
+  return (!plainCopy && /^(?:[A-Z][a-z0-9]+){2,}$/.test(value))
+    || forbiddenLayoutIdentifiers.some(pattern => pattern.test(value))
 }
 
 /**
@@ -390,7 +452,10 @@ export function findForbiddenLayoutData(value: unknown): LayoutValidationIssue[]
   const seen = new Set<unknown>()
   const visit = (candidate: unknown, path: Array<string | number>) => {
     if (typeof candidate === 'string') {
-      if (isForbiddenLayoutIdentifier(candidate)) {
+      // Plain copy and alt text are never interpreted as identifiers. Keep
+      // product names such as HaloPress intact while guarding the structure.
+      const plainCopy = path.at(-2) === 'props' && (path.at(-1) === 'text' || path.at(-1) === 'alt')
+      if (isForbiddenLayoutIdentifier(candidate, plainCopy)) {
         issues.push({ path: path.join('.'), message: 'Framework or runtime identifier is not allowed', kind: 'forbidden' })
       }
       return
@@ -470,7 +535,9 @@ export type LayoutElementDescriptorFor<Type extends LayoutElementType> = {
   inspectorFields: readonly LayoutInspectorFieldDescriptor<Extract<keyof LayoutElementProps<Type>, string>>[]
   reference: Type extends 'menu'
     ? { kind: 'menu-set', prop: Extract<keyof LayoutElementProps<Type>, 'menuSetId'>, resolution: 'live', onDelete: 'restrict' }
-    : { kind: 'none' }
+    : Type extends 'image'
+      ? { kind: 'asset', prop: 'assetId', resolution: 'live', onDelete: 'restrict' }
+      : { kind: 'none' }
   deletion: Type extends 'page-content' ? 'required' : 'removable'
   required: boolean
 }
@@ -586,6 +653,66 @@ const layoutElementRegistryDefinition = {
     reference: { kind: 'none' },
     deletion: 'removable',
     required: false
+  }),
+  paragraph: descriptor({
+    type: 'paragraph',
+    label: 'Paragraph',
+    summary: 'A short message or link.',
+    icon: 'i-lucide-pilcrow',
+    allowedRegions: allowedRegionsByType.paragraph,
+    defaultProps: { text: '' },
+    inspectorFields: [],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  heading: descriptor({
+    type: 'heading',
+    label: 'Heading',
+    summary: 'A section heading.',
+    icon: 'i-lucide-heading-2',
+    allowedRegions: allowedRegionsByType.heading,
+    defaultProps: { text: '', level: 2 },
+    inspectorFields: [{ key: 'level', label: 'Level', control: 'select', required: true, options: [2, 3, 4].map(value => ({ label: 'H' + value, value })) }],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  image: descriptor({
+    type: 'image',
+    label: 'Image',
+    summary: 'An image from the asset library.',
+    icon: 'i-lucide-image',
+    allowedRegions: allowedRegionsByType.image,
+    defaultProps: { assetId: '', alt: '' },
+    inspectorFields: [],
+    reference: { kind: 'asset', prop: 'assetId', resolution: 'live', onDelete: 'restrict' },
+    deletion: 'removable',
+    required: false
+  }),
+  divider: descriptor({
+    type: 'divider',
+    label: 'Divider',
+    summary: 'A separator between sections.',
+    icon: 'i-lucide-minus',
+    allowedRegions: allowedRegionsByType.divider,
+    defaultProps: {},
+    inspectorFields: [],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  search: descriptor({
+    type: 'search',
+    label: 'Search',
+    summary: 'Search public content.',
+    icon: 'i-lucide-search',
+    allowedRegions: allowedRegionsByType.search,
+    defaultProps: {},
+    inspectorFields: [],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
   })
 } satisfies { [Type in LayoutElementType]: DeepReadonly<LayoutElementDescriptorFor<Type>> }
 
@@ -626,7 +753,7 @@ const copyrightElement = (): LayoutElement => ({ id: 'copyright', type: 'copyrig
 const commonGrid = { maxWidth: 'wide' as const, gap: 'comfortable' as const, columns: { mobile: 4 as const, tablet: 8 as const, desktop: 12 as const } }
 
 const blankDocument: LayoutPresetTemplate = {
-  version: LAYOUT_DOCUMENT_VERSION,
+  version: 1,
   grid: {
     ...commonGrid,
     maxWidth: 'content',
@@ -637,7 +764,7 @@ const blankDocument: LayoutPresetTemplate = {
 
 function headerFooterTemplate(flow: 'start' | 'space-between' | 'center'): LayoutPresetTemplate {
   return {
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: 1,
     grid: {
       ...commonGrid,
       regions: [
@@ -652,7 +779,7 @@ function headerFooterTemplate(flow: 'start' | 'space-between' | 'center'): Layou
 
 function rightSidebarTemplate(flow: 'start' | 'space-between'): LayoutPresetTemplate {
   return {
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: 1,
     grid: {
       ...commonGrid,
       regions: [
@@ -673,7 +800,7 @@ function rightSidebarTemplate(flow: 'start' | 'space-between'): LayoutPresetTemp
 
 function sidebarsTemplate(flow: 'start' | 'space-between'): LayoutPresetTemplate {
   return {
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: 1,
     grid: {
       ...commonGrid,
       regions: [
@@ -695,7 +822,7 @@ function sidebarsTemplate(flow: 'start' | 'space-between'): LayoutPresetTemplate
 }
 
 const gridDocument: LayoutPresetTemplate = {
-  version: LAYOUT_DOCUMENT_VERSION,
+  version: 1,
   grid: {
     ...commonGrid,
     gap: 'spacious',
@@ -783,7 +910,11 @@ function normalizedElementOrders(elements: LayoutElement[]) {
 }
 
 function validatedMutation(document: LayoutDocument, elements: LayoutElement[]) {
-  const candidate = { ...structuredClone(document), elements: normalizedElementOrders(elements) }
+  const candidate = {
+    ...structuredClone(document),
+    version: layoutDocumentVersion(elements, document.version),
+    elements: normalizedElementOrders(elements)
+  }
   const parsed = parseLayoutDocument(candidate)
   if (!parsed.success) throw new LayoutMutationError(parsed.issues[0]?.message || 'Invalid Layout mutation')
   return parsed.document
@@ -837,6 +968,19 @@ export function deleteLayoutElement(document: LayoutDocument, elementId: string)
   if (!element) throw new LayoutMutationError('Layout element not found')
   if (layoutElementRegistry[element.type].deletion === 'required') throw new LayoutMutationError('The Page content element cannot be deleted')
   return validatedMutation(document, document.elements.filter(candidate => candidate.id !== elementId))
+}
+
+export function layoutAssetIds(document: LayoutDocument) {
+  const ids = new Set<string>()
+  for (const element of document.elements) {
+    if (element.type === 'image') ids.add(element.props.assetId)
+    if (element.type === 'page-list' || element.type === 'table-of-contents') {
+      for (const block of element.props.intro ?? []) {
+        if (block.type === 'image') ids.add(block.props.assetId)
+      }
+    }
+  }
+  return [...ids].sort()
 }
 
 export function layoutMenuReferences(document: LayoutDocument) {
@@ -919,7 +1063,7 @@ export type LayoutListResponse = {
 export type ResolvedLayoutProjection =
   | {
       status: 'ready'
-      version: typeof LAYOUT_DOCUMENT_VERSION
+      version: LayoutDocument['version']
       layoutId: string
       name: string
       revision: number
@@ -934,12 +1078,12 @@ export type ResolvedLayoutProjection =
 export const resolvedLayoutProjectionSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('ready'),
-    version: z.literal(LAYOUT_DOCUMENT_VERSION),
+    version: layoutVersionSchema,
     layoutId: layoutIdSchema,
     name: layoutNameSchema,
     revision: z.number().int().min(1),
     document: layoutDocumentSchema
-  }).strict(),
+  }).strict().refine(projection => projection.version === projection.document.version, 'Layout version mismatch'),
   z.object({ status: z.literal('missing'), layoutId: layoutIdSchema, reason: z.string().min(1).max(500) }).strict(),
   z.object({ status: z.literal('retired'), layoutId: layoutIdSchema, reason: z.string().min(1).max(500) }).strict(),
   z.object({ status: z.literal('repair-required'), layoutId: layoutIdSchema, reason: z.string().min(1).max(500) }).strict()

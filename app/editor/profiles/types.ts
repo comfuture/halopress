@@ -39,7 +39,7 @@ export type EditorProfileCustomization = {
 }
 
 export type EditorProfile = {
-  name: 'richText' | 'page'
+  name: 'richText' | 'page' | 'layout'
   extensions: AnyExtension[]
   readOnlyExtensions: AnyExtension[]
   handlers: EditorProfileHandlers

@@ -9,6 +9,7 @@ import {
 } from '../shared/site-layout'
 import type { LayoutRenderContext, ResolvedLayoutElement } from '../shared/layout-rendering'
 import {
+  asset,
   content,
   layoutResource,
   page,
@@ -213,6 +214,69 @@ describe('Layout rendering resolver', () => {
     expect(resolveAssignment).not.toHaveBeenCalled()
     expect(resolveContext).not.toHaveBeenCalled()
     expect(resolveOutline).not.toHaveBeenCalled()
+  })
+
+  it('allows drafts on an explicitly requested disabled-mode preview without enabling public rendering', async () => {
+    const { resolveLayoutRendering } = await import('../server/utils/layout-rendering')
+    const document = createLayoutDocumentFromPreset('blank', 'draft', 'Preview')
+    const args = {
+      event,
+      allowDisabledPreview: true,
+      context: publicPageContext('guide', '/guide'),
+      resolveAssignment: async () => readyAssignment(document)
+    }
+    expect(await resolveLayoutRendering(args)).toMatchObject({ status: 'disabled' })
+    const context = { ...args.context, visibility: 'preview' as const }
+    expect(await resolveLayoutRendering({ ...args, context, allowDisabledPreview: false })).toMatchObject({ status: 'disabled' })
+    expect(await resolveLayoutRendering({ ...args, context })).toMatchObject({ status: 'ready', document })
+  })
+
+  it('omits withdrawn images and links from the entire projection, preserving lists and their copy', async () => {
+    await setSiteMode(true)
+    const { resolveLayoutRendering } = await import('../server/utils/layout-rendering')
+    await fixture.db.insert(asset).values({
+      id: 'cover-image', kind: 'image', status: 'ready', mimeType: 'image/webp',
+      objectKey: 'storage', sizeBytes: 500, createdAt: new Date()
+    })
+    const draft = createLayoutDocumentFromPreset('grid', 'draft', 'Preview')
+    draft.version = 2
+    const image = { type: 'image' as const, props: { assetId: 'cover-image', alt: 'Cover', href: '/cover' } }
+    draft.elements.push(
+      { ...image, id: 'cover', region: 'footer', order: 1 },
+      { id: 'note', type: 'paragraph', props: { text: 'Footnote' }, region: 'footer', order: 2 },
+      { id: 'find', type: 'search', props: {}, region: 'header', order: 3 },
+      { id: 'rule', type: 'divider', props: {}, region: 'content', order: 1 }
+    )
+    for (const item of draft.elements) {
+      if (item.type === 'table-of-contents' || item.type === 'page-list') {
+        item.props.intro = [image, { type: 'heading', props: { level: 2, text: 'Introduction' } }]
+      }
+    }
+    const document = layoutDocumentSchema.parse(draft)
+    const resolve = () => resolveLayoutRendering({
+      event, context: publicPageContext('selected', '/selected'),
+      resolveAssignment: async () => readyAssignment(document),
+      outline: [{ level: 2, text: 'Entry', id: 'entry' }]
+    })
+    const first = await resolve()
+    if (first.status !== 'ready') throw new Error('Missing test projection')
+    expect(first.document).toEqual(document)
+    expect(element(first.elements, 'image')?.props.assetId).toBe('cover-image')
+    expect(element(first.elements, 'page-list')?.props.intro?.[0]).toEqual(image)
+    expect(element(first.elements, 'search')?.props).toEqual({})
+    expect(element(first.elements, 'divider')?.props).toEqual({})
+
+    await fixture.db.update(asset).set({ status: 'uploading' }).where(eq(asset.id, 'cover-image'))
+    const next = await resolve()
+    if (next.status !== 'ready') throw new Error('Missing test projection')
+    expect(next.revision).not.toBe(first.revision)
+    expect(JSON.stringify(next)).not.toMatch(/cover-image|\/cover/)
+    expect(element(next.elements, 'image')).toBeUndefined()
+    expect(element(next.elements, 'paragraph')?.order).toBe(1)
+    expect(element(next.elements, 'table-of-contents')?.props.items[0]?.text).toBe('Entry')
+    expect(element(next.elements, 'page-list')?.props.intro).toEqual([{ type: 'heading', props: { level: 2, text: 'Introduction' } }])
+    expect(next.diagnostics.filter(item => item.code === 'element-unavailable')).toHaveLength(3)
+    expect(document.elements.some(item => item.type === 'image')).toBe(true)
   })
 
   it('preserves unassigned and broken-explicit fallback reasons', async () => {

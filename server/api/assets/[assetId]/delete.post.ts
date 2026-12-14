@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, notExists, sql } from 'drizzle-orm'
 import { readBody } from 'h3'
 
 import { syncDocumentAssetRefs } from '../../../cms/asset-refs'
@@ -247,7 +247,13 @@ export default defineEventHandler(async (event) => {
     queueWidgetCacheInvalidation(event, `schema:${schemaKey}`)
   }
 
-  await db.delete(assetTable).where(eq(assetTable.id, assetId))
+  // A Layout can acquire a reference after the earlier retention check.
+  // Never remove the backing object unless this guarded deletion succeeds.
+  const removed = await db.delete(assetTable).where(and(
+    eq(assetTable.id, assetId),
+    notExists(db.select({ one: sql`1` }).from(documentAssetRef).where(eq(documentAssetRef.assetId, assetId)))
+  )).returning({ id: assetTable.id })
+  if (!removed.length) throw conflict('Asset changed or is now referenced by a document')
   await deleteObject(event, current[0].objectKey)
 
   return { ok: true, replacedCount: contentUpdates.length + pageUpdates.length }

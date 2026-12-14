@@ -26,7 +26,8 @@ import {
 import type { ResolvedLayoutAssignment } from '../../shared/layout-assignment'
 import { publicPathLookupKey } from '../../shared/public-routing'
 import { defineLayoutRendererRegistry, resolveLayoutRenderer } from '../../shared/site-layout-renderer'
-import type { LayoutElement } from '../../shared/site-layout'
+import { layoutAssetIds, layoutDocumentSchema, type LayoutDocument, type LayoutElement } from '../../shared/site-layout'
+import { availableLayoutAssets } from './layout-assets'
 import { parseContentJson } from '../cms/content-json'
 import { getPublishedPage } from '../cms/page-delivery'
 import { getPublicationRevision } from '../cms/publication'
@@ -127,6 +128,30 @@ function fallbackMenu(menuSetId: string, context: LayoutRenderContext): LayoutMe
   })
 }
 
+// Keep missing images out of both the public document and the resolved
+// elements. Recanonicalize orders after removal, leaving the stored draft intact.
+async function resolveLayoutImages(event: H3Event, document: LayoutDocument, diagnostics: LayoutDiagnostic[]) {
+  const ids = layoutAssetIds(document)
+  if (!ids.length) return document
+  const available = await availableLayoutAssets(await getDb(event), document).catch(() => new Set<string>())
+  if (ids.every(id => available.has(id))) return document
+
+  const elements = structuredClone(document.elements).filter((element) => {
+    const missing = element.type === 'image' && !available.has(element.props.assetId)
+    let removedIntro = false
+    if ((element.type === 'page-list' || element.type === 'table-of-contents') && element.props.intro) {
+      const intro = element.props.intro.filter(item => item.type !== 'image' || available.has(item.props.assetId))
+      removedIntro = intro.length !== element.props.intro.length
+      element.props.intro = intro.length ? intro : undefined
+    }
+    if ((missing || removedIntro) && diagnostics.length < LAYOUT_RENDERING_MAX_DIAGNOSTICS) {
+      diagnostics.push({ code: 'element-unavailable', elementId: element.id, message: 'A Layout image is unavailable.' })
+    }
+    return !missing
+  })
+  return layoutDocumentSchema.parse({ ...document, elements })
+}
+
 async function resolveReadyElements(args: {
   event: H3Event
   context: LayoutRenderContext
@@ -148,6 +173,11 @@ async function resolveReadyElements(args: {
   }
 
   const registry = defineLayoutRendererRegistry<Promise<ResolvedLayoutElement>>({
+    paragraph: async element => element,
+    heading: async element => element,
+    image: async element => element,
+    divider: async element => element,
+    search: async element => element,
     'page-content': async element => ({ ...element, props: {} }),
     'site-logo': async element => ({
       ...element,
@@ -217,6 +247,7 @@ async function resolveReadyElements(args: {
 export async function resolveLayoutRendering(args: {
   event: H3Event
   context: LayoutRenderContext
+  allowDisabledPreview?: boolean
   resolveContext?: () => Promise<LayoutRenderContext>
   resolveAssignment: AssignmentResolver
   outline?: LayoutOutlineEntry[]
@@ -224,7 +255,9 @@ export async function resolveLayoutRendering(args: {
 }): Promise<LayoutRenderProjection> {
   let context = layoutRenderContextSchema.parse(args.context)
   const mode = await getSiteMode(args.event)
-  if (!mode.enabled) {
+  // Only the authenticated Layout canvas opts into draft composition while
+  // the public site still uses the fixed shell. Keep the true mode in theme.
+  if (!mode.enabled && !(args.allowDisabledPreview && context.visibility === 'preview')) {
     return layoutRenderProjectionSchema.parse({
       contractVersion: LAYOUT_RENDERING_CONTRACT_VERSION,
       status: 'disabled',
@@ -283,10 +316,11 @@ export async function resolveLayoutRendering(args: {
   if (!site.logoUrl && assignment.document.elements.some(element => element.type === 'site-logo')) {
     diagnostics.push({ code: 'logo-missing', message: 'The Site logo asset is unavailable.' })
   }
+  const document = await resolveLayoutImages(args.event, assignment.document, diagnostics)
   const elements = await resolveReadyElements({
     event: args.event,
     context,
-    elements: assignment.document.elements,
+    elements: document.elements,
     site,
     outline: outlineResult,
     diagnostics
@@ -298,7 +332,7 @@ export async function resolveLayoutRendering(args: {
     layoutId: assignment.layoutId,
     name: assignment.name,
     layoutRevision: assignment.revision,
-    document: assignment.document,
+    document,
     theme,
     site,
     elements,

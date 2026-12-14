@@ -8,6 +8,7 @@ import {
   duplicateLayoutElement,
   findForbiddenLayoutData,
   insertLayoutElement,
+  layoutAssetIds,
   layoutDocumentSchema,
   layoutElementDescriptors,
   layoutElementRegistry,
@@ -351,7 +352,12 @@ describe('Layout domain contract', () => {
       menu: element => element.type,
       'page-list': element => element.type,
       'table-of-contents': element => element.type,
-      copyright: element => element.type
+      copyright: element => element.type,
+      paragraph: element => element.type,
+      heading: element => element.type,
+      image: element => element.type,
+      divider: element => element.type,
+      search: element => element.type
     })
     const document = createLayoutDocumentFromPreset('grid', 'projection-layout', 'Projection')
     const renderer = resolveLayoutRenderer(registry, document.elements[0]!)
@@ -394,5 +400,71 @@ describe('Layout domain contract', () => {
     }
     expect(JSON.stringify(registry)).toBe('{}')
     expect(Object.keys(layoutModule).some(key => key.startsWith('SiteLayout'))).toBe(false)
+  })
+})
+
+describe('Layout document version 2', () => {
+  it('keeps v1 stable until an extended element is inserted and preserves identities across moves', () => {
+    const original = createLayoutDocumentFromPreset('grid', 'story', 'Story')
+    expect(original.version).toBe(1)
+    expect(parseLayoutDocument(JSON.parse(serializeLayoutDocument(original)))).toEqual({ success: true, document: original })
+    const copy = insertLayoutElement(original, {
+      id: 'notice', region: 'content', order: 0, type: 'paragraph', props: { text: 'HaloPress', href: '/about' }
+    })
+    expect(copy.version).toBe(2)
+    expect(layoutDocumentSchema.safeParse({ ...copy, version: 1 }).success).toBe(false)
+    expect(layoutDocumentSchema.safeParse({ ...copy, version: 3 }).success).toBe(false)
+    const moved = moveLayoutElement(copy, 'notice', 'footer', 0)
+    const inserted = insertLayoutElement(moved, {
+      id: 'lookup', region: 'left-sidebar', order: 0, type: 'search', props: {}
+    })
+    expect(inserted.elements.find(item => item.id === 'notice')).toMatchObject({ region: 'footer', props: { text: 'HaloPress' } })
+    expect(inserted.elements.filter(item => item.type === 'page-content')).toEqual(original.elements.filter(item => item.type === 'page-content'))
+    expect(JSON.parse(serializeLayoutDocument(inserted))).toEqual(inserted)
+    expect(deleteLayoutElement(copy, 'notice').version).toBe(2)
+    expect(original.version).toBe(1)
+  })
+
+  it('only accepts short, non-recursive introductions on Page lists and TOCs', () => {
+    const doc = createLayoutDocumentFromPreset('grid', 'intro', 'Intro')
+    const image = { type: 'image', props: { assetId: 'photo', alt: 'Library' } } as const
+    const heading = { type: 'heading', props: { level: 3, text: '' } } as const
+    const paragraph = { type: 'paragraph', props: { text: 'Visit us', href: 'mailto:studio@example.org' } } as const
+    for (const node of doc.elements) {
+      if (node.type === 'table-of-contents' || node.type === 'page-list') {
+        node.props.intro = [image, heading, paragraph, image]
+      }
+    }
+    expect(layoutDocumentSchema.safeParse(doc).success).toBe(false)
+    doc.version = 2
+    expect(layoutDocumentSchema.parse(doc)).toEqual(doc)
+    expect(layoutAssetIds(doc)).toEqual(['photo'])
+    for (const extra of [[image, image, image, image, image], [{ type: 'search', props: {} }],
+      [{ ...paragraph, props: { text: '', intro: [image] } }], [{ ...image, id: 'nested' }]]) {
+      const invalid = clone(doc)
+      invalid.elements.find((node: LayoutElement) => node.type === 'page-list').props.intro = extra
+      expect(layoutDocumentSchema.safeParse(invalid).success).toBe(false)
+    }
+    const invalid = clone(doc)
+    invalid.elements.find((node: LayoutElement) => node.type === 'menu').props.intro = [heading]
+    expect(layoutDocumentSchema.safeParse(invalid).success).toBe(false)
+  })
+
+  it('rejects unsafe URLs, local selectors, invalid levels and unconstrained image sources', () => {
+    const doc = createLayoutDocumentFromPreset('blank', 'safe', 'Safe')
+    const invalid = [
+      ...['javascript:alert(1)', 'data:text/html,unsafe', '//outside.invalid', '/\\outside.invalid', 'https://a:b@example.org']
+        .map(href => ({ type: 'paragraph', props: { text: 'Click', href } })),
+      { type: 'heading', props: { level: 1, text: 'Title' } },
+      { type: 'heading', props: { level: 4, text: 'x'.repeat(241) } },
+      { type: 'image', props: { assetId: '../outside', alt: '' } },
+      { type: 'image', props: { assetId: 'photo', src: 'https://outside.invalid', alt: '' } },
+      { type: 'divider', props: { style: 'color:red' } },
+      { type: 'search', props: { component: 'DeskPanel' } }
+    ]
+    for (const value of invalid) {
+      const extra = { id: 'invalid', region: 'content', order: 1, ...value }
+      expect(layoutDocumentSchema.safeParse({ ...doc, version: 2, elements: [...doc.elements, extra] }).success).toBe(false)
+    }
   })
 })
