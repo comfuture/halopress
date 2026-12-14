@@ -4,7 +4,10 @@ import PageBlockView from '~/editor/page/PageBlockView.vue'
 
 const props = defineProps<{
   document: unknown
+  showLiveLists?: boolean
 }>()
+
+provide('showLiveLists', computed(() => props.showLiveLists !== false))
 
 const normalized = computed(() => normalizeAuthoredDocument(props.document, {
   allowPageBlocks: true,

@@ -171,7 +171,8 @@ defineShortcuts({
             </div>
             <h1 v-show="mode === 'preview'" class="mx-auto max-w-4xl break-words px-6 pt-7 text-3xl font-semibold sm:px-8">{{ pageTitle || 'Untitled page' }}</h1>
             <PageDocumentRenderer
-              v-if="mode === 'preview'"
+              v-show="mode === 'preview'"
+              :show-live-lists="mode === 'preview'"
               :document="value"
               class="mx-auto max-w-4xl content-start bg-default px-6 py-4 sm:px-8"
               data-page-editor-preview-surface
