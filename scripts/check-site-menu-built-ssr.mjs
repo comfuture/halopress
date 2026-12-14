@@ -1429,6 +1429,21 @@ async function assertSiteTemplates(origin) {
   assert.ok(html.includes('한강을 따라 달리는 첫 마라톤') && html.includes('/bulletin?category=sports'))
   assert.ok(html.includes('/branding/content-lists.js'))
   assert.ok(!html.includes('작은 도서관'))
+  const digest = await post('/api/page', {
+    title: 'Briefing', publicPath: '/briefing',
+    content: { type: 'doc', content: [
+      { type: 'contentPreview', attrs: { id: 'lead', schemaKey: 'bulletin' } },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Between stories' }] },
+      { type: 'contentList', attrs: { id: 'others', schemaKey: 'bulletin', skip: 1, limit: 4 } }
+    ] }
+  })
+  await post('/api/page/' + digest.id + '/publish', { revision: 1 })
+  const digestHtml = await (await fetch(origin + '/briefing')).text()
+  assert.match(digestHtml, /data-display="preview"[\s\S]*Between stories[\s\S]*data-feed="others"/)
+  const stories = Array.from(digestHtml.matchAll(/class="halo-story" href="([^"]+)"/g), match => match[1])
+  assert.equal(stories.length, 5)
+  assert.equal(new Set(stories).size, 5)
+
   const weekly = await post('/api/page', {
     title: 'Weekly', publicPath: '/weekly',
     content: { type: 'doc', content: [{

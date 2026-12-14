@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { contentListSchema, contentLists } from '../shared/content-list'
+import { contentListSchema, contentLists, contentPreviewSchema } from '../shared/content-list'
 import { normalizePageContent } from '../server/cms/page-content'
 import { extractDocumentAssetIds } from '../server/cms/asset-refs'
 import { prepareLists, validatePageLists } from '../server/cms/content-lists'
@@ -110,6 +110,36 @@ describe('published Page lists', () => {
     expect(contentListSchema.safeParse({ ...list, limit: 200 }).success).toBe(false)
     expect(contentListSchema.safeParse({ ...list, component: 'anything' }).success).toBe(false)
     expect(contentListSchema.safeParse({ ...list, placements: [{ ...list.placements[0], href: 'javascript:alert(1)' }] }).success).toBe(false)
+  })
+
+  it('selects a filtered preview and a separate four-story slice, including Previous', async () => {
+    const preview = { type: 'contentPreview', attrs: { schemaKey: 'post', id: 'lead', filters: [filter] } }
+    const later = { ...list, skip: 1, limit: 4, placements: [] }
+    const mixed = { id: 'page', content: { type: 'doc', content: [preview, { ...node, attrs: later }] } }
+    const { db } = fixture
+    await db.update(contentListing).set({ image: '/assets/cover/raw' }).where(eq(contentListing.contentId, 'post-22'))
+    await db.update(publicationRevision).set({ contentJson: JSON.stringify({
+      body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body <excerpt>' }] }] }
+    }) }).where(eq(publicationRevision.id, 'post-22'))
+    await validatePageLists(db, mixed)
+    const html = await renderPageWithLists(db, mixed, { origin }, initial)
+    expect(html).toContain('data-display="preview"')
+    expect(html).toContain('src="/assets/cover/raw"')
+    expect(html).toContain('Body &lt;excerpt&gt;')
+    expect(html.match(/<strong>post-..</g)).toEqual([22, 21, 20, 19, 18].map(n => '<strong>post-' + n + '<'))
+    for (const order of ['asc', 'desc'] as const) {
+      const source = { ...later, order }
+      const first = await (await prepareLists(db, mixed, initial)).query(source, false)
+      const second = await (await prepareLists(db, mixed, new URL(first.next!, initial))).query(source, false)
+      const back = await (await prepareLists(db, mixed, new URL(second.previous!, initial))).query(source, false)
+      expect([...first.items, ...second.items].map(row => row.contentId)).toEqual(Array.from({ length: 8 }, (_, i) =>
+        'post-' + String(order === 'asc' ? i + 1 : 21 - i).padStart(2, '0')))
+      expect(back.items).toEqual(first.items)
+      expect(back.previous).toBeUndefined()
+    }
+    expect(contentPreviewSchema.safeParse({ ...preview.attrs, limit: 2 }).success).toBe(false)
+    expect(contentPreviewSchema.safeParse({ ...preview.attrs, skip: -1 }).success).toBe(false)
+    expect(contentListSchema.safeParse({ ...later, skip: 1001 }).success).toBe(false)
   })
 
   it('inserts after filtering and paging, preserving all IDs on tied dates and back navigation', async () => {

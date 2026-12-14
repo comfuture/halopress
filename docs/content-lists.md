@@ -1,62 +1,50 @@
-# Content Lists on Pages
+# Content Previews and Lists on Pages
 
-In **Desk → Pages**, create a Page and choose its permalink in **Page settings**.
-In the editor, choose **Blocks → Content List** or type `/Content List`.
-Select the list or choose **Edit list** to open its properties in **Blocks**. Choose a collection. Add a filter to restrict the
-stories to a published enum option. A field must have filtering enabled in the
-Schema. Selecting several options matches any of them, even on a single-choice
-field. Separate fields must all match. If previous Schema versions had
-filtering disabled, republish affected stories under the current Schema
-before filtering on that field.
+In **Desk → Pages**, choose **Blocks → Content Preview** or **Content List**.
+Both are also available from the slash menu. Select a block to edit its
+collection, filters, order and offset in **Blocks**.
 
-## Editorial recipes
+## Lead story and four headlines
 
-- **Newsroom** — Publish a Page at `/newsroom`. Put a one-story Blog list
-  at the top, then use Columns to place three society stories beside four
-  culture stories. Add an editorial paragraph and five sports stories below.
-  Set each navigation control to **More link**. The matching collection
-  keeps the selections in its query string. Alternatively, pick a published
-  Page. **Skip first** omits the lead item from a teaser with the same order
-  and filters.
-- **Sports** — Publish `/sports` with a custom introduction, a sports-only
-  list of ten stories and **Pagination**. Choose **Choose insertion point → Insert after 3** in the
-  properties panel, switch the placement to **Banner**, choose an image, supply
-  alternative text and an optional link, and leave **First page only** set.
-  Place a **Custom Page** after story six on **Every page**. Pick a published
-  Page whose body should appear inline. The resulting section owns its own
-  permalink, title, layout and metadata. `/article?category=sports` remains
-  a separate automatic archive.
-- **Journal** — Publish `/journal` with an author introduction, a Blog list
-  ordered newest first, a short inline text placement and a More link to
-  the archive. Duplicate the list using its block handle to start another
-  section with independent settings.
+1. Add **Content Preview**. Choose a collection and any published enum
+   filters. Set **Offset** to **0** for the first matching story. The block
+   shows its available cover image, title and excerpt.
+2. Choose **Add following list**. The new Content List starts with the same
+   collection, filters and order. Its offset is **1** and its story count is
+   **4**, so it shows matching stories two through five.
+3. Drag either block to another position or insert a regular image, link,
+   callout or paragraph between them. The two blocks are independent after
+   insertion. Change both filters if you want them to follow a different topic.
+4. To show three topics side by side, add **Columns**, set the count to three
+   and put a preview and list in each column. Long titles and metadata use
+   one line with an ellipsis. Preview excerpts show up to three lines.
+5. Check the tablet and phone previews, save and publish.
 
-Valid settings update the canvas immediately. Check the tablet and mobile previews, save the Page
-and publish. Changing a referenced Page's published body updates the inline
-placement on the next request. A withdrawn Page disappears from the list.
-Preview and publication identify unavailable references for repair.
+**Offset** is the number of matching stories to skip after filtering and
+sorting. A preview at offset 3 shows the fourth story. A list with the same
+filters and order at offset 4 continues with the fifth. The offset applies
+once, including when readers page forward and back. A **More link** opens the
+full filtered collection or a selected published Page.
 
-## Delivery and limits
+## Delivery and compatibility
 
-A Page stores a versioned `contentList` node with an instance ID, Schema
-key, stable field IDs, selected values, display and placement rules. Published
-records are queried on demand. Each list supports 1–24 stories, four fields,
-ten values per field and eight placements. Teasers may skip up to 24 rows.
-A Page, including repeated embedded bodies, can show at most 12 lists and
-120 stories, with 16 embedded Pages, three levels of embedding and 24 banner
-assets. Embedded lists show a single slice. Top-level lists support independent
-paging. Cyclic references cannot be published.
+Pages store independent `contentPreview` and `contentList` nodes. Both use
+the existing `skip` attribute for offsets from 0 to 1,000. A preview selects
+one story. Lists support 1–24 stories. Both support up to four fields and
+ten values per field. Values of the same field match with OR and different
+fields combine with AND. The database filters the anonymous published
+projection and orders by creation time and content ID.
 
-The database filters the anonymous, published projection before keyset
-pagination by creation time and content ID. Placements are applied after
-pagination, in editor order at the same position. If a page contains only
-three stories, a placement after the sixth story is omitted. All inserts are
-excluded from story counts and cursor calculation.
+Existing in-feed inserts remain readable and can be removed in properties.
+New content between groups belongs in ordinary Page blocks. An existing insert
+uses its original position and never counts as a story. Including embedded
+bodies, a Page supports 12 feed blocks and 120 stories, 16 embedded Pages up
+to three levels deep, and 24 legacy banner assets.
 
 Each request reads Schema and search metadata in batches, with one Page
 lookup per embedding level, one additional batch for More destinations, and
 one for banner assets when needed. There is one story query per distinct
-source, filter, count, order and cursor, bounded by the list limit. A duplicate
+source, filter, count, offset, order, preview mode and cursor, bounded by the list limit. A duplicate
 teaser shares results within that request. The SQLite test fixture uses six
 statements for two identical filtered lists, including one More destination.
 There is no shared widget-result cache.

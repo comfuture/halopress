@@ -3,6 +3,7 @@ import { createTable } from '@tiptap/extension-table'
 import { Fragment, type Node as DocumentNode } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { closeHistory } from '@tiptap/pm/history'
+import { contentPreviewSchema, isFeedBlock, MAX_FEED_OFFSET } from '../../shared/content-list'
 import { isSafePageUrl } from '../../shared/page-blocks'
 import { boxAppearance, boxDefaults, boxStyle, imageRatios, readBoxColor, type BoxAppearance, type BoxKind } from '../../shared/box'
 import { calloutTone, columnCounts, columnRatio, compositionTags, narrowColumns } from '../../shared/composition'
@@ -18,12 +19,15 @@ export const insertItems = [
 // Editable surfaces use EndParagraph so loading a document never mutates it.
 export const editorStarterKit = { trailingNode: false } as const
 
-const contentListItem = { kind: 'contentList', label: 'Content List', icon: 'i-lucide-newspaper' } as const
-const propertyItems = [...insertItems, contentListItem]
+export const feedItems = [
+  { kind: 'contentPreview', label: 'Content Preview', icon: 'i-lucide-panels-top-left' },
+  { kind: 'contentList', label: 'Content List', icon: 'i-lucide-newspaper' }
+] as const
+const propertyItems = [...insertItems, ...feedItems]
 
 export const palette = [
   ...insertItems,
-  contentListItem,
+  ...feedItems,
   { kind: 'imageUpload', label: 'Image', icon: 'i-lucide-image' },
   { kind: 'table', label: 'Table', icon: 'i-lucide-table' },
   { kind: 'taskList', label: 'Checklist', icon: 'i-lucide-list-checks' },
@@ -230,6 +234,7 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
     const column = (content: Fragment) => schema.node('column', null, content)
     const create = () => {
       switch (kind) {
+        case 'contentPreview':
         case 'contentList': return schema.node(kind, { id: crypto.randomUUID() })
         case 'columns': return schema.node(kind, null, [column(body), column(Fragment.from(paragraph))])
         case 'disclosure': return schema.node(kind, null, Fragment.from(schema.node('disclosureTitle')).append(body))
@@ -250,6 +255,22 @@ export function insertComposition(editor: Editor, kind: PaletteKind, position?: 
     closeHistory(tr).scrollIntoView()
     return true
   })
+}
+
+// Copy the query into an independent sibling in the same column or container.
+export function insertFollowingList(editor: Editor) {
+  const { selection, schema, tr } = editor.state
+  if (!editor.isEditable || !(selection instanceof NodeSelection) || selection.node.type.name !== 'contentPreview') return false
+  const { schemaKey, filters, order, skip } = contentPreviewSchema.parse(selection.node.attrs)
+  if (skip >= MAX_FEED_OFFSET) return false
+  const pos = selection.to
+  const list = schema.node('contentList', {
+    id: crypto.randomUUID(), schemaKey, filters, order, skip: skip + 1, limit: 4, navigation: 'none'
+  })
+  tr.insert(pos, list)
+  tr.setSelection(NodeSelection.create(tr.doc, pos))
+  editor.view.dispatch(closeHistory(tr).scrollIntoView())
+  return true
 }
 
 export function compositionPath(editor: Editor) {
@@ -305,7 +326,7 @@ export function changeComposition(editor: Editor, action: CompositionAction) {
   const current = compositionPath(editor).at(-1)
   if (!current) return false
   const { node, pos, kind } = current
-  if (kind === 'contentList' && action !== 'exit') return false
+  if (isFeedBlock(kind) && action !== 'exit') return false
   const { tr, schema, selection } = editor.state
   const end = pos + node.nodeSize
   if (typeof action === 'object') {

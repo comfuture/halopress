@@ -1,7 +1,7 @@
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import { markRaw } from 'vue'
 import type { EditorProfile } from './profiles'
-import { ContentListNode } from './page/ContentList'
+import { isFeedBlock } from '../../shared/content-list'
 import ContentListNodeView from './page/ContentListNodeView.vue'
 import { EndParagraph } from './endParagraph'
 import { Card } from './composition'
@@ -11,8 +11,8 @@ import RichEditorImageUploadNode from './RichEditorImageUploadNode.vue'
 
 export function interactiveExtensions(profile: EditorProfile, editable = true) {
   const extensions = profile.extensions.map((extension) => {
-    if (editable && extension.name === 'contentList') {
-      return markRaw(ContentListNode.extend({ addNodeView: () => VueNodeViewRenderer(ContentListNodeView) }))
+    if (editable && isFeedBlock(extension.name)) {
+      return markRaw(extension.extend({ addNodeView: () => VueNodeViewRenderer(ContentListNodeView) }))
     }
     if (editable && extension.name === 'card') {
       return markRaw(Card.extend({ addNodeView: () => VueNodeViewRenderer(CardNodeView) }))

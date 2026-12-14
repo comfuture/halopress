@@ -569,7 +569,7 @@ function writeRichTextNode(
     }
   }
 
-  if (type === 'contentList' && acceptsChild(options.context, type)) {
+  if ((type === 'contentList' || type === 'contentPreview') && acceptsChild(options.context, type)) {
     // Only the server-owned Site projection supplies fragments. Standalone
     // exports never expose saved filters, Page IDs or an executable runtime.
     writer.push(options.listFragments?.get(node.attrs?.id)

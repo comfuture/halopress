@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { contentListSchema, type ContentList, type ContentPlacement } from '~~/shared/content-list'
+import { contentListSchema, MAX_FEED_OFFSET, type ContentList } from '~~/shared/content-list'
 
 const props = defineProps<{ list: ContentList }>()
-const emit = defineEmits<{ change: [list: ContentList] }>()
+const emit = defineEmits<{ change: [list: ContentList], follow: [] }>()
+const preview = computed(() => props.list.display === 'preview')
 const draft = ref<ContentList>(contentListSchema.parse(props.list))
 const { data, pending, error, refresh } = useSiteMenuSourceOptions()
 const schemas = computed(() => data.value?.schemas.map(schema => ({ label: schema.label, value: schema.schemaKey })) ?? [])
@@ -18,11 +19,7 @@ const moreTarget = computed({
     draft.value.morePageId = value === ':collection' ? '' : value
   }
 })
-const scopes = [{ label: 'First page only', value: 'first' }, { label: 'Every page', value: 'each' }]
-const kinds: { label: string, value: ContentPlacement['kind'] }[] = [{ label: 'Inline text', value: 'text' }, { label: 'Custom Page', value: 'page' }, { label: 'Banner', value: 'banner' }]
 const validation = computed(() => contentListSchema.safeParse(draft.value))
-
-const showPositions = ref(false)
 
 // Keep incomplete inputs local. Valid edits use the same undo history as other
 // blocks. Undo, redo and external document replacements refresh the controls.
@@ -42,27 +39,6 @@ function field(id: string) {
   return fields.value.find(item => item.fieldId === id)
 }
 
-function insert(after: number) {
-  if (draft.value.placements.length >= 8) return
-  draft.value.placements.push({ id: crypto.randomUUID(), after, scope: 'first', kind: 'text', text: '' })
-  nextTick(() => document.getElementById('slot-' + draft.value.placements.at(-1)?.id)?.scrollIntoView({ block: 'nearest' }))
-}
-
-function changeKind(index: number, kind: ContentPlacement['kind']) {
-  const { id, after, scope } = draft.value.placements[index]!
-  const common = { id, after, scope }
-  draft.value.placements[index] = kind === 'text'
-    ? { ...common, kind, text: '' }
-    : kind === 'banner'
-      ? { ...common, kind, assetId: '', alt: '', href: '', sponsored: true }
-      : { ...common, kind, pageId: '' }
-}
-
-function move(index: number, delta: number) {
-  const slots = draft.value.placements
-  const slot = slots.splice(index, 1)[0]!
-  slots.splice(index + delta, 0, slot)
-}
 </script>
 
 <template>
@@ -92,45 +68,27 @@ function move(index: number, delta: number) {
       @update:model-value="addFilter"
     />
     <div class="grid grid-cols-2 gap-2">
-      <UFormField label="Display"><USelect v-model="draft.display" :items="displays" class="w-full" /></UFormField>
       <UFormField label="Order"><USelect v-model="draft.order" :items="[{label: 'Newest', value: 'desc'}, {label: 'Oldest', value: 'asc'}]" class="w-full" /></UFormField>
-      <UFormField label="Stories"><UInput v-model.number="draft.limit" type="number" class="w-full" :min="1" :max="24" /></UFormField>
-      <UFormField v-if="draft.navigation !== 'pages'" label="Skip first"><UInput v-model.number="draft.skip" type="number" class="w-full" :min="0" :max="24" /></UFormField>
+      <UFormField label="Offset"><UInput v-model.number="draft.skip" type="number" class="w-full" :min="0" :max="MAX_FEED_OFFSET" /></UFormField>
+      <UFormField v-if="!preview" label="Display"><USelect v-model="draft.display" :items="displays" class="w-full" /></UFormField>
+      <UFormField v-if="!preview" label="Stories"><UInput v-model.number="draft.limit" type="number" class="w-full" :min="1" :max="24" /></UFormField>
     </div>
-    <UFormField label="Navigation">
-      <USelect v-model="draft.navigation" :items="navigation" class="w-full" @update:model-value="draft.skip = 0; draft.morePageId = ''" />
+    <UButton
+      v-if="preview" block color="neutral" variant="outline" icon="i-lucide-list-plus" label="Add following list"
+      :disabled="!validation.success || draft.skip >= MAX_FEED_OFFSET" @click="emit('follow')"
+    />
+    <UFormField v-else label="Navigation">
+      <USelect v-model="draft.navigation" :items="navigation" class="w-full" @update:model-value="draft.morePageId = ''" />
     </UFormField>
     <UFormField v-if="draft.navigation === 'more'" label="More destination">
       <USelectMenu v-model="moreTarget" :items="[{ label: 'Matching collection', value: ':collection' }, ...pages]" value-key="value" class="w-full" />
     </UFormField>
-    <section v-for="(slot, i) in draft.placements" :id="'slot-' + slot.id" :key="slot.id" class="space-y-2 border-t border-muted pt-3">
-      <div class="flex flex-wrap gap-1">
-        <USelect :model-value="slot.kind" :items="kinds" class="w-full" aria-label="Insert type" @update:model-value="changeKind(i, $event)" />
-        <UButton color="neutral" variant="ghost" icon="i-lucide-arrow-up" aria-label="Move insert up" :disabled="!i" @click="move(i, -1)" />
-        <UButton color="neutral" variant="ghost" icon="i-lucide-arrow-down" aria-label="Move insert down" :disabled="i === draft.placements.length - 1" @click="move(i, 1)" />
-        <UButton color="neutral" variant="ghost" icon="i-lucide-trash" aria-label="Remove insert" @click="draft.placements.splice(i, 1)" />
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-sm">After</span>
-        <UInput v-model.number="slot.after" type="number" aria-label="After story" class="w-20" :min="1" :max="draft.limit" />
-        <USelect v-model="slot.scope" :items="scopes" aria-label="Repeat" class="grow" />
-      </div>
-      <UTextarea v-if="slot.kind === 'text'" v-model="slot.text" placeholder="Add text" aria-label="Inline text" class="w-full" />
-      <USelectMenu v-else-if="slot.kind === 'page'" v-model="slot.pageId" placeholder="Select published Page" aria-label="Published Page" :items="pages" value-key="value" class="w-full" />
-      <template v-else>
-        <CmsAssetPicker label="Banner image" image-only :model-value="slot.assetId || null" @update:model-value="slot.assetId = $event || ''" />
-        <UInput v-model="slot.alt" aria-label="Alternative text" placeholder="Alternative text" class="w-full" />
-        <UInput v-model="slot.href" aria-label="Banner link" placeholder="Optional link" class="w-full" />
-        <UCheckbox v-model="slot.sponsored" label="Sponsored" />
-      </template>
-    </section>
-    <UButton color="neutral" variant="outline" icon="i-lucide-plus" label="Add placement" :disabled="draft.placements.length >= 8" @click="insert(1)" />
-    <p v-if="!validation.success" role="alert" class="text-sm text-warning">Complete each field and check the story positions to apply changes.</p>
-    <template v-else>
-      <UButton color="neutral" variant="link" size="sm" :aria-expanded="showPositions" @click="showPositions = !showPositions">
-        {{ showPositions ? 'Hide positions' : 'Choose insertion point' }}
-      </UButton>
-      <ContentListPreview v-if="showPositions" :list="validation.data" :insert="draft.placements.length < 8" @insert="insert" />
-    </template>
+    <div v-for="(slot, i) in draft.placements" :key="slot.id" class="flex items-center justify-between gap-2 text-sm">
+      <span>{{ slot.kind === 'page' ? 'Page' : slot.kind === 'banner' ? 'Banner' : 'Text' }} after story {{ slot.after }}</span>
+      <UButton color="neutral" variant="ghost" icon="i-lucide-trash" :aria-label="'Remove ' + slot.kind + ' after story ' + slot.after" @click="draft.placements.splice(i, 1)" />
+    </div>
+    <p v-if="!validation.success" role="alert" class="text-sm text-warning">
+      {{ draft.placements.some(item => item.after > draft.limit) ? 'Increase the story count or remove the insert beyond the end.' : 'Check the selected filters and numbers to apply changes.' }}
+    </p>
   </div>
 </template>

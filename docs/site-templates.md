@@ -30,7 +30,7 @@ Add a field-options source to a Menu, choose Article and the Category field, and
 
 The repeated query `/article?category=sports&category=culture` matches either value. Adding `&region=seoul` requires a matching region as well, when that filter exists. A detail URL such as `/article/sports` always addresses one record.
 
-For an editorial landing, add Content List blocks to a Page and publish it at an independent path such as `/newsroom`. Choose different filters and counts for each block. A dedicated `/sports` Page can place a banner after story three and a published Page after story six. A link to the full filtered collection still opens `/article?category=sports`.
+For an editorial landing, add Content List blocks to a Page and publish it at an independent path such as `/newsroom`. Choose different filters and counts for each block. A dedicated `/sports` Page can use a Content Preview for the first story, an image block and a Content List with offset 1 for the next four. A link to the full filtered collection still opens `/article?category=sports`.
 
 ## Package contract
 

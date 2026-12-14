@@ -1,5 +1,6 @@
 .halo-feed {
   min-width: 0;
+  max-width: 100%;
   margin-block: 1.5rem;
   overflow-wrap: anywhere;
   container-type: inline-size;
@@ -10,6 +11,8 @@
 .halo-feed-body { display: grid; gap: 1rem; grid-template-columns: minmax(0,1fr) }
 .halo-feed .halo-story {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
   align-items: center;
   gap: .9rem;
   color: inherit;
@@ -17,7 +20,18 @@
   border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   padding-top: 1rem;
 }
-.halo-story > div { min-width: 0 }
+.halo-feed .halo-story > div { min-width: 0; max-width: 100% }
+.halo-feed .halo-feed-head h2,
+.halo-feed .halo-story small,
+.halo-feed .halo-story strong,
+.halo-feed > nav a,
+.halo-feed .halo-feed-more {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .halo-feed .halo-story:has(> img) { grid-template-columns: min(25%, 7.5rem) minmax(0,1fr) }
 .halo-feed .halo-story > img {
   width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover;
@@ -32,10 +46,17 @@
   font-size: .93em; line-height: 1.6; opacity: .85;
   margin: .45em 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
+.halo-feed[data-display=preview] > .halo-feed-body > .halo-story,
 .halo-feed[data-display=blog] > .halo-feed-body > .halo-story,
 .halo-feed[data-display=cards] > .halo-feed-body > .halo-story {
   display: flex; flex-flow: column; align-items: stretch; border: 0; padding: 0;
 }
+.halo-feed[data-display=preview] > .halo-feed-body > .halo-story img { aspect-ratio: 16/9 }
+.halo-feed[data-display=preview] > .halo-feed-body > .halo-story strong {
+  font-size: 1.3em;
+  letter-spacing: -.025em;
+}
+.halo-feed[data-display=preview] > .halo-feed-body > .halo-story p { -webkit-line-clamp: 3 }
 .halo-feed[data-display=blog] > .halo-feed-body { gap: 2.25rem }
 .halo-feed[data-display=blog] > .halo-feed-body > .halo-story strong { font-size: 1.45em; letter-spacing: -.03em }
 .halo-feed[data-display=blog] > .halo-feed-body > .halo-story img { aspect-ratio: 2/1 }
@@ -48,5 +69,9 @@
 .halo-feed > nav > a[rel=next] { margin-left: auto }
 .halo-feed > nav a, .halo-feed .halo-feed-more { display: inline-block; font-weight: 600; padding-block: .8rem; font-size: .9rem }
 @container (width < 22rem) {
-  .halo-feed-body .halo-story:has(> img) { grid-template-columns: minmax(0,1fr) }
+  .halo-feed[data-display=list] > .halo-feed-body > .halo-story:has(> img) {
+    grid-template-columns: min(20%, 3rem) minmax(0,1fr);
+    gap: .6rem;
+  }
+  .halo-feed[data-display=list] > .halo-feed-body > .halo-story p { -webkit-line-clamp: 1 }
 }

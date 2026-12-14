@@ -1,6 +1,6 @@
 import { Node } from '@tiptap/core'
 import { Plugin } from '@tiptap/pm/state'
-import { contentListSchema } from '../../../shared/content-list'
+import { feedSchema, isFeedBlock } from '../../../shared/content-list'
 
 export const ContentListNode = Node.create({
   name: 'contentList',
@@ -8,7 +8,7 @@ export const ContentListNode = Node.create({
   atom: true,
   draggable: true,
   addAttributes() {
-    const defaults = contentListSchema.parse({ id: 'new', schemaKey: 'article' })
+    const defaults = feedSchema(this.name).parse({ id: 'new', schemaKey: 'article' })
     return Object.fromEntries(Object.entries(defaults).map(([key, value]) =>
       [key, { default: key === 'id' ? null : value, rendered: false }]))
   },
@@ -20,7 +20,7 @@ export const ContentListNode = Node.create({
         if (!transactions.some(transaction => transaction.docChanged)) return
         const seen = new Set<string>()
         doc.descendants((node, pos) => {
-          if (node.type.name !== 'contentList') return
+          if (!isFeedBlock(node.type.name)) return
           const id = node.attrs.id
           if (!id || seen.has(id)) {
             tr.setNodeMarkup(pos, undefined, { ...node.attrs, id: crypto.randomUUID() })
@@ -30,4 +30,11 @@ export const ContentListNode = Node.create({
       }
     })]
   }
+})
+
+export const ContentPreviewNode = ContentListNode.extend({
+  name: 'contentPreview',
+  renderHTML: () => ['section', { 'data-content-preview': '' }, 'Content Preview'],
+  // The Content List plugin assigns IDs across both block types.
+  addProseMirrorPlugins: () => []
 })

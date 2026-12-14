@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, lt, ne, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { contentLists, type ContentList } from '../../shared/content-list'
 import { collectionHref } from '../../shared/collection-filters'
@@ -11,6 +11,7 @@ import {
 } from '../db/schema'
 import { badRequest } from '../utils/http'
 import { assertPublishedFieldCompatibility, loadPublishedSchemaFieldsByKey } from './published-search'
+import { extractRichText, normalizeText } from './listing'
 import { coerceSearchValue } from './search-helpers'
 import type { SchemaRegistry } from './types'
 
@@ -187,13 +188,19 @@ async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cur
       eq(search.dataType, 'text'), inArray(search.text, filter.values)
     ))
   ))
-  const rows: Story[] = await db.select({
+  const canonical = list.order === 'desc' ? desc : asc
+  // Keep the same filtered prefix outside every cursor window, including
+  // Previous. Applying OFFSET after the cursor would skip rows on every page.
+  const eligible = db.$with('eligible').as(db.select({
     contentId: listing.contentId, title: listing.title, description: listing.description, image: listing.image,
     createdAt: listing.createdAt, path: publicRoute.path,
+    excerpt: list.display === 'preview'
+      ? sql<string | null>`case when ${listing.description} is null and json_type(${publicationRevision.contentJson}, '$.body') = 'object' then json_extract(${publicationRevision.contentJson}, '$.body') end`.as('excerpt')
+      : sql<null>`null`.as('excerpt'),
     category: labelId
       ? sql<string | null>`(select text from content_search_data where content_id = ${listing.contentId}
-      and projection_scope = 'published' and field_id = ${labelId})`
-      : sql`null`
+      and projection_scope = 'published' and field_id = ${labelId})`.as('category')
+      : sql<null>`null`.as('category')
   }).from(listing)
     .innerJoin(content, and(eq(content.id, listing.contentId), eq(content.schemaKey, listing.schemaKey)))
     .innerJoin(publicationRevision, and(eq(publicationRevision.id, content.publishedRevisionId),
@@ -203,15 +210,29 @@ async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cur
       eq(publicRoute.documentKind, 'content'), eq(publicRoute.routeKind, 'canonical')))
     .where(and(
       eq(listing.schemaKey, list.schemaKey), eq(listing.projectionScope, 'published'),
-      eq(listing.status, 'published'), ne(content.status, 'deleted'), ...conditions,
-      cursor
-        ? or(
-            cmp(listing.createdAt, new Date(cursor[2])),
-            and(eq(listing.createdAt, new Date(cursor[2])), cmp(listing.contentId, cursor[3]))
-          )
-        : undefined
-    )).orderBy(order(listing.createdAt), order(listing.contentId)).limit(list.limit + 1).offset(list.skip)
-  return rows
+      eq(listing.status, 'published'), ne(content.status, 'deleted'), ...conditions
+    )))
+  const excluded = cursor && list.skip
+    ? db.select({ id: eligible.contentId }).from(eligible)
+        .orderBy(canonical(eligible.createdAt), canonical(eligible.contentId)).limit(list.skip)
+    : undefined
+  const rows = await db.with(eligible).select().from(eligible).where(and(
+    excluded ? notInArray(eligible.contentId, excluded) : undefined,
+    cursor
+      ? or(
+          cmp(eligible.createdAt, new Date(cursor[2])),
+          and(eq(eligible.createdAt, new Date(cursor[2])), cmp(eligible.contentId, cursor[3]))
+        )
+      : undefined
+  )).orderBy(order(eligible.createdAt), order(eligible.contentId))
+    .limit(list.display === 'preview' ? 1 : list.limit + 1).offset(cursor ? 0 : list.skip)
+  return rows.map(({ excerpt, ...row }: Story & { excerpt: string | null }) => {
+    if (typeof excerpt === 'string' && excerpt.startsWith('{')) {
+      const body = JSON.parse(excerpt)
+      if (body?.type === 'doc') row.description = normalizeText(extractRichText(body)).slice(0, 200)
+    }
+    return row
+  })
 }
 
 export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false) {
@@ -231,7 +252,7 @@ export async function prepareLists(db: Db, root: PageBody, url: URL, preview = f
   async function query(list: ContentList, embedded: boolean) {
     const { label, more } = resolveSource(data, list)
     const { schemaKey, filters, limit, skip, order } = list
-    const key = { schemaKey, filters, limit, skip, order }
+    const key = { schemaKey, filters, limit, skip, order, preview: list.display === 'preview' || undefined }
     const scope = createHash('sha256').update(JSON.stringify([root.id, list.id, key])).digest('hex').slice(0, 24)
     const cursor = embedded ? undefined : parseCursor(url, list, scope)
     const cacheKey = JSON.stringify([key, cursor])

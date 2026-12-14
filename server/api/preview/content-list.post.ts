@@ -11,6 +11,6 @@ export default defineEventHandler(async (event) => {
   applyPreviewDeliveryHeaders(event)
   await requireAdmin(event)
   const result = contentListSchema.safeParse(await readBody(event))
-  if (!result.success) throw badRequest('Check the source and placement settings')
+  if (!result.success) throw badRequest('Check the source and offset settings')
   return { html: await previewList(await getDb(event), result.data, { origin: requireTrustedRequestOrigin(event) }) }
 })

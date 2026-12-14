@@ -27,25 +27,46 @@ const filter = z.object({
   values: z.array(z.string().min(1).max(256)).min(1).max(10)
 }).strict()
 
-export const contentListSchema = z.object({
+// Keep the stored key used by existing Pages and starter packages.
+export const MAX_FEED_OFFSET = 1000
+const feed = z.object({
   version: z.literal(1).default(1),
   id,
   schemaKey: z.string().regex(/^[a-z0-9][a-z0-9_]{0,127}$/),
   heading: z.string().max(120).default(''),
   filters: z.array(filter).max(4).default([]),
   limit: z.number().int().min(1).max(24).default(5),
-  skip: z.number().int().min(0).max(24).default(0),
-  display: z.enum(['list', 'blog', 'cards']).default('list'),
+  skip: z.number().int().min(0).max(MAX_FEED_OFFSET).default(0),
+  display: z.enum(['list', 'blog', 'cards', 'preview']).default('list'),
   order: z.enum(['asc', 'desc']).default('desc'),
   navigation: z.enum(['none', 'pages', 'more']).default('more'),
   morePageId: z.string().max(128).default(''),
   placements: z.array(placement).max(8).default([])
-}).strict().refine(list =>
+}).strict()
+
+export const contentListSchema = feed.refine(list =>
   new Set(list.filters.map(item => item.fieldId)).size === list.filters.length
     && new Set(list.placements.map(item => item.id)).size === list.placements.length
     && list.placements.every(slot => slot.after <= list.limit)
-    && (!list.skip || list.navigation !== 'pages'),
-'Check for duplicate fields, skipped stories in a paged list or placements beyond its end.')
+    && (list.display !== 'preview' || (list.limit === 1 && list.navigation === 'none' && !list.morePageId && !list.placements.length)),
+'Check filters, presentation and story positions.')
+
+export const contentPreviewSchema = feed.extend({
+  display: z.literal('preview').default('preview'),
+  limit: z.literal(1).default(1),
+  navigation: z.literal('none').default('none'),
+  morePageId: z.literal('').default(''),
+  placements: z.array(z.never()).max(0).default([])
+}).refine(list => new Set(list.filters.map(item => item.fieldId)).size === list.filters.length,
+  'Choose distinct filter fields.')
+
+export function isFeedBlock(type: unknown): type is 'contentList' | 'contentPreview' {
+  return type === 'contentList' || type === 'contentPreview'
+}
+
+export function feedSchema(type: string) {
+  return type === 'contentPreview' ? contentPreviewSchema : contentListSchema
+}
 
 export type ContentList = z.infer<typeof contentListSchema>
 export type ContentPlacement = ContentList['placements'][number]
@@ -59,11 +80,11 @@ export function contentLists(document: unknown): ContentList[] {
   while (pending.length) {
     if (++visited > 10000) throw new Error('Page exceeds the editor limit.')
     const node = pending.pop() as { type?: string, attrs?: unknown, content?: unknown[] } | undefined
-    if (node?.type === 'contentList') {
-      const parsed = contentListSchema.safeParse(node.attrs)
-      if (!parsed.success) throw new Error('Check the source, display and placements of each Content List.')
+    if (isFeedBlock(node?.type)) {
+      const parsed = feedSchema(node.type).safeParse(node.attrs)
+      if (!parsed.success) throw new Error('Check the source, offset and display of each list or preview.')
       const list = parsed.data
-      if (ids.has(list.id)) throw new Error('Content List IDs must be unique within the Page.')
+      if (ids.has(list.id)) throw new Error('List and preview IDs must be unique within the Page.')
       ids.add(list.id)
       lists.push(list)
       rows += list.limit

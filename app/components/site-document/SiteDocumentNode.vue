@@ -11,7 +11,7 @@ const showLiveLists = inject('showLiveLists', true)
 
 <template>
   <SiteTextNode v-if="node.type === 'text'" :node="node" />
-  <template v-else-if="node.type === 'contentList'">
+  <template v-else-if="node.type === 'contentList' || node.type === 'contentPreview'">
     <ContentListPreview v-if="showLiveLists" :list="node.attrs" />
   </template>
   <br v-else-if="node.type === 'hardBreak'">
