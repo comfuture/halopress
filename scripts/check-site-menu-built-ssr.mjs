@@ -1453,6 +1453,8 @@ async function assertSiteTemplates(origin) {
   const second = await (await fetch(nextUrl)).text()
   assert.doesNotMatch(second, /From the editor|현장 소식/)
   assert.match(second, /data-feed-page rel="prev"/)
+  const broken = await (await fetch(origin + '/weekly?list.weekly=invalid&list.other=preserved')).text()
+  assert.ok(broken.includes('data-feed-reset href="?list.other=preserved#feed-weekly">Start over'))
   const invalid = await fetch(origin + '/bulletin?category=missing', { method: 'HEAD' })
   assert.equal(invalid.status, 400)
   assert.match(invalid.headers.get('cache-control'), /private/)

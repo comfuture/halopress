@@ -86,7 +86,7 @@ async function renderBody(ctx: Context, body: Body, options: RenderOptions, path
       const invalid = error instanceof Error && error.message === 'Invalid Content List cursor'
       const text = invalid ? 'Invalid page.' : 'Stories are temporarily unavailable.'
       const retry = invalid ? 'Start over' : 'Retry'
-      fragments.set(list.id, renderListShell(list, `<p role="status">${text} <a href="${escape(ctx.resetHref(list))}">${retry}</a></p>`, path.length > 1))
+      fragments.set(list.id, renderListShell(list, `<p role="status">${text} <a${path.length === 1 ? ' data-feed-reset' : ''} href="${escape(ctx.resetHref(list))}">${retry}</a></p>`, path.length > 1))
     }
   }
   return createPortablePageRenderingForStandaloneV2(body.content, options, fragments).html

@@ -9,7 +9,8 @@
 
   // Sibling pagination retains the most recent cursor for each other feed.
   function syncLinks(url) {
-    for (const link of document.querySelectorAll(links)) {
+    // Recovery stays a native link so Retry also works with no cursor change.
+    for (const link of document.querySelectorAll(links + ', a[data-feed-reset]')) {
       const own = key(link.closest(selector))
       const cursor = new URL(link.href).searchParams.get(own)
       const next = new URL(url)
