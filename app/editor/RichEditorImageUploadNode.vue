@@ -26,12 +26,12 @@ watch(file, async (newFile) => {
     const pos = props.getPos()
     if (typeof pos !== 'number') return
 
-    props.editor
-      .chain()
-      .focus()
-      .deleteRange({ from: pos, to: pos + 1 })
-      .setImage({ src: `/assets/${response.assetId}/raw` })
-      .run()
+    // The caret may have moved to another column while the upload was pending.
+    if (props.editor.state.doc.nodeAt(pos)?.type.name !== 'imageUpload') return
+    props.editor.commands.insertContentAt({ from: pos, to: pos + 1 }, {
+      type: 'image',
+      attrs: { src: `/assets/${response.assetId}/raw` }
+    }, { updateSelection: false })
   } catch (error) {
     console.error(error)
     errorMessage.value = 'Image upload failed. Please try again.'

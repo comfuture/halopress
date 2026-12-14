@@ -34,12 +34,7 @@ const formatUpdatedAt = (value: string) => formatDateTime(value, locale.value, {
     <template #header>
       <DeskNavbar title="Pages">
         <template #actions>
-          <UFieldGroup>
-            <UButton icon="i-lucide-plus" to="/_desk/pages/new">New page</UButton>
-            <UDropdownMenu :items="[{ label: 'Use starter page', to: '/_desk/pages/new?template=starter', icon: 'i-lucide-panels-top-left' }]">
-              <UButton icon="i-lucide-chevron-down" aria-label="Page templates" />
-            </UDropdownMenu>
-          </UFieldGroup>
+          <UButton icon="i-lucide-plus" to="/_desk/pages/new">New page</UButton>
         </template>
       </DeskNavbar>
 

@@ -43,7 +43,9 @@ The reader uses the v2 serializer with the site's effective color mode. The API 
 
 Page and rich-text preview components normalize JSON through `shared/authored-document.ts` and render its finite node/mark union recursively in Vue. Stored strings never select components, imports, classes, slots, Nuxt UI payloads, or executable behavior. Legacy `pageBlock` nodes still resolve through the existing exhaustive Page-block registry and receive a code-owned wrapper anchor for TOC navigation.
 
-The structural `pageHero` node is a separate allowlisted top-level container. It accepts only `orientation` and `reverse`, validates its finite child sequence, renders children through the same native/standalone node mapping, and rejects temporary `imageUpload` content at the public boundary. Legacy `pageBlock` values whose component is `pageHero` remain unchanged.
+The editor writes `callout`, `disclosure` and `columns` nodes in both rich-text fields and pages. A disclosure starts with an editable `disclosureTitle` and is delivered as native `details` and `summary`. Columns contain two to six `column` nodes. The number of children determines the full-width layout. At or below 35rem of available content width, `narrow` sets the columns per row, defaulting to one. A null value keeps the full layout. The public renderer uses the same flex rules as the editor and omits editing guides.
+
+The older `pageHero` and `pageBlock` types are read-only delivery formats. New pages accept the editor schema and reject unfinished image uploads on publication.
 
 Heading IDs are allocated from normalized text in deterministic document order. Stored IDs are ignored. Ordinary and structural-hero IDs are placed on their semantic headings; legacy Page blocks use the wrapper anchor. Structured fields include a stable field discriminator so headings from different fields cannot collide.
 

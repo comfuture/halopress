@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { BreadcrumbItem, DropdownMenuItem } from '@nuxt/ui'
 import type { JSONContent } from '@tiptap/vue-3'
-import { validatePageDocumentBlocks } from '~~/shared/page-blocks'
 import { derivePublicSeoTitle } from '~~/shared/public-seo'
 import PageEditor from '~/components/PageEditor.vue'
-import { validatePageDocumentForPublication } from '~/editor/page/validation'
+import { pageValidationError } from '~/editor/page/validation'
 
 definePageMeta({
   layout: 'desk'
@@ -63,12 +62,11 @@ const isDeleted = computed(() => doc.value?.status === 'deleted')
 const lastSavedJson = ref('')
 const currentJson = computed(() => stableStringify(buildSnapshot()))
 const isDirty = computed(() => !!doc.value && currentJson.value !== lastSavedJson.value)
-const draftValidationIssues = computed(() => validatePageDocumentBlocks(state.content, { allowUnknown: true }))
-const publishValidationIssues = computed(() => validatePageDocumentForPublication(state.content))
-const canSaveDraft = computed(() => !!doc.value && !isDeleted.value && isDirty.value && !draftValidationIssues.value.length && !action.value)
+const validationMessage = computed(() => pageValidationError(state.content, true))
+const canSaveDraft = computed(() => !!doc.value && !isDeleted.value && isDirty.value && !action.value)
 const canPublish = computed(() => !!doc.value && !isDeleted.value && (
   isDirty.value || ['never-published', 'unpublished', 'published-with-draft'].includes(doc.value?.publicationState)
-) && !publishValidationIssues.value.length && !action.value)
+) && !validationMessage.value && !action.value)
 const canDiscard = computed(() => !isDeleted.value && !!doc.value?.hasPublishedRevision && doc.value?.hasDraftChanges)
 const canArchive = computed(() => !isDeleted.value && doc.value?.status !== 'archived')
 const { allowNextNavigation } = useUnsavedNavigationGuard(isDirty)
@@ -377,7 +375,7 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
           v-model:social-image-asset-id="state.socialImageAssetId"
           v-model:layout-id="state.layoutId"
           :editable="!isDeleted"
-          :page-validation-message="publishValidationIssues[0]?.message"
+          :page-validation-message="validationMessage"
           :published-layout-id="doc?.publishedLayoutId ?? null"
           :has-published-revision="doc?.hasPublishedRevision === true"
           class="min-h-0 flex-1"

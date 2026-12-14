@@ -93,20 +93,17 @@ and asset projections together. Keyword search reads those committed listings di
 Existing articles keep their stored Schema version when a new version is published;
 saving or republishing an article never silently upgrades its structure.
 
-Desk opens on collections and recently edited documents. Rich-text fields use
-a compact formatting toolbar. Pages start with an empty title and body, support
-slash commands, tables, checklists and reusable blocks, and expose publishing
-properties on demand. Choose a starter from the New page menu when useful.
+Desk opens on collections and recently edited documents. Pages and rich-text
+fields share the Blocks palette and slash commands. Click or drag a block to
+insert it, or select paragraphs to wrap them in a callout, disclosure or columns.
+Edit directly and use Unwrap to keep the content. Column settings control the
+number of columns (2–6) and how they wrap in narrow containers. Reducing the
+count merges the remaining content into the last column in reading order.
+Page settings hold the canonical path, layout and sharing metadata.
 
 Publication assigns a canonical path from the page title or the schema's slug
 field. Editors can set a custom page path. The public route registry also resolves
 aliases and checks anonymous access before a document is served.
-
-Page blocks come from a curated registry. Stored unknown or retired blocks remain
-in the document and render a safe fallback, while arbitrary Vue components,
-scripts, classes, attributes, and unsafe URLs are never taken from stored data.
-The [page pattern guide](docs/page-patterns.md) documents the reviewed starter
-library, compatibility metadata, copy-on-insert upgrades, and visual fixtures.
 
 The headless API delivers published JSON and an optional HTML fragment. The
 built-in site uses the same serializer to serve complete HTML for pages and

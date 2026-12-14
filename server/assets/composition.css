@@ -1,0 +1,46 @@
+
+.halo-callout {
+  --callout-accent: var(--halo-primary);
+  margin-block: 1rem;
+  padding: .8rem 1rem;
+  border-inline-start: 3px solid var(--callout-accent);
+  background: color-mix(in srgb, var(--callout-accent) 8%, transparent);
+}
+.halo-callout[data-tone="tip"] { --callout-accent: var(--halo-success); }
+.halo-callout[data-tone="warning"] { --callout-accent: var(--halo-warning); }
+.halo-disclosure { margin-block: .75rem; padding-block: .75rem; border-bottom: 1px solid var(--halo-border); }
+.halo-disclosure > summary { display: list-item; cursor: pointer; font-weight: 600; }
+.halo-disclosure[open] > summary { margin-bottom: .75rem; }
+.halo-columns {
+  container: halo-columns / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 1.25rem;
+}
+.halo-columns:has(> .halo-column:nth-child(2):last-child) { --columns: 2; }
+.halo-columns:has(> .halo-column:nth-child(3):last-child) { --columns: 3; }
+.halo-columns:has(> .halo-column:nth-child(4):last-child) { --columns: 4; }
+.halo-columns:has(> .halo-column:nth-child(5):last-child) { --columns: 5; }
+.halo-columns:has(> .halo-column:nth-child(6):last-child) { --columns: 6; }
+.halo-column {
+  --narrow: initial;
+  box-sizing: border-box;
+  flex: 0 0 calc((100% + 1rem) / var(--narrow, var(--columns)) - 1rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.halo-columns:has(> .halo-column:nth-child(2):last-child)[data-ratio="wideLeft"] > .halo-column:first-child,
+.halo-columns:has(> .halo-column:nth-child(2):last-child)[data-ratio="wideRight"] > .halo-column:last-child { --columns: 1.5; }
+.halo-columns:has(> .halo-column:nth-child(2):last-child)[data-ratio="wideLeft"] > .halo-column:last-child,
+.halo-columns:has(> .halo-column:nth-child(2):last-child)[data-ratio="wideRight"] > .halo-column:first-child { --columns: 3; }
+@container halo-columns (max-width: 35rem) {
+  .halo-columns[data-narrow="1"] > .halo-column { --narrow: 1; }
+  .halo-columns[data-narrow="2"] > .halo-column { --narrow: 2; }
+  .halo-columns[data-narrow="3"] > .halo-column { --narrow: 3; }
+  .halo-columns[data-narrow="4"] > .halo-column { --narrow: 4; }
+  .halo-columns[data-narrow="5"] > .halo-column { --narrow: 5; }
+  .halo-columns[data-narrow="6"] > .halo-column { --narrow: 6; }
+}
+:is(.halo-column, .halo-callout) > :first-child { margin-top: 0; }
+:is(.halo-column, .halo-callout, .halo-disclosure) > :last-child { margin-bottom: 0; }

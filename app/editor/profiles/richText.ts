@@ -7,6 +7,7 @@ import TextAlign from '@tiptap/extension-text-align'
 import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 
+import { compositionExtensions, editorStarterKit, insertComposition, insertItems } from '../composition'
 import ImageUpload from '../RichEditorImageUpload'
 import { createEditorProfile } from './merge'
 import type {
@@ -40,12 +41,14 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
   extensions: [
     { key: 'textAlign', create: () => TextAlign.configure({ types: ['heading', 'paragraph'] }) },
     ...tableExtensions,
+    ...compositionExtensions,
     { key: 'imageUpload', create: () => ImageUpload.configure({}) }
   ],
   readOnlyExtensions: [
     {
       key: 'starterKit',
       create: () => StarterKit.configure({
+        ...editorStarterKit,
         horizontalRule: false,
         heading: { levels: [1, 2, 3, 4] },
         link: { openOnClick: false }
@@ -56,9 +59,18 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     { key: 'mention', create: () => Mention.configure({}) },
     { key: 'textAlign', create: () => TextAlign.configure({ types: ['heading', 'paragraph'] }) },
     ...tableExtensions,
+    ...compositionExtensions,
     { key: 'imageUpload', create: createReadOnlyImageUpload }
   ],
-  handlers: [{
+  handlers: [...insertItems.map(({ kind }) => ({
+    key: kind,
+    create: () => ({
+      canExecute: () => true,
+      execute: (editor: Editor) => insertComposition(editor, kind),
+      isActive: (editor: Editor) => editor.isActive(kind),
+      isDisabled: undefined
+    })
+  })), {
     key: 'table',
     create: () => ({
       canExecute: (editor: Editor) => !editor.isActive('table') && editor.can().insertTable(),
@@ -87,7 +99,7 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
         { kind: 'heading', level: 3, icon: 'i-lucide-heading-3', label: 'Heading 3' },
         { kind: 'heading', level: 4, icon: 'i-lucide-heading-4', label: 'Heading 4' }
       ] },
-      { icon: 'i-lucide-list', tooltip: { text: 'Blocks' }, content: { align: 'start' }, items: [
+      { icon: 'i-lucide-list', tooltip: { text: 'Lists and quotes' }, content: { align: 'start' }, items: [
         { kind: 'bulletList', icon: 'i-lucide-list', label: 'Bullet list' },
         { kind: 'orderedList', icon: 'i-lucide-list-ordered', label: 'Numbered list' },
         { kind: 'blockquote', icon: 'i-lucide-text-quote', label: 'Quote' },
@@ -133,6 +145,7 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     ] },
     { key: 'insert', create: () => [
       { type: 'label', label: 'Insert' },
+      ...insertItems,
       { kind: 'table', label: 'Table', icon: 'i-lucide-table' },
       { kind: 'imageUpload', label: 'Image', icon: 'i-lucide-image' },
       { kind: 'horizontalRule', label: 'Horizontal Rule', icon: 'i-lucide-separator-horizontal' }

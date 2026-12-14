@@ -156,7 +156,7 @@ describe('standalone document v2 stylesheet', () => {
   it('serves the pinned transparent v2 artifact without changing the retained v1 route', async () => {
     const root = resolve(import.meta.dirname, '..')
     vi.stubGlobal('useStorage', () => ({
-      getItem: () => readFile(resolve(root, 'server/assets/standalone-document-v2.css'), 'utf8')
+      getItem: (key: string) => readFile(resolve(root, 'server/assets', key), 'utf8')
     }))
     const handler = (await import(`../server/routes/_halo/content/v2/${STANDALONE_DOCUMENT_STYLESHEET_REVISION}.css.get.ts`)).default as Handler
     const request = requestEvent()

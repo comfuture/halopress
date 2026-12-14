@@ -14,8 +14,7 @@ import {
 import {
   pageBlockColors,
   pageBlockVariants,
-  resolvePageBlockForDelivery,
-  validatePageDocumentBlocks
+  resolvePageBlockForDelivery
 } from '../shared/page-blocks'
 import { portableContentFixture } from './fixtures/portable-content'
 import { defaultSiteTheme } from '../shared/site-theme'
@@ -376,12 +375,6 @@ describe('portable authored-content renderer', () => {
     expect(unsupportedIconHtml).toContain('data-halo-block="card"')
     expect(unsupportedIconHtml).not.toContain('data-halo-block-status="malformed"')
     expect(unsupportedIconHtml).not.toContain('i-lucide-user-authored')
-    expect(validatePageDocumentBlocks(unsupportedIcon)).toEqual([
-      expect.objectContaining({ key: 'pageCard', kind: 'malformed' })
-    ])
-    expect(validatePageDocumentBlocks(externalLogo)).toEqual([
-      expect.objectContaining({ key: 'pageLogos', kind: 'malformed' })
-    ])
     const legacyHtml = renderPortablePageDocument(externalLogo, { origin })
     expect(legacyHtml).not.toContain('https://cdn.example/logo.svg')
     expect(legacyHtml).toContain('data-halo-asset-status="unavailable"')

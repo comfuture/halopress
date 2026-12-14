@@ -1,13 +1,8 @@
-import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { h, reactive } from 'vue'
+import { h } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { describe, expect, it } from 'vitest'
 
 import SiteTextNode from '../app/components/site-document/SiteTextNode'
-import { clonePageBlockAttrs } from '../app/editor/page/inspector-state'
-import { commitPageBlockLink, createPageBlockLinkDrafts, movePageBlockLink } from '../app/editor/page/links'
-import { pageBlockRegistry } from '../app/editor/page/registry'
 import { normalizePageContent } from '../server/cms/page-content'
 import {
   AUTHORED_DOCUMENT_MAX_TEXT_LENGTH,
@@ -16,96 +11,6 @@ import {
 import { resolvePageBlock } from '../shared/page-blocks'
 
 describe('page block registry', () => {
-  it('exposes typed link controls for reviewed action-bearing blocks', () => {
-    expect(pageBlockRegistry.byKey.pageHero.fields.some(field => field.type === 'link-list')).toBe(true)
-    expect(pageBlockRegistry.byKey.pageSection.fields.some(field => field.type === 'link-list')).toBe(true)
-    expect(pageBlockRegistry.byKey.pageCTA.fields.some(field => field.type === 'link-list')).toBe(true)
-    expect(pageBlockRegistry.byKey.pageCard.fields.some(field => field.type === 'link-list')).toBe(false)
-  })
-
-  it('commits safe link drafts while preserving curated optional properties', () => {
-    const [draft] = createPageBlockLinkDrafts([{
-      label: 'Old',
-      to: '/old',
-      target: '_blank',
-      icon: 'i-lucide-arrow-right',
-      color: 'primary',
-      unchecked: 'drop me'
-    }])
-    draft!.label = 'Docs'
-    draft!.to = '/docs'
-    draft!.target = '_self'
-
-    expect(commitPageBlockLink([draft!.original], 0, draft!)).toEqual({
-      links: [{
-        label: 'Docs',
-        to: '/docs',
-        icon: 'i-lucide-arrow-right',
-        color: 'primary'
-      }]
-    })
-    expect(commitPageBlockLink([], 0, {
-      label: 'Unsafe',
-      to: 'javascript:alert(1)',
-      target: '_self',
-      original: {}
-    })).toHaveProperty('error')
-  })
-
-  it('moves link drafts without revalidating or discarding incomplete input', () => {
-    const drafts = createPageBlockLinkDrafts([
-      { label: 'First', to: '/first' },
-      { label: 'Second', to: '/second' }
-    ])
-    drafts[0]!.to = 'javascript:in-progress'
-
-    const moved = movePageBlockLink(drafts, [
-      { label: 'First', to: '/first' },
-      { label: 'Second', to: '/second' }
-    ], 0, 1)
-
-    expect(moved?.drafts.map(draft => draft.to)).toEqual(['/second', 'javascript:in-progress'])
-    expect(moved?.links).toEqual([
-      { label: 'Second', to: '/second' },
-      { label: 'First', to: '/first' }
-    ])
-  })
-
-  it('clones reactive inspector state into a detached plain snapshot', () => {
-    const editing = reactive({
-      component: 'pageCard',
-      props: { title: 'Reactive title', links: [{ label: 'Docs', to: '/docs' }] },
-      advanced: { spacing: 'wide' },
-      media: { url: '/assets/example/raw', alt: 'Example' }
-    })
-
-    const snapshot = clonePageBlockAttrs(editing)
-
-    expect(snapshot).toEqual({
-      component: 'pageCard',
-      props: { title: 'Reactive title', links: [{ label: 'Docs', to: '/docs' }] },
-      advanced: { spacing: 'wide' },
-      media: { url: '/assets/example/raw', alt: 'Example' }
-    })
-    expect(snapshot.props).not.toBe(editing.props)
-    expect(snapshot.media).not.toBe(editing.media)
-  })
-
-  it('updates inspector attributes without forcing editor focus or cached node positions', async () => {
-    const root = resolve(import.meta.dirname, '..')
-    const editor = await readFile(resolve(root, 'app/components/PageEditor.vue'), 'utf8')
-    const inspector = await readFile(resolve(root, 'app/components/page-editor/PageBlockInspector.vue'), 'utf8')
-
-    expect(inspector).toContain('@update:model-value="updateLink(index, \'label\', $event)"')
-    expect(inspector).toContain('@update:model-value="updateLink(index, \'to\', $event)"')
-    expect(inspector).toContain('if (samePageBlockAttrs(attrs)) return')
-    expect(inspector).toContain('watch(editing, queueCommit, { deep: true, flush: \'sync\' })')
-    expect(inspector).not.toContain('setTimeout')
-    expect(editor).toContain('editor.commands.updatePageBlockAttributes(attrs)')
-    expect(editor).not.toContain('.focus()')
-    expect(editor).not.toContain('selectedBlock.value.pos')
-  })
-
   it('resolves only code-owned components and strips unchecked properties', () => {
     const resolved = resolvePageBlock({
       component: 'pageCard',
@@ -470,58 +375,7 @@ describe('page document renderer', () => {
     })
   })
 
-  it('preserves unknown blocks at storage validation while rejecting non-documents', () => {
-    const unknown = {
-      type: 'doc',
-      content: [{ type: 'pageBlock', attrs: { component: 'RetiredBlock', props: { legacy: true } } }]
-    }
-    expect(normalizePageContent(unknown)).toEqual(unknown)
+  it('rejects non-documents at storage validation', () => {
     expect(() => normalizePageContent({ type: 'script', content: [] })).toThrow('Page content must be a Tiptap document')
-  })
-
-  it('keeps editor-only selection state outside the shared view and public renderer', async () => {
-    const root = resolve(import.meta.dirname, '..')
-    const view = await readFile(resolve(root, 'app/editor/page/PageBlockView.vue'), 'utf8')
-    const nodeView = await readFile(resolve(root, 'app/editor/page/PageBlockNodeView.vue'), 'utf8')
-    const renderer = await readFile(resolve(root, 'app/components/PageDocumentRenderer.vue'), 'utf8')
-
-    expect(view).not.toContain('selected')
-    expect(view).not.toContain('ring-2')
-    expect(nodeView).toContain('props.selected')
-    expect(nodeView).toContain('<PageBlockView')
-    expect(renderer).toContain('normalizeAuthoredDocument')
-    expect(renderer).toContain('data-site-document-renderer')
-    expect(renderer).toContain('<SiteDocumentNode')
-    expect(renderer).toContain('<PageBlockView')
-    expect(renderer).toContain(':id="node.anchorId"')
-    expect(renderer).not.toContain('v-html')
-    expect(renderer).not.toContain('portable-content')
-    expect(renderer).not.toContain('PageBlockNodeView')
-    expect(renderer).not.toContain('ring-2')
-  })
-
-  it('uses the native renderer for editor preview without a standalone compatibility mode', async () => {
-    const root = resolve(import.meta.dirname, '..')
-    const renderer = await readFile(resolve(root, 'app/components/PageDocumentRenderer.vue'), 'utf8')
-    const editor = await readFile(resolve(root, 'app/components/PageEditor.vue'), 'utf8')
-
-    expect(renderer).not.toContain('isolated')
-    expect(renderer).not.toContain('<iframe')
-    expect(renderer).not.toContain('srcdoc')
-    expect(renderer).not.toContain('v-html')
-    expect(editor).toContain('<PageDocumentRenderer')
-    expect(editor).not.toMatch(/<PageDocumentRenderer[\s\S]{0,200}\sisolated(?:\s|>)/)
-  })
-
-  it('maps rich atomic blocks to code-owned renderers and visible media placeholders', async () => {
-    const root = resolve(import.meta.dirname, '..')
-    const view = await readFile(resolve(root, 'app/editor/page/PageBlockView.vue'), 'utf8')
-    const media = await readFile(resolve(root, 'app/components/page-blocks/PageBlockMedia.vue'), 'utf8')
-
-    expect(view).toContain('resolved.key === \'pageTestimonial\'')
-    expect(view).toContain('resolved.key === \'pageLogos\'')
-    expect(view).toContain('resolved.key === \'pageFAQ\'')
-    expect(media).toContain('data-page-block-media-placeholder')
-    expect(media).toContain('Media required')
   })
 })

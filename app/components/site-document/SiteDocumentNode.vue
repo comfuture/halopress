@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AuthoredDocumentNode } from '~~/shared/authored-document'
+import { compositionTags, isComposition } from '~~/shared/composition'
 import SiteTextNode from './SiteTextNode'
 
 defineOptions({ name: 'SiteDocumentNode' })
@@ -45,6 +46,16 @@ defineProps<{ node: AuthoredDocumentNode }>()
   <h4 v-else-if="node.type === 'heading'" :id="node.id" :data-halo-align="node.textAlign">
     <SiteDocumentNode v-for="(child, index) in node.content" :key="index" :node="child" />
   </h4>
+  <component
+    :is="compositionTags[node.type]"
+    v-else-if="'content' in node && isComposition(node.type)"
+    :class="node.type === 'disclosureTitle' ? undefined : `halo-${node.type}`"
+    :data-tone="node.type === 'callout' ? node.tone : undefined"
+    :data-narrow="node.type === 'columns' ? node.narrow : undefined"
+    :data-ratio="node.type === 'columns' ? node.ratio : undefined"
+  >
+    <SiteDocumentNode v-for="(child, index) in node.content" :key="index" :node="child" />
+  </component>
   <blockquote v-else-if="node.type === 'blockquote'" class="site-document-blockquote">
     <SiteDocumentNode v-for="(child, index) in node.content" :key="index" :node="child" />
   </blockquote>

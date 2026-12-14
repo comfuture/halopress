@@ -4,11 +4,11 @@ import type { Editor } from '@tiptap/vue-3'
 import { VueNodeViewRenderer } from '@tiptap/vue-3'
 import { markRaw } from 'vue'
 
+import { editorStarterKit } from '~/editor/composition'
 import ImageUpload from '~/editor/RichEditorImageUpload'
 import RichEditorImageUploadNode from '~/editor/RichEditorImageUploadNode.vue'
 import { createRichTextProfile } from '~/editor/profiles'
 import type { EditorProfileCustomization } from '~/editor/profiles'
-import RichEditorLinkPopover from './RichEditorLinkPopover.vue'
 
 defineOptions({ inheritAttrs: false })
 
@@ -80,6 +80,7 @@ const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
       v-slot="{ editor }"
       v-model="value"
       content-type="json"
+      :starter-kit="editorStarterKit"
       :extensions="extensions"
       :handlers="editorProfile.handlers"
       :editable="editable"
@@ -88,19 +89,9 @@ const getImageToolbarItems = (editor: Editor): EditorToolbarItem[][] => {
       :ui="{ base: 'min-h-40 px-4 py-3' }"
       v-bind="$attrs"
     >
-      <UEditorToolbar
-        v-if="editable"
-        :editor="editor"
-        :items="editorProfile.toolbarGroups"
-        class="flex-wrap border-b border-muted px-2 py-1"
-      >
-        <template #table>
-          <CmsEditorTableMenu :editor="editor" />
-        </template>
-        <template #link>
-          <RichEditorLinkPopover :editor="editor" auto-open />
-        </template>
-      </UEditorToolbar>
+      <CmsEditorTools v-if="editable" :editor="editor" :profile="editorProfile" class="border-b border-muted" />
+
+      <UEditorSuggestionMenu v-if="editable" :editor="editor" :items="editorProfile.suggestionGroups" :plugin-key="editorProfile.pluginKeys.suggestion" />
 
       <UEditorToolbar
         v-if="editable"

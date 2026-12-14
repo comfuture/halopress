@@ -1,3 +1,4 @@
+import { calloutTone, columnRatio, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
 import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
   isPortablePageAssetPath,
@@ -78,6 +79,7 @@ export type AuthoredPageHeroNode = {
 export type AuthoredDocumentNode =
   | AuthoredTextNode
   | AuthoredContainerNode
+  | { type: CompositionNode, content: AuthoredDocumentNode[], tone?: ReturnType<typeof calloutTone>, ratio?: ReturnType<typeof columnRatio>, narrow?: number | null }
   | { type: StructuredNode, content: AuthoredDocumentNode[], checked?: boolean, colspan?: number, rowspan?: number }
   | AuthoredOrderedListNode
   | AuthoredHeadingNode
@@ -112,7 +114,7 @@ const containerTypes = new Set(['paragraph', 'blockquote', 'bulletList', 'listIt
 const alignments = new Set(['left', 'center', 'right', 'justify'])
 const inlineNodeTypes = new Set(['text', 'hardBreak', 'image', 'mention'])
 
-type AuthoredNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode
+type AuthoredNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode | CompositionNode
 
 class AuthoredNormalizationBudgetError extends Error {}
 
@@ -352,6 +354,15 @@ function normalizeNode(
       return contextualFallbackNode(type, nodeContext)
     }
     if (!acceptsChild(nodeContext, type)) return contextualFallbackNode(type, nodeContext)
+    if (isComposition(type)) {
+      if (!validComposition(type, node.content, nodeContext)) return contextualFallbackNode(type, nodeContext)
+      const content = Array.isArray(node.content)
+        ? node.content.map((child: unknown) => normalizeNode(child, context, depth + 1, false, type === 'disclosureTitle' ? 'inline' : type))
+        : []
+      if (type === 'callout') return { type, tone: calloutTone(node.attrs?.tone), content }
+      if (type === 'columns') return { type, ratio: columnRatio(node.attrs?.ratio), narrow: narrowColumns(node.attrs?.narrow, content.length), content }
+      return { type, content }
+    }
     if (isStructuredNode(type)) {
       if ((type === 'table' || type === 'taskList') && !validStructure(type, node.content)) {
         return contextualFallbackNode(type, nodeContext)

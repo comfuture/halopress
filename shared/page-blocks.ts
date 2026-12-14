@@ -18,13 +18,6 @@ export type StoredPageBlockAttrs = {
   media?: unknown
 }
 
-export type PageBlockValidationIssue = {
-  index: number
-  key: string
-  kind: 'unknown' | 'malformed'
-  message: string
-}
-
 export const pageBlockIconKeys = [
   'i-lucide-arrow-right',
   'i-lucide-badge-check',
@@ -152,47 +145,6 @@ const faqProps = z.object({
   items: z.array(faqItem).max(12).optional()
 })
 
-const heroPatternProps = z.object({
-  headline: text.optional(),
-  title: text.optional(),
-  description: description.optional(),
-  orientation: orientation.optional(),
-  reverse: z.boolean().optional(),
-  links: z.array(link.strict()).max(12).optional()
-}).strict()
-
-const sectionPatternProps = z.object({
-  headline: text.optional(),
-  title: text.optional(),
-  description: description.optional(),
-  icon: icon.optional(),
-  orientation: orientation.optional(),
-  reverse: z.boolean().optional(),
-  features: z.array(feature.strict()).max(6).optional(),
-  links: z.array(link.strict()).max(12).optional()
-}).strict()
-
-const logosPatternProps = z.object({
-  title: text.optional(),
-  items: z.array(logoItem.strict()).max(12).optional()
-}).strict()
-
-const faqPatternProps = z.object({
-  headline: text.optional(),
-  title: text.optional(),
-  description: description.optional(),
-  items: z.array(faqItem.strict()).max(12).optional()
-}).strict()
-
-const ctaPatternProps = z.object({
-  title: text.optional(),
-  description: description.optional(),
-  orientation: orientation.optional(),
-  reverse: z.boolean().optional(),
-  variant: variant.optional(),
-  links: z.array(link.strict()).max(12).optional()
-}).strict()
-
 const cardProps = z.object({
   icon: icon.optional(),
   title: text.optional(),
@@ -225,59 +177,36 @@ const media = z.object({
   requiredAction: z.string().max(500).optional()
 })
 
-function hasPortableAssetPaths(
-  key: PageBlockComponentKey,
-  props: Record<string, unknown>,
-  blockMedia: z.infer<typeof media>
-) {
-  if (blockMedia.url && !isPortablePageAssetPath(blockMedia.url)) return false
-  if (key !== 'pageLogos') return true
-  return (Array.isArray(props.items) ? props.items : []).every((candidate) => {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return false
-    const src = (candidate as Record<string, unknown>).src
-    return typeof src !== 'string' || isPortablePageAssetPath(src)
-  })
-}
-
 const definitions = {
   pageHero: {
     defaultProps: { title: 'New Hero', description: '' },
-    propsSchema: heroProps,
-    patternPropsSchema: heroPatternProps
+    propsSchema: heroProps
   },
   pageCard: {
     defaultProps: { title: 'New Card', description: '' },
-    propsSchema: cardProps,
-    patternPropsSchema: cardProps.strict()
+    propsSchema: cardProps
   },
   pageSection: {
     defaultProps: { title: 'New Section', description: '' },
-    propsSchema: sectionProps,
-    patternPropsSchema: sectionPatternProps
+    propsSchema: sectionProps
   },
   pageTestimonial: {
     defaultProps: { quote: '[Add a customer quote]', author: '[Add the customer name]' },
-    propsSchema: testimonialProps,
-    patternPropsSchema: testimonialProps.strict()
+    propsSchema: testimonialProps
   },
   pageLogos: {
     defaultProps: { title: 'Trusted by teams like yours', items: [] },
-    propsSchema: logosProps,
-    patternPropsSchema: logosPatternProps
+    propsSchema: logosProps
   },
   pageFAQ: {
     defaultProps: { title: 'Frequently asked questions', items: [] },
-    propsSchema: faqProps,
-    patternPropsSchema: faqPatternProps
+    propsSchema: faqProps
   },
   pageCTA: {
     defaultProps: { title: 'New CTA', description: '', variant: 'outline' },
-    propsSchema: ctaProps,
-    patternPropsSchema: ctaPatternProps
+    propsSchema: ctaProps
   }
 } as const
-
-export const pageBlockDefinitions = definitions
 
 export type ResolvedPageBlock =
   | {
@@ -407,63 +336,4 @@ export function resolvePageBlock(attrs: unknown): ResolvedPageBlock {
 
 export function resolvePageBlockForDelivery(attrs: unknown): ResolvedPageBlock {
   return normalizedBlockInput(attrs, true) as ResolvedPageBlock
-}
-
-export function isValidCuratedPageBlockAttrs(attrs: StoredPageBlockAttrs) {
-  const allowedAttrs = new Set(['component', 'props', 'advanced', 'media'])
-  if (Object.keys(attrs).some(key => !allowedAttrs.has(key))) return false
-  const key = typeof attrs.component === 'string' ? attrs.component : ''
-  if (!isPageBlockComponentKey(key)) return false
-  if (!attrs.props || typeof attrs.props !== 'object' || Array.isArray(attrs.props)) return false
-  if (attrs.advanced !== undefined) {
-    if (!attrs.advanced || typeof attrs.advanced !== 'object' || Array.isArray(attrs.advanced)) return false
-    if (Object.keys(attrs.advanced as Record<string, unknown>).length) return false
-  }
-  const rawMedia = attrs.media ?? {}
-  if (!rawMedia || typeof rawMedia !== 'object' || Array.isArray(rawMedia)) return false
-  const parsedProps = definitions[key].patternPropsSchema.safeParse(attrs.props)
-  const parsedMedia = media.strict().safeParse(rawMedia)
-  return parsedProps.success
-    && parsedMedia.success
-    && hasPortableAssetPaths(key, parsedProps.data as Record<string, unknown>, parsedMedia.data)
-}
-
-export function validatePageDocumentBlocks(
-  value: unknown,
-  options: { allowUnknown?: boolean } = {}
-): PageBlockValidationIssue[] {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return []
-  const content = (value as Record<string, unknown>).content
-  if (!Array.isArray(content)) return []
-
-  const issues: PageBlockValidationIssue[] = []
-  content.forEach((candidate, index) => {
-    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return
-    const node = candidate as Record<string, unknown>
-    if (node.type !== 'pageBlock') return
-    const attrs = node.attrs && typeof node.attrs === 'object' && !Array.isArray(node.attrs)
-      ? node.attrs as StoredPageBlockAttrs
-      : {}
-    const resolved = resolvePageBlock(attrs)
-    if (resolved.status === 'known') {
-      if (hasPortableAssetPaths(resolved.key, resolved.props, resolved.media)) return
-      issues.push({
-        index,
-        key: resolved.key,
-        kind: 'malformed',
-        message: `Block ${index + 1} (${resolved.key}) must use site-owned /assets/:id/raw media paths.`
-      })
-      return
-    }
-    if (resolved.status === 'unknown' && options.allowUnknown) return
-    issues.push({
-      index,
-      key: resolved.key,
-      kind: resolved.status,
-      message: resolved.status === 'unknown'
-        ? `Block ${index + 1} uses an unsupported component${resolved.key ? ` (${resolved.key})` : ''}.`
-        : `Block ${index + 1}${resolved.key ? ` (${resolved.key})` : ''} has invalid properties.`
-    })
-  })
-  return issues
 }

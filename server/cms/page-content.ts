@@ -1,9 +1,5 @@
 import { badRequest } from '../utils/http'
-import { validatePageDocumentBlocks } from '~~/shared/page-blocks'
-import {
-  validatePageDocumentForPublication,
-  validatePageDocumentHeroes
-} from '../../app/editor/page/validation'
+import { pageValidationError } from '../../app/editor/page/validation'
 
 export const emptyPageDocument = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -39,15 +35,10 @@ export function normalizePageContent(
   if (document.type !== 'doc') throw badRequest('Page content must be a Tiptap document')
   if (document.content !== undefined && !Array.isArray(document.content)) throw badRequest('Invalid page content')
 
-  if (options.mode === 'publish') {
-    const issues = validatePageDocumentForPublication(document)
-    if (issues.length) throw badRequest(issues[0]!.message)
-  } else {
-    const issues = validatePageDocumentBlocks(document, { allowUnknown: true })
-    if (issues.length) throw badRequest(issues[0]!.message)
-    const heroIssues = validatePageDocumentHeroes(document, { allowImageUpload: true })
-    if (heroIssues.length) throw badRequest(heroIssues[0]!.message)
-  }
+  if (!document.content?.length) return structuredClone(emptyPageDocument)
+
+  const error = pageValidationError(document, options.mode === 'publish')
+  if (error) throw badRequest(error)
 
   return document
 }

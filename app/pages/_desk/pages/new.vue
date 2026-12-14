@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { BreadcrumbItem } from '@nuxt/ui'
 import type { JSONContent } from '@tiptap/vue-3'
-import { validatePageDocumentBlocks } from '~~/shared/page-blocks'
-import { buildPageDocumentFromPattern } from '~~/shared/page-patterns'
 import { derivePublicSeoTitle } from '~~/shared/public-seo'
 import PageEditor from '~/components/PageEditor.vue'
-import { validatePageDocumentForPublication } from '~/editor/page/validation'
+import { pageValidationError } from '~/editor/page/validation'
 
 definePageMeta({
   layout: 'desk'
@@ -39,7 +37,6 @@ function publicMetadataPayload() {
     }
   }
 }
-const starter = useRoute().query.template === 'starter'
 
 function buildSnapshot() {
   return {
@@ -55,11 +52,9 @@ const { action, isDirty, create } = useCreateDocument({
   destination: '/_desk/pages',
   snapshot: buildSnapshot
 })
-if (starter) state.content = buildPageDocumentFromPattern('starter-page')
-const draftValidationIssues = computed(() => validatePageDocumentBlocks(state.content, { allowUnknown: true }))
-const publishValidationIssues = computed(() => validatePageDocumentForPublication(state.content))
-const canSaveDraft = computed(() => !action.value && isDirty.value && !draftValidationIssues.value.length)
-const canPublish = computed(() => !action.value && isDirty.value && !publishValidationIssues.value.length)
+const validationMessage = computed(() => pageValidationError(state.content, true))
+const canSaveDraft = computed(() => !action.value && isDirty.value)
+const canPublish = computed(() => !action.value && isDirty.value && !validationMessage.value)
 </script>
 
 <template>
@@ -98,7 +93,7 @@ const canPublish = computed(() => !action.value && isDirty.value && !publishVali
           v-model:description="state.description"
           v-model:social-image-asset-id="state.socialImageAssetId"
           v-model:layout-id="state.layoutId"
-          :page-validation-message="publishValidationIssues[0]?.message"
+          :page-validation-message="validationMessage"
           class="min-h-0 flex-1"
         />
       </div>

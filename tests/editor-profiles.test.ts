@@ -3,9 +3,7 @@ import { generateHTML } from '@tiptap/html/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  createPageProfile,
   createRichTextProfile,
-  getPageToolbarGroups,
   mergeNamedContributions
 } from '../app/editor/profiles'
 
@@ -75,47 +73,6 @@ describe('richText and page profiles', () => {
     const imageUpload = profile.extensions.find(extension => extension.name === 'imageUpload')
     expect(imageUpload?.config.addNodeView).toBeUndefined()
     expect(imageUpload?.config.addCommands).toBeUndefined()
-  })
-
-  it('does not expose rich-text transforms for atomic page blocks', () => {
-    const page = createPageProfile()
-    const context = { editor: {} as any, pos: 0 }
-    const pageBlockItems = page.quickMenuGroups
-      .flatMap(create => create({ ...context, node: { type: 'pageBlock' } }))
-      .flat()
-    const pageHeroItems = page.quickMenuGroups
-      .flatMap(create => create({ ...context, node: { type: 'pageHero' } }))
-      .flat()
-    const paragraphItems = page.quickMenuGroups
-      .flatMap(create => create({ ...context, node: { type: 'paragraph' } }))
-      .flat()
-
-    expect(pageBlockItems.map(item => item.label)).not.toContain('Turn into')
-    expect(pageBlockItems.map(item => item.label)).not.toContain('Reset formatting')
-    expect(pageHeroItems.map(item => item.label)).not.toContain('Turn into')
-    expect(pageHeroItems.map(item => item.label)).not.toContain('Reset formatting')
-    expect(pageBlockItems.map(item => item.label)).toEqual(expect.arrayContaining([
-      'Duplicate', 'Copy to clipboard', 'Move up', 'Move down', 'Delete'
-    ]))
-    expect(paragraphItems.map(item => item.label)).toEqual(expect.arrayContaining([
-      'Turn into', 'Reset formatting'
-    ]))
-  })
-
-  it('keeps the full toolbar visible but disables non-history controls for atomic page blocks', () => {
-    const page = createPageProfile()
-    const pageBlockGroups = getPageToolbarGroups(page.toolbarGroups, 'pageBlock')
-    const paragraphGroups = getPageToolbarGroups(page.toolbarGroups, 'paragraph')
-    const pageBlockItems = pageBlockGroups.flat()
-
-    expect(pageBlockGroups.map(group => group.length)).toEqual(page.toolbarGroups.map(group => group.length))
-    expect(pageBlockItems[0]).toMatchObject({ kind: 'undo' })
-    expect(pageBlockItems[1]).toMatchObject({ kind: 'redo' })
-    expect(pageBlockItems.slice(2).every(item => item.disabled === true && !('kind' in item))).toBe(true)
-    const headingMenu = pageBlockItems[2] as any
-    expect(headingMenu.items.every((item: any) => item.disabled === true && !('kind' in item))).toBe(true)
-    expect(paragraphGroups).toBe(page.toolbarGroups)
-    expect(paragraphGroups.flat().some(item => !item.disabled && 'kind' in item && item.kind === 'mark')).toBe(true)
   })
 
   it('supports named customization without changing the component implementation', () => {

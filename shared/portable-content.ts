@@ -1,3 +1,4 @@
+import { calloutTone, columnRatio, compositionTags, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
 import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
   hasUnsafePortableUrlCharacters,
@@ -494,7 +495,7 @@ function writeRichTextMarks(
   for (const closing of closings) writer.push(closing)
 }
 
-type PortableNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode
+type PortableNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode | CompositionNode
 
 type RichTextWriteOptions = {
   standaloneV2: boolean
@@ -566,6 +567,24 @@ function writeRichTextNode(
     }
   }
 
+  if (isComposition(type)) {
+    if (!options.standaloneV2 || !validComposition(type, node.content, options.context)) {
+      writeRichTextFallback(writer, options.context)
+      return
+    }
+    const tag = compositionTags[type]
+    writer.push(`<${tag}`)
+    if (type !== 'disclosureTitle') writer.attribute('class', `halo-${type}`)
+    if (type === 'columns') {
+      writer.attribute('data-ratio', columnRatio(node.attrs?.ratio))
+      writer.attribute('data-narrow', narrowColumns(node.attrs?.narrow, node.content.length) ?? undefined)
+    }
+    if (type === 'callout') writer.attribute('data-tone', calloutTone(node.attrs?.tone))
+    writer.push('>')
+    writeRichTextChildren(writer, node, origin, depth, options, type === 'disclosureTitle' ? 'inline' : type)
+    writer.push(`</${tag}>`)
+    return
+  }
   if (isStructuredNode(type)) {
     if (!options.standaloneV2 || !acceptsChild(options.context, type)
       || ((type === 'table' || type === 'taskList') && !validStructure(type, node.content))) {
