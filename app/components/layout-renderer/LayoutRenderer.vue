@@ -181,6 +181,7 @@ useHead(() => ({
             <UNavigationMenu
               v-if="menuItems(view.element).length"
               :items="menuItems(view.element)"
+              :ui="view.element.props.orientation === 'horizontal' ? { list: 'flex-wrap', item: 'py-0.5', linkLabel: 'whitespace-normal break-words' } : {}"
               :orientation="view.element.props.orientation"
             />
             <span v-else data-layout-element-empty aria-hidden="true" />

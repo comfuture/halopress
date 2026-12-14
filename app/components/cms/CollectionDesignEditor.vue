@@ -24,6 +24,18 @@ const design = computed(() => ({
 }))
 const override = computed(() => settings.value.overrides.find(item => item.fieldId === target.value?.fieldId && item.value === target.value?.option))
 const href = computed(() => collectionHref(props.schemaKey, target.value ? { [target.value.key]: [target.value.option] } : {}))
+const sectionDestination = computed(() => ({
+  path: '/_desk/pages/new',
+  query: {
+    collection: props.schemaKey,
+    field: target.value?.fieldId,
+    option: target.value?.option,
+    heading: design.value.heading || target.value?.label || props.schemaKey,
+    display: design.value.template === 'catalog-grid' ? 'cards' : design.value.template,
+    order: design.value.order,
+    limit: Math.min(24, design.value.pageSize ?? 20)
+  }
+}))
 const wide = ref(true)
 const preview = ref(false)
 const { data, pending, error, execute } = useFetch<CollectionFeed>(() => '/api/delivery/collection' + href.value, { immediate: false, watch: false })
@@ -85,9 +97,10 @@ watch(href, () => {
       <USwitch label="Date" :model-value="design.date === true" @update:model-value="change({ date: $event })" />
       <UButton v-if="override" variant="link" @click="change()">Use shared design</UButton>
     </div>
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <UButton color="neutral" variant="outline" size="sm" @click="togglePreview">{{ preview ? 'Hide preview' : 'Preview' }}</UButton>
       <UButton v-if="preview" color="neutral" variant="ghost" size="sm" @click="wide = !wide">{{ wide ? 'Mobile' : 'Desktop' }}</UButton>
+      <UButton :to="sectionDestination" target="_blank" icon="i-lucide-file-plus" color="neutral" variant="ghost" size="sm">Create section from this list</UButton>
       <a class="truncate text-sm text-muted underline" :href="href" target="_blank" rel="noopener noreferrer">{{ href }}</a>
     </div>
     <div v-if="preview" class="mx-auto border-y border-default py-6" :class="wide ? 'w-full' : 'max-w-[390px]'">
