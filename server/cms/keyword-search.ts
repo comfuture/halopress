@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { KEYWORD_SEARCH_CONTRACT_VERSION, KEYWORD_SEARCH_MAX_FILTERS } from '../../shared/keyword-search'
 import type { KeywordSearchRequest, KeywordSearchResponse } from '../../shared/keyword-search'
@@ -40,9 +41,32 @@ export async function searchPublishedContent(
   request: KeywordSearchRequest,
   access: { roleKey: string, admin: boolean }
 ): Promise<KeywordSearchResponse> {
+  if (!request.query.trim()) return { contractVersion: 2, items: [], nextCursor: null }
+  const { items, nextCursor } = await queryPublishedRows(db, request, access)
+  return {
+    contractVersion: 2,
+    items: items.map(({ updatedAt: _updatedAt, ...item }) => item),
+    nextCursor
+  }
+}
+
+// The public collection shares the published projection and term/filter predicates.
+// Pagination is bidirectional and scoped to the exact normalized selection.
+export async function listPublishedCollection(
+  db: KeywordSearchDatabase, request: KeywordSearchRequest, order: 'asc' | 'desc'
+) {
+  const scope = createHash('sha256').update(JSON.stringify({ ...request, cursor: null, order })).digest('hex')
+  return queryPublishedRows(db, request, { admin: false, roleKey: 'anonymous' }, { scope, order })
+}
+
+async function queryPublishedRows(
+  db: KeywordSearchDatabase,
+  request: KeywordSearchRequest,
+  access: { roleKey: string, admin: boolean },
+  collection?: { scope: string, order: 'asc' | 'desc' }
+) {
   const terms = [...new Set(request.query.split(' ').filter(Boolean))]
   if (terms.length > 8) throw badRequest('Use at most 8 search terms')
-  if (!terms.length) return { contractVersion: 2, items: [], nextCursor: null }
   const params: unknown[] = [access.admin ? 1 : 0, access.roleKey]
   const where = [
     'listing.projection_scope = \'published\'',
@@ -59,7 +83,11 @@ export async function searchPublishedContent(
     where.push(`listing.schema_key IN (${request.schemaKeys.map(() => '?').join(',')})`)
     params.push(...request.schemaKeys)
   }
-  where.push(`(${terms.map(() => 'instr(lower(coalesce(listing.title, \'\') || \' \' || coalesce(listing.description, \'\')), lower(?)) > 0').join(request.operator === 'any' ? ' OR ' : ' AND ')})`)
+  if (collection && request.schemaKeys[0] === 'p') {
+    where.push('NOT EXISTS (SELECT 1 FROM page WHERE page.id = listing.content_id)')
+  }
+  if (collection) where.push('document.status != \'deleted\' AND document.schema_key = listing.schema_key')
+  if (terms.length) where.push(`(${terms.map(() => 'instr(lower(coalesce(listing.title, \'\') || \' \' || coalesce(listing.description, \'\')), lower(?)) > 0').join(request.operator === 'any' ? ' OR ' : ' AND ')})`)
   params.push(...terms)
   for (const filter of request.filters) {
     // Configuration and data use stable field IDs. A disabled/deleted field
@@ -98,6 +126,7 @@ export async function searchPublishedContent(
     }
     where.push(`EXISTS (SELECT 1 FROM search_config config JOIN content_search_data data ON ${conditions.join(' AND ')})`)
   }
+  let reverse = false
   if (request.cursor) {
     let cursor: unknown
     try {
@@ -105,12 +134,18 @@ export async function searchPublishedContent(
     } catch {
       throw badRequest('Invalid search cursor')
     }
-    if (!Array.isArray(cursor) || cursor.length !== 2 || !Number.isSafeInteger(cursor[0]) || typeof cursor[1] !== 'string' || !cursor[1] || cursor[1].length > 128) {
+    if (!Array.isArray(cursor) || cursor.length !== (collection ? 4 : 2) || !Number.isSafeInteger(cursor[0]) || typeof cursor[1] !== 'string' || !cursor[1] || cursor[1].length > 128) {
       throw badRequest('Invalid search cursor')
     }
-    where.push('(listing.updated_at < ? OR (listing.updated_at = ? AND listing.content_id < ?))')
+    if (collection) {
+      if (cursor[2] !== collection.scope || typeof cursor[3] !== 'boolean') throw badRequest('Cursor belongs to another collection')
+      reverse = cursor[3]
+    }
+    const op = (collection?.order === 'asc') !== reverse ? '>' : '<'
+    where.push(`(listing.updated_at ${op} ? OR (listing.updated_at = ? AND listing.content_id ${op} ?))`)
     params.push(cursor[0], cursor[0], cursor[1])
   }
+  const direction = (collection?.order === 'asc') !== reverse ? 'ASC' : 'DESC'
   params.push(request.limit + 1)
   const { results = [] } = await db.prepare(`
     SELECT listing.content_id AS id, listing.schema_key AS schemaKey,
@@ -124,20 +159,28 @@ export async function searchPublishedContent(
     LEFT JOIN public_route route ON route.document_kind = 'content'
       AND route.document_id = listing.content_id AND route.route_kind = 'canonical'
     WHERE ${where.join(' AND ')}
-    ORDER BY listing.updated_at DESC, listing.content_id DESC
+    ORDER BY listing.updated_at ${direction}, listing.content_id ${direction}
     LIMIT ?
   `).bind(...params).all<{
     id: string, schemaKey: string, schemaVersion: number, title: string | null,
     description: string | null, image: string | null, publicPath: string | null, updatedAt: number
   }>()
   const rows = results.slice(0, request.limit)
-  const last = rows.at(-1)
+  if (reverse) rows.reverse()
+  function cursorFor(row: typeof rows[number] | undefined, previous: boolean) {
+    if (!row) return null
+    const available = previous === reverse ? results.length > request.limit : Boolean(request.cursor)
+    if (!available) return null
+    return JSON.stringify(collection
+      ? [row.updatedAt, row.id, collection.scope, previous]
+      : [row.updatedAt, row.id])
+  }
   return {
-    contractVersion: 2,
-    items: rows.map(({ publicPath, updatedAt: _updatedAt, ...item }) => ({
+    items: rows.map(({ publicPath, ...item }) => ({
       ...item,
       to: publicPath ?? `/${encodeURIComponent(item.schemaKey)}/${encodeURIComponent(item.id)}`
     })),
-    nextCursor: results.length > request.limit && last ? JSON.stringify([last.updatedAt, last.id]) : null
+    nextCursor: cursorFor(rows.at(-1), false),
+    previousCursor: cursorFor(rows[0], true)
   }
 }

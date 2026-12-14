@@ -129,6 +129,7 @@ export function compileSchemaPresentation(ast: SchemaAst, schemaVersion: number)
     schemaVersion,
     preset: config.preset,
     collectionTemplate: config.collectionTemplate,
+    ...(config.collectionDesigns && { collectionDesigns: config.collectionDesigns }),
     detailTemplate: config.detailTemplate,
     layoutId: config.layoutId,
     slugFieldId: config.slugFieldId,

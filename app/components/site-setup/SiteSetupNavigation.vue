@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GLOBAL_SITE_MENU_ID, SITE_MENU_MAX_ITEMS, isSiteMenuStaticItem, siteMenuDocumentSchema, siteMenuLeafSchema, type SiteMenuDocument } from '~~/shared/site-menu'
+import { isSiteMenuDynamicItem, SITE_MENU_MAX_CHILDREN, type SiteMenuSource, GLOBAL_SITE_MENU_ID, SITE_MENU_MAX_ITEMS, isSiteMenuStaticItem, siteMenuDocumentSchema, siteMenuLeafSchema, type SiteMenuDocument } from '~~/shared/site-menu'
 import { menuDestinationChoices, menuDestinationValue, menuItemDestinationLabel } from '~/utils/site-setup'
 
 const props = withDefaults(defineProps<{ menuId?: string }>(), { menuId: GLOBAL_SITE_MENU_ID })
@@ -12,6 +12,30 @@ const working = ref<SiteMenuDocument>({ version: 1, items: [] })
 const baseline = ref('')
 const initialized = ref(false)
 const selectedDestination = ref<string>()
+const grouping = ref<Extract<SiteMenuSource, { type: 'fieldOptions' }>>()
+const parent = ref('')
+const parentItems = computed(() => [
+  { label: 'Top level', value: 'root' },
+  ...working.value.items.filter(isSiteMenuStaticItem).map(item => ({ label: item.label, value: 'child:' + item.id }))
+])
+const targetParent = computed(() => working.value.items.filter(isSiteMenuStaticItem).find(item => 'child:' + item.id === parent.value))
+const groupCapacity = computed(() => targetParent.value
+  ? SITE_MENU_MAX_CHILDREN - targetParent.value.children.length
+  : SITE_MENU_MAX_ITEMS - working.value.items.length)
+function startGroup() {
+  const draft = createSiteMenuItemDraft('fieldOptions', crypto.randomUUID(), options.value)
+  if (!isSiteMenuDynamicItem(draft) || draft.source.type !== 'fieldOptions') return
+  grouping.value = draft.source
+  if (!grouping.value.schemaKey) grouping.value.schemaKey = options.value?.schemas[0]?.schemaKey ?? ''
+  parent.value = 'root'
+}
+function addGroup() {
+  if (!grouping.value || !groupCapacity.value) return
+  const destination = targetParent.value?.children ?? working.value.items
+  destination.push({ kind: 'dynamic', id: crypto.randomUUID(), source: grouping.value })
+  grouping.value = undefined
+  announcement.value = 'Field links added.'
+}
 const external = reactive({ label: '', url: '' })
 const message = ref('')
 const announcement = ref('')
@@ -24,6 +48,7 @@ watch(dirty, value => emit('dirty', value))
 watch(saving, value => emit('busy', value))
 
 function reset() {
+  grouping.value = undefined
   if (!menu.value) return
   working.value = structuredClone(menu.value.document)
   baseline.value = JSON.stringify(working.value)
@@ -88,7 +113,7 @@ async function save() {
     emit('saved')
     toast.add({ title: 'Navigation saved', color: 'success' })
   } catch (error: any) {
-    message.value = error?.data?.statusMessage || 'Navigation could not be saved. Your changes are still here. Try again.'
+    message.value = error?.data?.data?.issues?.[0]?.message || error?.data?.statusMessage || 'Navigation could not be saved. Your changes are still here. Try again.'
   }
 }
 </script>
@@ -104,6 +129,17 @@ async function save() {
       <UFormField label="Add a page or collection">
         <USelectMenu v-model="selectedDestination" :items="choices" value-key="value" :search-input="{ placeholder: 'Search pages and collections…' }" placeholder="Choose from your CMS…" icon="i-lucide-plus" :loading="optionsPending" :disabled="disabled || full || Boolean(optionsError)" class="w-full" @update:model-value="addDestination" />
       </UFormField>
+      <UButton v-if="!grouping" variant="outline" color="neutral" icon="i-lucide-list-filter" :disabled="disabled || !options?.schemas.length" @click="startGroup">Group by field</UButton>
+      <section v-else class="space-y-3 border-y border-default py-3">
+        <SiteMenuFieldOptions v-model="grouping" :options="options" :capacity="groupCapacity" />
+        <UFormField label="Placement">
+          <USelect v-model="parent" :items="parentItems" class="w-full" />
+        </UFormField>
+        <div class="flex gap-2">
+          <UButton :disabled="!grouping.fieldId || !groupCapacity || disabled" @click="addGroup">Add links</UButton>
+          <UButton variant="ghost" color="neutral" @click="grouping = undefined">Cancel</UButton>
+        </div>
+      </section>
       <UAlert v-if="optionsError" title="CMS destinations could not be loaded" color="error" variant="subtle"><template #actions><UButton color="neutral" variant="outline" @click="refreshOptions()">Try again</UButton></template></UAlert>
       <p v-if="options && !options.schemas.length && !options.pages.length" class="text-sm text-muted">Publish a <NuxtLink to="/_desk/pages" class="text-primary underline">page</NuxtLink> or make a collection public to add it here.</p>
       <div v-if="!working.items.length" class="border-y border-dashed border-default py-5 text-center">
@@ -126,6 +162,19 @@ async function save() {
             <UButton icon="i-lucide-arrow-down" color="neutral" variant="ghost" :aria-label="`Move link ${index + 1} down`" :disabled="disabled || index === working.items.length - 1" @click="move(index, 1)" />
             <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="`Remove link ${index + 1}`" :disabled="disabled" @click="working.items.splice(index, 1)" />
           </div>
+          <details v-if="isSiteMenuDynamicItem(item) && item.source.type === 'fieldOptions'" class="w-full">
+            <summary class="cursor-pointer text-sm text-muted">Edit field links</summary>
+            <SiteMenuFieldOptions v-model="item.source" :options="options" class="mt-2" />
+          </details>
+          <template v-if="isSiteMenuStaticItem(item)">
+            <template v-for="(child, childIndex) in item.children" :key="child.id">
+              <details v-if="isSiteMenuDynamicItem(child) && child.source.type === 'fieldOptions'" class="w-full border-l border-default pl-3">
+                <summary class="cursor-pointer text-sm text-muted">Edit grouped sublinks</summary>
+                <SiteMenuFieldOptions v-model="child.source" :options="options" class="mt-2" />
+                <UButton variant="link" color="error" size="sm" @click="item.children.splice(childIndex, 1)">Remove sublinks</UButton>
+              </details>
+            </template>
+          </template>
         </li>
       </ol>
       <p v-if="full" class="text-sm text-muted">All {{ SITE_MENU_MAX_ITEMS }} navigation positions are in use. Use submenus in the advanced editor for more links.</p>

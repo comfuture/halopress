@@ -130,6 +130,15 @@ export const siteMenuPageScopeSchema = z.discriminatedUnion('type', [
 export const siteMenuSourceSchema = z.discriminatedUnion('type', [
   z.object({
     version: z.literal(1),
+    type: z.literal('fieldOptions'),
+    schemaKey: siteMenuSchemaKeySchema,
+    fieldId: siteMenuFieldIdSchema,
+    values: z.array(z.string().min(1).max(256)).min(1).max(SITE_MENU_MAX_SOURCE_RESULTS).optional(),
+    icon: z.enum(SITE_MENU_ICONS).optional(),
+    badge: siteMenuBadgeSchema.optional()
+  }).strict(),
+  z.object({
+    version: z.literal(1),
     type: z.literal('schemaQuery'),
     schemaKey: siteMenuSchemaKeySchema,
     filters: z.array(siteMenuSchemaFilterSchema).max(SITE_MENU_MAX_SOURCE_FILTERS).default([]),

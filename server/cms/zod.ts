@@ -1,3 +1,4 @@
+import { collectionDesigns } from '../../shared/collection-design'
 import { z } from 'zod'
 
 import { layoutIdSchema } from '../../shared/site-layout'
@@ -45,7 +46,8 @@ const fieldRendererKey = z.enum([
 const presentationConfig = z.object({
   contractVersion: z.literal(1),
   preset: z.enum(['generic', 'article', 'catalog']),
-  collectionTemplate: z.enum(['list', 'cards', 'catalog-grid']),
+  collectionDesigns: collectionDesigns.optional(),
+  collectionTemplate: z.enum(['list', 'cards', 'catalog-grid', 'blog']),
   detailTemplate: z.enum(['document', 'article', 'catalog']),
   // Editors use null while clearing the selector. Normalize that wire value
   // back to the optional published SchemaPresentationConfig property.

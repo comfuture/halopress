@@ -504,6 +504,41 @@ describe('dynamic Menu D1 execution gate', () => {
 })
 
 describe('public dynamic Site menu resolution', () => {
+  it('expands published enum options in order with no records or per-option public routes', async () => {
+    const fixture = await createTestSqliteDb()
+    dbState.current = fixture.db
+    try {
+      await runMigrations(fixture.db)
+      await seedArticleSchema(fixture.db)
+      const now = new Date()
+      await fixture.db.insert(publicRoute).values({
+        documentKind: 'schema', documentId: 'article', schemaKey: 'article', path: '/article',
+        routeKind: 'canonical', createdAt: now, updatedAt: now
+      })
+      const { resolvePublicMenuDocument } = await import('../server/utils/site-menus')
+      const { validateSiteMenuDynamicSources } = await import('../server/utils/site-menu-sources')
+      const source = { version: 1, type: 'fieldOptions', schemaKey: 'article', fieldId: 'category-field' } as const
+      const all = dynamicDocument(source)
+      expect(await validateSiteMenuDynamicSources(fixture.db, all)).toEqual([])
+      const resolved = await resolvePublicMenuDocument(publicEvent(), all, context())
+      expect(resolved.document.items.map(item => [item.label, item.to])).toEqual([
+        ['News', '/article?category=news'], ['Guide', '/article?category=guide']
+      ])
+      const subset = dynamicDocument({ ...source, values: ['guide'] })
+      const nested = siteMenuDocumentSchema.parse({ version: 1, items: [{
+        id: 'parent', label: 'News', destination: { type: 'home' }, children: subset.items
+      }] })
+      expect((await resolvePublicMenuDocument(publicEvent(), nested, context())).document.items[0]?.children)
+        .toMatchObject([{ label: 'Guide', to: '/article?category=guide' }])
+      const broken = dynamicDocument({ ...source, values: ['removed'] })
+      expect(await validateSiteMenuDynamicSources(fixture.db, broken)).toHaveLength(1)
+      await fixture.db.update(schemaRole).set({ canRead: false })
+      expect((await resolvePublicMenuDocument(publicEvent(), all, context())).document.items).toEqual([])
+    } finally {
+      fixture.close()
+    }
+  })
+
   it('validates exact active Schema fields at save and resolves deterministic public exact/exact-set results', async () => {
     const fixture = await createTestSqliteDb()
     dbState.current = fixture.db

@@ -279,6 +279,10 @@ const permissionColumns = [
 
             <USeparator />
 
+            <CmsCollectionDesignEditor v-model="presentation" v-model:fields="fields" :schema-key="schemaKey" />
+
+            <USeparator />
+
             <CmsSchemaSearchConfigurationEditor v-model="fields" />
           </template>
 

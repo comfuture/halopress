@@ -55,7 +55,7 @@ function regionStyle(region: ReadyProjection['document']['grid']['regions'][numb
 
 function menuItems(element: Extract<ResolvedLayoutElement, { type: 'menu' }>) {
   if (element.props.menu.status !== 'ready') return []
-  return resolvedMenuNavigationItems(element.props.menu.document, route.path)
+  return resolvedMenuNavigationItems(element.props.menu.document, route.fullPath)
 }
 
 const theme = computed(() => props.projection.theme)

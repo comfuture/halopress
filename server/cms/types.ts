@@ -1,3 +1,5 @@
+import type { CollectionDesigns } from '../../shared/collection-design'
+
 export type UiConfig = {
   widget?: string
   placeholder?: string
@@ -23,7 +25,7 @@ export type ListingConfig = {
 }
 
 export type PresentationPreset = 'generic' | 'article' | 'catalog'
-export type CollectionTemplate = 'list' | 'cards' | 'catalog-grid'
+export type CollectionTemplate = 'list' | 'cards' | 'catalog-grid' | 'blog'
 export type DetailTemplate = 'document' | 'article' | 'catalog'
 export type PresentationSlot = 'title' | 'description' | 'image' | 'body' | 'gallery' | 'price'
 export type StructuredDataType = 'WebPage' | 'Article' | 'BlogPosting' | 'NewsArticle' | 'Product'
@@ -45,6 +47,7 @@ export type FieldRendererKey =
 export type SchemaPresentationConfig = {
   contractVersion: 1
   preset: PresentationPreset
+  collectionDesigns?: CollectionDesigns
   collectionTemplate: CollectionTemplate
   detailTemplate: DetailTemplate
   // Stable public Layout resource identity. Resolution deliberately follows

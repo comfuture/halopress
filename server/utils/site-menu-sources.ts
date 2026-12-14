@@ -5,6 +5,8 @@ import { publicParentPath } from '../../shared/public-routing'
 import {
   isSiteMenuDynamicItem,
   SITE_MENU_MAX_SOURCE_RESULTS,
+  SITE_MENU_MAX_ITEMS,
+  SITE_MENU_MAX_CHILDREN,
   type SiteMenuDocument,
   type SiteMenuDynamicItem,
   type SiteMenuSchemaFilter,
@@ -52,7 +54,8 @@ type SearchConfigRow = typeof searchConfigTable.$inferSelect
 
 export type SiteMenuSourceCandidate = {
   sourceId: string
-  documentKind: 'content' | 'page'
+  documentKind: 'content' | 'page' | 'schema'
+  option?: { key: string, value: string }
   documentId: string
   schemaKey?: string
   label: string
@@ -184,7 +187,7 @@ function parseRegistry(value: string | null): SchemaRegistry | null {
 
 function schemaKeysForDocuments(documents: SiteMenuDocument[]) {
   return [...new Set(documents.flatMap(document => dynamicSourceEntries(document).flatMap(entry => (
-    entry.item.source.type === 'schemaQuery' ? [entry.item.source.schemaKey] : []
+    entry.item.source.type !== 'pagePrefix' ? [entry.item.source.schemaKey] : []
   ))))]
 }
 
@@ -398,13 +401,47 @@ function validateSchemaSource(
   return { prepared, issues }
 }
 
+function resolveFieldOptions(
+  source: Extract<SiteMenuSource, { type: 'fieldOptions' }>,
+  prepared?: PreparedSchemaSource
+) {
+  if (!prepared || prepared.loadError) throw new InvalidSiteMenuSourceError('Field options unavailable')
+  const issue = prepared.issues[0] ?? fieldConfigIssue({ prepared, fieldId: source.fieldId, path: ['fieldId'], capability: 'filterable' })
+  if (issue) throw new InvalidSiteMenuSourceError(issue.message)
+  const field = prepared.fieldById.get(source.fieldId)
+  if (field?.kind !== 'enum' || !field.enumValues?.length || !['exact', 'exact_set'].includes(field.search?.mode ?? '')) {
+    throw new InvalidSiteMenuSourceError('Select a filterable enum field')
+  }
+  const options = new Map(field.enumValues.map(option => [option.value, option]))
+  const values = source.values ?? field.enumValues.map(option => option.value)
+  if (options.size !== field.enumValues.length || new Set(values).size !== values.length) {
+    throw new InvalidSiteMenuSourceError('Use distinct field values')
+  }
+  if (values.length > SITE_MENU_MAX_SOURCE_RESULTS) throw new InvalidSiteMenuSourceError('Choose a smaller subset of options')
+  return values.map(value => {
+    const option = options.get(value)
+    if (!option || !value.trim() || value.length > 256) throw new InvalidSiteMenuSourceError('Replace removed or invalid options')
+    return { key: field.key, label: boundedLabel(option.label || value), value }
+  })
+}
+
 export async function validateSiteMenuDynamicSources(
   db: Db,
   document: SiteMenuDocument
 ): Promise<SiteMenuValidationIssue[]> {
   const issues: SiteMenuValidationIssue[] = []
   const preparedByKey = await prepareSiteMenuDynamicSourceMetadata({ db, documents: [document] })
+  const sizes = new Map<string, number>()
   for (const entry of dynamicSourceEntries(document)) {
+    const source = entry.item.source
+    if (source.type === 'fieldOptions') {
+      try {
+        sizes.set(entry.item.id, resolveFieldOptions(source, preparedByKey.get(source.schemaKey)).length)
+      } catch (error) {
+        issues.push({ path: [...entry.path, 'source', 'fieldId'].join('.'), message: error instanceof Error ? error.message : 'Invalid field' })
+      }
+      continue
+    }
     if (entry.item.source.type !== 'schemaQuery') continue
     const prepared = preparedByKey.get(entry.item.source.schemaKey)
     if (!prepared) continue
@@ -416,6 +453,15 @@ export async function validateSiteMenuDynamicSources(
       })
     }
   }
+  function validateCapacity(items: { id: string }[], limit: number, path: string) {
+    if (items.reduce((sum, item) => sum + (sizes.get(item.id) ?? 1), 0) > limit) {
+      issues.push({ path, message: `Only ${limit} links fit here. Choose fewer options or use a submenu.` })
+    }
+  }
+  validateCapacity(document.items, SITE_MENU_MAX_ITEMS, 'document.items')
+  document.items.forEach((item, index) => {
+    if (!isSiteMenuDynamicItem(item)) validateCapacity(item.children, SITE_MENU_MAX_CHILDREN, `document.items.${index}.children`)
+  })
   return issues
 }
 
@@ -725,6 +771,17 @@ export async function resolveSiteMenuDynamicSources(args: {
       ? `schema:${item.source.schemaKey}`
       : SITE_MENU_PAGE_CACHE_SCOPE
     try {
+      // Field options come from the just-authorized Schema revision, including
+      // empty categories. Never cache this expansion with record results.
+      if (item.source.type === 'fieldOptions') {
+        const source = item.source
+        const candidates: SiteMenuSourceCandidate[] = resolveFieldOptions(source, preparedSchemaByKey.get(source.schemaKey))
+          .map(({ key, label, value }) => ({
+            sourceId: item.id, documentKind: 'schema', documentId: source.schemaKey,
+            option: { key, value }, label, icon: source.icon, badge: source.badge
+          }))
+        return { item, candidates, diagnostic: diagnostic(item, 'ready', candidates.length, `Resolved ${candidates.length} field options.`) }
+      }
       const remainingBudget = args.deadlineAt == null
         ? SITE_MENU_SOURCE_TIMEOUT_MS
         : Math.min(SITE_MENU_SOURCE_TIMEOUT_MS, args.deadlineAt - Date.now())

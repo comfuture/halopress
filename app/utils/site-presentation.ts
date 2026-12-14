@@ -50,12 +50,18 @@ export function siteThemeStyle(presentation: PublicSitePresentation, haloThemeEn
 }
 
 function navigationLeaf(item: ResolvedSiteMenuLeaf, currentPath: string): NavigationMenuItem {
-  const internal = item.to.startsWith('/')
+  const internal = item.to.startsWith('/') && !item.to.startsWith('//')
+  const current = new URL(currentPath, 'https://site.invalid')
+  const target = new URL(item.to, 'https://site.invalid')
+  const filtered = internal && Boolean(target.search)
+  const active = filtered
+    ? current.pathname === target.pathname && [...target.searchParams].every(([key, value]) => current.searchParams.getAll(key).includes(value))
+    : current.pathname === target.pathname || (target.pathname !== '/' && current.pathname.startsWith(target.pathname + '/'))
   return {
     label: item.label,
     to: item.to,
-    external: true,
-    active: internal && (currentPath === item.to || (item.to !== '/' && currentPath.startsWith(item.to))),
+    external: !filtered,
+    active: internal && active,
     target: item.target,
     rel: item.rel,
     value: item.value,

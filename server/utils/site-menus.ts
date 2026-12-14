@@ -1,3 +1,4 @@
+import { collectionHref } from '../../shared/collection-filters'
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { and, asc, eq, inArray, isNull, notExists, sql } from 'drizzle-orm'
@@ -834,13 +835,16 @@ function resolveDynamicLeaves(args: {
     if (leaves.length >= args.limit) break
     const route = args.publicRouteMap.get(routeIdentityKey(candidate.documentKind, candidate.documentId))
     if (!route || (candidate.documentKind === 'content' && route.schemaKey !== candidate.schemaKey)) continue
-    const identity = dynamicResultIdentity(args.item.id, candidate.documentKind, candidate.documentId)
+    const to = candidate.documentKind === 'schema' && candidate.option
+      ? collectionHref(route.documentId, { [candidate.option.key]: [candidate.option.value] })
+      : route.path
+    const identity = dynamicResultIdentity(args.item.id, candidate.documentKind, candidate.option ? to : candidate.documentId)
     if (args.staticIds.has(identity) || args.staticValues.has(identity)
       || args.usedIds.has(identity) || args.usedValues.has(identity)) continue
     const parsed = resolvedSiteMenuLeafSchema.safeParse({
       id: identity,
       label: candidate.label,
-      to: route.path,
+      to,
       value: identity,
       icon: candidate.icon,
       badge: candidate.badge
