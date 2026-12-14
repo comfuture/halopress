@@ -1387,6 +1387,53 @@ async function assertSiteSetupDelivery(origin) {
   assert.ok(frameHtml.includes('Published Content Detail'))
 }
 
+async function assertSiteTemplates(origin) {
+  const headers = { Cookie: await authenticatedCookie('127.0.0.1'), 'Content-Type': 'application/json' }
+  async function post(path, payload) {
+    const response = await fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(payload) })
+    const result = await response.json()
+    assert.equal(response.status, 200, path + ' ' + JSON.stringify(result).slice(0, 300))
+    return result
+  }
+  const base = '/api/site/templates'
+  const preview = base + '/preview?id=news'
+  assert.ok([401, 403].includes((await fetch(origin + preview)).status))
+  const privatePreview = await fetch(origin + preview, { headers })
+  assert.equal(privatePreview.status, 200)
+  assert.equal(privatePreview.headers.get('cache-control'), 'private, no-store')
+  assert.ok((await privatePreview.text()).includes('동네 주민들이'))
+  const selection = { id: 'news', schemaKey: 'bulletin', includeSamples: true }
+  const plan = await post(base + '/plan', selection)
+  assert.deepEqual(plan.conflicts, [])
+  const { active } = await post(base + '/activate', { ...selection, token: plan.token })
+  const before = await (await fetch(origin)).text()
+  assert.match(before, /data-design="newspaper"/)
+  assert.ok(before.includes('/bulletin?category=sports'))
+  assert.ok(!before.includes('작은 도서관'), 'Samples are private until published')
+
+  for (const id of active.sampleIds) {
+    await post('/api/content/bulletin/' + id + '/publish', { revision: 1 })
+  }
+  const home = await (await fetch(origin)).text()
+  assert.match(home, /작은 도서관/)
+  assert.match(home, /halo-feed/)
+  const archive = await fetch(origin + '/bulletin?category=society&category=culture')
+  assert.equal(archive.status, 200)
+  const results = (await archive.text()).split('</body>')[0].split('<script type="application/json"')[0]
+  assert.match(results, /작은 도서관/)
+  assert.match(results, /오래된 극장/)
+  assert.doesNotMatch(results, /시민이 제안한 예산안/)
+  const section = await fetch(origin + '/sports')
+  assert.equal(section.status, 200)
+  const html = await section.text()
+  assert.ok(html.includes('한강을 따라 달리는 첫 마라톤') && html.includes('/bulletin?category=sports'))
+  assert.ok(html.includes('/branding/content-lists.js'))
+  assert.ok(!html.includes('작은 도서관'))
+  const restored = await post(base + '/rollback', { token: active.token })
+  assert.equal(restored.active, null)
+  assert.ok(!(await (await fetch(origin)).text()).includes('data-design="newspaper"'))
+}
+
 async function main() {
   await Promise.all([access(workerEntry), access(publicAssets)])
   const stateDirectory = await mkdtemp(join(tmpdir(), 'halopress-site-menu-built-ssr-'))
@@ -1462,6 +1509,7 @@ async function main() {
     assert.equal(verticalResponse.status, 200, `Expected vertical fixture SSR to succeed, received ${verticalResponse.status}`)
     assertRenderedNuxtFixture(verticalHtml)
     await assertPublishingBoundary(origin)
+    await assertSiteTemplates(origin)
     console.log('Built Site/Layout/Theme SSR smoke passed: typed recent/tag/fixed/contextual Menus, both orientations, private previews, ready/fallback public routes, collection/detail, isolated Page editor, responsive CSS, ETags, immutable CSS, root modes, and Nuxt menus rendered correctly.')
     if (process.env.HALOPRESS_SITE_MENU_BROWSER_HOLD === '1') {
       console.log(`Browser acceptance fixture ready at ${origin}`)

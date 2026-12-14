@@ -36,7 +36,7 @@ export function builtInLayout(site: PublicSitePresentation, content: string) {
 
 type Renderers = { [K in ResolvedLayoutElement['type']]: (element: Extract<ResolvedLayoutElement, { type: K }>) => string }
 
-export function renderLayout(layout: Ready, content: string) {
+export function renderLayout(layout: Pick<Ready, 'document' | 'layoutId' | 'elements'>, content: string) {
   const home = (html: string, target: string) => target === 'home' ? `<a href="/">${html}</a>` : html
   const registry: Renderers = {
     'page-content': () => `<main class="layout-page-content" data-layout-element="page-content">${content}</main>`,

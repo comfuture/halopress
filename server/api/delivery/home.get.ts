@@ -1,4 +1,5 @@
 import { and, desc, eq, or } from 'drizzle-orm'
+import { publishedHome } from '../../site/home'
 import { listActiveSchemas } from '../../cms/repo'
 import { getDb } from '../../db/db'
 import { content, contentListing, publicationRevision, publicRoute, schemaActive, schemaRole } from '../../db/schema'
@@ -45,5 +46,6 @@ export default defineEventHandler(async (event) => {
     visibility: 'public', documentKind: 'site', documentId: 'home',
     schemaKey: null, schemaVersion: null, canonicalPath: '/'
   })
-  return { schemas, items, layout }
+  const home = layout.status === 'ready' ? await publishedHome(event, db, layout.theme.colorMode) : null
+  return { schemas, items, layout, home }
 })

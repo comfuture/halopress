@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import type { TemplateStatus } from '~~/shared/site-template'
+
 definePageMeta({ layout: 'desk' })
 
 const { data: menus, error: menusError } = useSiteMenusStatus()
+const { data: templates } = useFetch<TemplateStatus>('/api/site/templates')
+const active = computed(() => templates.value?.active)
 const previewSelection = ref('')
 const previewRevision = ref(0)
 const selectedMenuId = ref('global-navigation')
@@ -25,6 +29,13 @@ async function setEditorOpen(open: boolean) {
   if (!open) navigationDirty.value = false
   editorOpen.value = open
 }
+async function templateChanged(status: TemplateStatus) {
+  templates.value = status
+  previewSelection.value = ''
+  selectedMenuId.value = status.active?.menuId ?? 'global-navigation'
+  await refreshNuxtData()
+  previewRevision.value++
+}
 function navigationSaved() {
   navigationDirty.value = false
   previewRevision.value++
@@ -36,8 +47,10 @@ function navigationSaved() {
     <template #actions><UButton to="/" target="_blank" icon="i-lucide-external-link" color="neutral" variant="outline">View site</UButton></template>
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
       <SiteSetupLayoutPicker @preview="previewSelection = $event" @saved="previewRevision++" />
-      <div class="flex items-center gap-1">
-        <UButton icon="i-lucide-menu" aria-label="Edit navigation" color="neutral" variant="outline" size="sm" :disabled="Boolean(menusError) || !menus" @click="selectMenu('global-navigation')"><span class="hidden sm:inline">Edit navigation</span></UButton>
+      <div class="flex flex-wrap items-center gap-1">
+        <SiteSetupTemplates :status="templates" @changed="templateChanged" />
+        <UButton v-if="active" :to="'/_desk/pages/' + active.homeId" color="neutral" variant="ghost" size="sm" icon="i-lucide-pencil" label="Edit homepage" />
+        <UButton icon="i-lucide-menu" aria-label="Edit navigation" color="neutral" variant="outline" size="sm" :disabled="Boolean(menusError) || !menus" @click="selectMenu(active?.menuId ?? 'global-navigation')"><span class="hidden sm:inline">Edit navigation</span></UButton>
         <UDropdownMenu :items="[
           { label: 'Manage layouts', icon: 'i-lucide-panels-top-left', to: '/_desk/site/layouts' },
           { label: 'Advanced menus', icon: 'i-lucide-list-tree', to: '/_desk/site/menus' }

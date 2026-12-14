@@ -1,0 +1,130 @@
+/* Typography and composition for the first-party home Page. Template data
+   chooses a finite design and the active Theme supplies the colors and fonts. */
+.layout-runtime:has(.template-home) .layout-runtime-grid {
+  align-content: start;
+  grid-template-rows: auto 1fr auto;
+}
+.layout-runtime:has(.template-home) [data-layout-region="header"] {
+  align-items: center;
+  border-bottom: 1px solid var(--halo-site-color-border);
+  padding-bottom: 1rem;
+}
+.layout-runtime:has(.template-home) .layout-site-title {
+  letter-spacing: -.035em;
+  font: 700 1.45rem/1.15 var(--halo-font-family-heading);
+}
+.layout-runtime:has(.template-home) .layout-site-logo:not(:has(img)) { display: none }
+.layout-runtime:has(.template-home) [data-layout-region="footer"] {
+  border-top: 1px solid var(--halo-site-color-border);
+  padding-top: 1rem;
+  font-size: .85rem;
+}
+.template-home {
+  --rule: 1px solid color-mix(in srgb,currentColor 24%,transparent);
+  --accent: var(--halo-site-color-primary);
+  font-family: var(--halo-font-family-body);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.template-home h1 {
+  margin: 0;
+  color: inherit;
+  font-family: var(--halo-font-family-heading);
+  text-wrap: balance;
+}
+.template-home .halo-content { max-width: none; margin: 0; padding: 0 }
+.template-home .halo-page > p:first-child { margin-top: 1.25rem }
+.template-home .halo-page .halo-feed { margin: 0; min-width: 0 }
+.template-home .halo-page .halo-feed-head h2 { font-weight: 650 }
+.template-home .halo-page a { text-underline-offset: .23em }
+.template-home .halo-page .halo-story { text-decoration: none; color: inherit }
+.template-home .halo-page .halo-story:hover strong { color: var(--accent) }
+.template-home .halo-page p[role=status] { font-size: .95rem; opacity: .75 }
+
+.template-home[data-design=showcase] h1 {
+  max-width: 15ch;
+  font-size: clamp(3.2rem,7vw,6.5rem);
+  font-weight: 620;
+  letter-spacing: -.045em;
+  line-height: .98;
+}
+.template-home[data-design=showcase] .halo-page > p:first-child {
+  color: var(--accent);
+  letter-spacing: .065em;
+  text-transform: uppercase;
+  font-weight: 650;
+  font-size: .85rem;
+}
+.template-home[data-design=showcase] .halo-page > :is(.halo-columns,.halo-feed) {
+  border-top: var(--rule);
+  margin-block: clamp(2rem,5vw,4rem);
+  padding-top: 1.5rem;
+}
+.template-home[data-design=showcase] .halo-column h2 { font-weight: 600; letter-spacing: -.04em }
+.template-home[data-design=showcase] .halo-column p { max-width: 34ch }
+.template-home[data-design=showcase] .halo-page > p:last-child a {
+  font-size: clamp(1.35rem,3vw,2rem);
+  font-weight: 600;
+  letter-spacing: -.04em;
+}
+
+.template-home[data-design=journal] {
+  width: min(100%,46rem);
+  margin: 2rem auto;
+}
+.template-home[data-design=journal] h1 {
+  font-weight: 400;
+  font-size: clamp(2.65rem,6vw,4.75rem);
+  line-height: 1.05;
+  letter-spacing: -.04em;
+}
+.template-home[data-design=journal] .halo-page > p:first-child {
+  font: 1.35rem/1.6 var(--halo-font-family-heading);
+  max-width: 50ch;
+}
+.template-home[data-design=journal] .halo-page .halo-feed {
+  margin-top: 3rem;
+  border-top: var(--rule);
+  padding-top: 1.5rem;
+}
+.template-home[data-design=journal] .halo-feed .halo-feed-head h2 {
+  font: 600 .8rem/1.5 var(--halo-font-family-body);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 1.5rem;
+}
+.template-home[data-design=journal] .halo-story strong { font-family: var(--halo-font-family-heading) }
+
+.layout-runtime:has([data-design=newspaper]) [data-layout-region=header] { border-bottom: 3px double currentColor }
+.template-home[data-design=newspaper] h1 {
+  margin: 1rem 0 2rem;
+  font-size: clamp(2rem,4vw,3.3rem);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.055em;
+}
+.template-home[data-design=newspaper] .halo-page {
+  display: grid;
+  gap: 1.75rem;
+}
+.template-home[data-design=newspaper] .halo-page > * { margin-block: 0; min-width: 0 }
+.template-home[data-design=newspaper] .halo-feed { border-top: 2px solid currentColor; padding-top: .9rem }
+.template-home[data-design=newspaper] .halo-feed-head h2 { font-size: 1.05rem; color: var(--accent) }
+.template-home[data-design=newspaper] .halo-feed[data-display=blog] .halo-story strong {
+  font-size: clamp(1.8rem,3vw,2.9rem);
+  letter-spacing: -.05em;
+  line-height: 1.18;
+}
+.template-home[data-design=newspaper] .halo-feed[data-display=list] .halo-story p { display: none }
+@media (width >= 48rem) {
+  .template-home[data-design=newspaper] .halo-page { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .template-home[data-design=newspaper] .halo-page > * { grid-column: 1 / -1 }
+  .template-home[data-design=newspaper] .halo-page > .halo-feed { grid-column: auto }
+  .template-home[data-design=newspaper] .halo-page > .halo-feed[data-display=blog] { grid-column: span 2 }
+  .template-home[data-design=newspaper] .halo-page > p:has(> a:only-child) { grid-column: auto }
+}
+@media (width < 40rem) {
+  .layout-runtime:has(.template-home) .layout-menu { width: 100% }
+  .layout-runtime:has(.template-home) .layout-runtime-grid { gap: 1.5rem }
+}
