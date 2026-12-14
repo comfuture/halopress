@@ -5,7 +5,12 @@ import { buildSiteAdminNavigation } from '~~/shared/site-admin-sections'
 import { buildDeskNavigationGroups } from '~/utils/desk-navigation'
 
 const route = useRoute()
-useDeskColorMode()
+const { preference } = useDeskColorMode()
+const modes = [
+  { label: 'System', value: 'system', icon: 'i-lucide-monitor' },
+  { label: 'Light', value: 'light', icon: 'i-lucide-sun' },
+  { label: 'Dark', value: 'dark', icon: 'i-lucide-moon' }
+]
 useHaloPressBrandHead()
 useHead({
   titleTemplate: title => title ? `${title} · HaloPress Desk` : 'HaloPress Desk'
@@ -18,7 +23,7 @@ const openNavItems = ref<string[]>(['content'])
 
 watch(() => route.path, (path) => {
   const section = path.split('/')[2]
-  if (section && ['site', 'settings', 'content'].includes(section) && !openNavItems.value.includes(section)) {
+  if (section && ['site', 'content'].includes(section) && !openNavItems.value.includes(section)) {
     openNavItems.value = [...openNavItems.value, section]
   }
 }, { immediate: true })
@@ -91,20 +96,33 @@ async function logout() {
           :collapsed="collapsed"
           :tooltip="collapsed"
           :popover="collapsed"
-          :ui="{ linkLabel: collapsed ? '!block sr-only' : undefined }"
+          :ui="{ childList: 'ms-2', linkLabel: collapsed ? '!block sr-only' : undefined }"
         />
       </template>
 
       <template #footer="{ collapsed }">
-        <div class="flex items-center justify-between gap-2">
-          <ClientOnly v-if="!collapsed">
-            <span class="text-xs text-muted truncate">{{ data?.user?.email || '' }}</span>
-            <template #fallback>
-              <span class="text-xs text-muted truncate"></span>
-            </template>
-          </ClientOnly>
-          <UButton aria-label="Sign out" icon="i-lucide-log-out" color="neutral" variant="ghost" @click="logout" />
-        </div>
+        <UPopover :content="{ side: 'top', align: 'start' }">
+          <UButton
+            aria-label="Account menu" icon="i-lucide-circle-user-round" color="neutral" variant="ghost"
+            :trailing-icon="collapsed ? undefined : 'i-lucide-chevrons-up-down'"
+            class="w-full min-w-0" :class="{ 'justify-center': collapsed }"
+          >
+            <span v-if="!collapsed" class="flex-1 truncate text-left text-xs">
+              <ClientOnly>{{ data?.user?.email }}</ClientOnly>
+            </span>
+          </UButton>
+          <template #content>
+            <div class="w-72 max-w-[90vw] space-y-3 p-3">
+              <p class="truncate text-sm font-medium">{{ data?.user?.email }}</p>
+              <UFormField label="Desk color mode" size="sm">
+                <UTabs v-model="preference" :items="modes" :content="false" size="sm" aria-label="Desk color mode" />
+              </UFormField>
+              <div class="border-t border-default pt-2">
+                <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" class="w-full" @click="logout">Sign out</UButton>
+              </div>
+            </div>
+          </template>
+        </UPopover>
       </template>
     </UDashboardSidebar>
 

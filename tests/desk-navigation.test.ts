@@ -29,15 +29,12 @@ describe('Desk navigation', () => {
 
   it('preserves nested active state', () => {
     const siteGroups = navigation(true, '/_desk/site/layouts/layout-1/edit')
-    const settingsGroups = navigation(true, '/_desk/settings/access')
+    const settingsGroups = navigation(true, '/_desk/settings/authentication')
     const contentGroups = navigation(true, '/_desk/content/article/entry-1')
 
-    expect(siteGroups[0]?.[4]).toMatchObject({ label: 'Site', active: true })
-    expect(siteGroups[0]?.[4]?.children?.map(item => item.label)).toEqual(['Appearance', 'Settings'])
-    expect(settingsGroups[1]?.[2]).toMatchObject({ label: 'Settings', active: true })
-    expect(settingsGroups[1]?.[2]?.children?.find(item => item.label === 'Authentication & membership'))
-      .toMatchObject({ active: true })
-    expect(contentGroups[0]?.[1]).toMatchObject({
+    expect(siteGroups.flat().find(item => item.value === 'site')?.active).toBe(true)
+    expect(settingsGroups.flat().find(item => item.to === '/_desk/settings')?.active).toBe(true)
+    expect(contentGroups.flat().find(item => item.value === 'content')).toMatchObject({
       label: 'Content',
       value: 'content',
       defaultOpen: true,

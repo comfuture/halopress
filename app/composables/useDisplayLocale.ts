@@ -1,15 +1,22 @@
-function parseAcceptLanguage(value?: string) {
-  if (!value) return ''
-  const first = value.split(',')[0] || ''
-  return first.split(';')[0]?.trim() || ''
+export function resolveDisplayLocale(value?: string) {
+  for (const entry of value?.split(',') ?? []) {
+    const tag = entry.split(';', 1)[0]?.trim()
+    if (!tag || tag === '*') continue
+    try {
+      const [locale] = Intl.DateTimeFormat.supportedLocalesOf(tag)
+      if (locale) return locale
+    } catch {
+      // Ignore malformed language ranges and try the next preference.
+    }
+  }
+  return 'en-US'
 }
 
 export function useDisplayLocale() {
   return useState<string>('display-locale', () => {
     if (import.meta.server) {
       const headers = useRequestHeaders(['accept-language'])
-      const locale = parseAcceptLanguage(headers['accept-language'])
-      return locale || 'en-US'
+      return resolveDisplayLocale(headers['accept-language'])
     }
 
     if (typeof navigator !== 'undefined' && navigator.language) {
@@ -55,4 +62,8 @@ export function useDisplayTimeZone() {
     zone.value = Intl.DateTimeFormat().resolvedOptions().timeZone
   })
   return zone
+}
+
+export function formatInvitationExpiry(value: string, locale: string) {
+  return formatDate(value, locale, { month: 'short', timeZone: 'UTC' })
 }

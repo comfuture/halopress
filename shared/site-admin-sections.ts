@@ -34,7 +34,7 @@ export const SITE_ADMIN_SECTIONS: readonly SiteAdminSection[] = [
   },
   {
     id: 'general',
-    label: 'Settings',
+    label: 'General',
     description: 'Site name, branding, and availability.',
     icon: 'i-lucide-settings-2',
     to: '/_desk/site/general'
@@ -62,13 +62,10 @@ export const SITE_ADMIN_SECTIONS: readonly SiteAdminSection[] = [
   }
 ] as const
 
-export const SITE_ADMIN_PRIMARY_SECTIONS = [
-  findSiteAdminSection('overview'),
+const SITE_ADMIN_CHILD_SECTIONS = [
   findSiteAdminSection('themes'),
   findSiteAdminSection('general')
 ]
-
-export const SITE_ADMIN_CHILD_SECTIONS = SITE_ADMIN_PRIMARY_SECTIONS.filter(section => section.id !== 'overview')
 
 export function findSiteAdminSection(id: SiteAdminSectionId) {
   return SITE_ADMIN_SECTIONS.find(section => section.id === id)!

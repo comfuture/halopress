@@ -3,7 +3,7 @@ definePageMeta({ layout: 'desk' })
 
 const route = useRoute()
 await navigateTo({
-  path: '/_desk/settings/access',
+  path: '/_desk/settings',
   query: route.query,
   hash: '#membership'
 }, { replace: true, redirectCode: 301 })

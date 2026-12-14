@@ -2,16 +2,13 @@
 definePageMeta({ layout: 'desk' })
 
 const route = useRoute()
+await navigateTo({
+  path: '/_desk/settings',
+  query: route.query,
+  hash: '#membership'
+}, { replace: true, redirectCode: 301 })
 </script>
 
 <template>
-  <SettingsShell
-    section="access"
-    title="Authentication & membership"
-  >
-    <div class="space-y-8">
-      <SettingsAuthenticationPanel />
-      <SettingsMembershipPanel :scroll-to-invitations="route.query.tab === 'invites'" />
-    </div>
-  </SettingsShell>
+  <div />
 </template>

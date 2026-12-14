@@ -796,6 +796,19 @@ async function assertThemeDelivery(origin, stateDirectory, stateArgs) {
   return manifest
 }
 
+async function assertOperationsLinks(origin) {
+  const headers = { Cookie: await authenticatedCookie('127.0.0.1'), 'Accept-Language': '*' }
+  const response = await fetch(`${origin}/_desk/settings/operations`, { headers })
+  assert.equal(response.status, 200)
+  const body = (await response.text()).match(/<main[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? ''
+  const destinations = Array.from(body.matchAll(/href="(\/_desk\/content[^"]*)"/g), match => match[1])
+  assert.ok(destinations.includes('/_desk/content/article'), 'Operations should reach the existing Article collection')
+  for (const path of destinations) {
+    const collection = await fetch(new URL(path, origin), { headers, redirect: 'manual' })
+    assert.equal(collection.status, 200, `Broken collection link from Operations: ${path}`)
+  }
+}
+
 async function assertThemeArtifactPreview(origin, themeManifest) {
   const cookie = await authenticatedCookie('127.0.0.1')
   const anonymous = await fetch(`${origin}/api/preview/site-theme-artifact`)
@@ -822,8 +835,9 @@ async function assertThemeArtifactPreview(origin, themeManifest) {
   const themesResponse = await fetch(`${origin}/_desk/site/themes`, { headers: { Cookie: cookie } })
   const themesHtml = await themesResponse.text()
   assert.equal(themesResponse.status, 200, 'Expected authenticated Themes editor SSR')
-  assert.ok(themesHtml.includes('src="/api/preview/site-theme-artifact"'))
-  assert.ok(themesHtml.includes('data-site-theme-artifact-preview'))
+  const preview = themesHtml.match(/<iframe[^>]*srcdoc="([^"]+)"/)?.[1]
+  assert.ok(preview?.includes('--halo-font-family-body: ui-monospace'), 'Preview should render the active theme in an isolated document')
+  assert.ok(preview.includes('--halo-font-family-heading: ui-serif'))
 }
 
 async function setPersistedThemeMode(stateDirectory, stateArgs, colorMode) {
@@ -1399,6 +1413,7 @@ async function main() {
 
     const themeManifest = await assertThemeDelivery(origin, stateDirectory, stateArgs)
     await assertThemeArtifactPreview(origin, themeManifest)
+    await assertOperationsLinks(origin)
 
     const response = await fetch(`${origin}/`)
     const html = await response.text()
