@@ -14,13 +14,23 @@ const expanded = ref(false)
 const blocksOpen = defineModel<boolean>('blocksOpen', { required: true })
 
 onMounted(() => {
+  // Switching tool groups changes the observed toolbar's height.
+  let frame = 0
   const observer = new ResizeObserver(([entry]) => {
-    if (entry) compact.value = entry.contentRect.width < 620
+    if (!entry) return
+    const narrow = entry.contentRect.width < 620
+    cancelAnimationFrame(frame)
+    if (compact.value !== narrow) {
+      frame = requestAnimationFrame(() => {
+        compact.value = narrow
+      })
+    }
   })
   observer.observe(host.value!)
   const unbind = bindPaletteDrop(props.editor)
   onBeforeUnmount(() => {
     unbind()
+    cancelAnimationFrame(frame)
     observer.disconnect()
   })
 })

@@ -39,16 +39,8 @@ const viewportItems = [
   { label: 'Desktop', value: 'desktop', icon: 'i-lucide-monitor' },
   { label: 'Tablet', value: 'tablet', icon: 'i-lucide-tablet' },
   { label: 'Mobile', value: 'mobile', icon: 'i-lucide-smartphone' }
-]
-const isFullWidthCanvas = computed(() => isEditMode.value || viewport.value === 'desktop')
-const canvasStyle = computed(() => ({
-  width: '100%',
-  maxWidth: isFullWidthCanvas.value ? 'none' : viewport.value === 'tablet' ? '48rem' : '24rem'
-}))
-const canvasShellClass = computed(() => isFullWidthCanvas.value ? 'p-0' : 'p-3 sm:p-5')
-const canvasSurfaceClass = computed(() => isFullWidthCanvas.value
-  ? 'rounded-none border-0 shadow-none'
-  : 'rounded-md border border-muted shadow-sm')
+] as const
+const framed = computed(() => !isEditMode.value && viewport.value !== 'desktop')
 
 defineShortcuts({
   meta_shift_p: () => { mode.value = mode.value === 'edit' ? 'preview' : 'edit' },
@@ -59,39 +51,41 @@ defineShortcuts({
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-default" data-page-editor-workspace>
-    <UDashboardToolbar>
-      <template #left>
+    <UDashboardToolbar :class="{ 'grid grid-cols-[1fr_auto_1fr]': !isEditMode }">
+      <UButton
+        class="justify-self-start"
+        :label="mode === 'edit' ? 'Preview' : 'Edit'"
+        :icon="mode === 'edit' ? 'i-lucide-eye' : 'i-lucide-pencil'"
+        color="neutral"
+        variant="ghost"
+        size="sm"
+        :disabled="!editable"
+        @click="mode = mode === 'edit' ? 'preview' : 'edit';"
+      />
+      <UFieldGroup
+        v-if="!isEditMode"
+        size="sm"
+        class="rounded-md ring ring-default"
+        role="group"
+        aria-label="Canvas viewport"
+        data-page-editor-viewport-group
+      >
         <UButton
-          :label="mode === 'edit' ? 'Preview' : 'Edit'"
-          :icon="mode === 'edit' ? 'i-lucide-eye' : 'i-lucide-pencil'"
+          v-for="item in viewportItems"
+          :key="item.value"
+          :label="item.label"
+          :icon="item.icon"
+          :aria-label="item.label"
           color="neutral"
           variant="ghost"
-          size="sm"
-          :disabled="!editable"
-          @click="mode = mode === 'edit' ? 'preview' : 'edit';"
+          active-variant="subtle"
+          :active="viewport === item.value"
+          :aria-pressed="viewport === item.value"
+          :ui="{ label: 'hidden lg:inline' }"
+          @click="viewport = item.value"
         />
-        <UFieldGroup
-          v-if="!isEditMode"
-          size="sm"
-          role="group"
-          aria-label="Canvas viewport"
-          data-page-editor-viewport-group
-        >
-          <UButton
-            v-for="item in viewportItems"
-            :key="item.value"
-            :label="item.label"
-            :icon="item.icon"
-            :aria-label="item.label"
-            color="neutral"
-            :variant="viewport === item.value ? 'soft' : 'ghost'"
-            :ui="{ label: 'hidden lg:inline' }"
-            @click="viewport = item.value as typeof viewport;"
-          />
-        </UFieldGroup>
-      </template>
-
-      <template #right>
+      </UFieldGroup>
+      <div v-if="isEditMode" class="flex items-center gap-1.5">
         <UButton
           v-if="isEditing"
           icon="i-lucide-blocks"
@@ -104,7 +98,7 @@ defineShortcuts({
           :aria-expanded="blocksOpen"
           @click="blocksOpen = !blocksOpen"
         />
-        <USlideover v-if="isEditMode" v-model:open="settingsOpen" title="Page settings" :ui="{ body: 'p-0 sm:p-0' }">
+        <USlideover v-model:open="settingsOpen" title="Page settings" :ui="{ body: 'p-0 sm:p-0' }">
           <UButton icon="i-lucide-settings-2" label="Page settings" aria-label="Page settings" :ui="{ label: 'max-[360px]:hidden' }" color="neutral" variant="ghost" size="sm" />
           <template #body>
             <PagePropertiesInspector
@@ -118,7 +112,7 @@ defineShortcuts({
             />
           </template>
         </USlideover>
-      </template>
+      </div>
     </UDashboardToolbar>
 
     <p v-if="pageValidationMessage" role="status" class="px-4 py-1 text-sm text-warning">{{ pageValidationMessage }}</p>
@@ -132,13 +126,17 @@ defineShortcuts({
         />
         <div
           class="min-h-0 flex-1 overflow-auto"
-          :class="canvasShellClass"
+          :class="{ 'preview-gutter p-3 sm:p-5': framed }"
           aria-label="Page canvas"
           data-page-editor-canvas-shell
         >
           <div
-            class="relative mx-auto h-full min-h-0 transition-[max-width] duration-100"
-            :style="canvasStyle"
+            class="relative mx-auto w-full bg-default"
+            :class="[
+              isEditMode ? 'h-full' : 'min-h-full flow-root',
+              framed && 'ring-1 ring-accented shadow-sm',
+              framed && (viewport === 'tablet' ? 'max-w-3xl' : 'max-w-sm')
+            ]"
             data-page-editor-canvas
           >
             <div
@@ -161,7 +159,6 @@ defineShortcuts({
                 :handlers="editorProfile.handlers"
                 :editable="isEditing"
                 class="hp-editor mx-auto flex min-h-full w-full max-w-4xl flex-col bg-default"
-                :class="canvasSurfaceClass"
                 :ui="{ base: 'min-h-[55vh] px-6 py-4 sm:px-16' }"
               >
                 <Teleport v-if="isEditing && toolbarHostRef" :to="toolbarHostRef">
@@ -172,12 +169,11 @@ defineShortcuts({
                 <CmsEditorBlockHandle v-if="isEditing" :editor="editor" :profile="editorProfile" />
               </UEditor>
             </div>
-            <h1 v-show="mode === 'preview'" class="mx-auto max-w-4xl px-6 pt-7 text-3xl font-semibold sm:px-8">{{ pageTitle || 'Untitled page' }}</h1>
+            <h1 v-show="mode === 'preview'" class="mx-auto max-w-4xl break-words px-6 pt-7 text-3xl font-semibold sm:px-8">{{ pageTitle || 'Untitled page' }}</h1>
             <PageDocumentRenderer
               v-show="mode === 'preview'"
               :document="value"
               class="mx-auto max-w-4xl content-start bg-default px-6 py-4 sm:px-8"
-              :class="canvasSurfaceClass"
               data-page-editor-preview-surface
             />
           </div>
@@ -187,3 +183,10 @@ defineShortcuts({
     </div>
   </div>
 </template>
+
+<style scoped>
+.preview-gutter {
+  background-color: var(--ui-bg-muted);
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--ui-text-muted) 18%, transparent) 6px 7px);
+}
+</style>
