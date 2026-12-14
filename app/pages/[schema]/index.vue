@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { setResponseStatus } from 'h3'
 import { publicPathFromDecodedSegments, publicPathToHref } from '~~/shared/public-routing'
 import { collectionRequestQuery } from '~~/shared/collection-filters'
 import type { CollectionFeed } from '~~/shared/collection-design'
@@ -32,13 +33,15 @@ const endpoint = computed(() => {
   return '/api/delivery/collection/' + encodeURIComponent(resolved.documentId) + collectionRequestQuery(search)
 })
 const { data, pending, error, refresh } = await useFetch<CollectionFeed>(endpoint, { retry: 0 })
-if (error.value && import.meta.server) {
-  headers?.applyPrivateNoindex()
-  throw createError({ statusCode: error.value.statusCode || 500, statusMessage: 'Collection unavailable' })
-}
 if (import.meta.server) {
-  headers?.applyPublic()
-  useResponseHeader('Cache-Control').value = 'public, max-age=0, must-revalidate'
+  if (error.value) {
+    headers?.applyPrivateNoindex()
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, error.value.statusCode || 500, 'Collection unavailable')
+  } else {
+    headers?.applyPublic()
+    useResponseHeader('Cache-Control').value = 'public, max-age=0, must-revalidate'
+  }
 }
 usePublicRouteSeo(computed(() => ({
   ...resolved.seo,
