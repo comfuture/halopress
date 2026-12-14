@@ -39,7 +39,10 @@ function stopNavigation(event: MouseEvent) {
     </LayoutRenderer>
     <template v-else>
       <div class="flex justify-center border-b border-default p-3"><UButton icon="i-lucide-pencil" variant="outline" @click="editMenu('global-navigation')">Edit main navigation here</UButton></div>
-      <SitePublicFrame :projection="projection"><SiteHomeContent :schemas="home?.schemas ?? []" :items="home?.items ?? []" :presentation="presentation" /></SitePublicFrame>
+      <SitePublicFrame :projection="projection">
+        <SiteTemplateHome v-if="home?.home" :page="home.home" />
+        <SiteHomeContent v-else :schemas="home?.schemas ?? []" :items="home?.items ?? []" :presentation="presentation" />
+      </SitePublicFrame>
     </template>
   </div>
 </template>

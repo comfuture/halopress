@@ -2,6 +2,7 @@
 import type { LayoutPresetKey } from '~~/shared/site-layout'
 import { availableStarterName, matchesStarterLayout, starterLayouts } from '~/utils/site-setup'
 
+const props = defineProps<{ templateMenuId?: string }>()
 const emit = defineEmits<{ saved: [], preview: [selection: string] }>()
 const toast = useToast()
 const { data, pending, error, refresh, createLayout } = useLayoutResources()
@@ -31,7 +32,12 @@ const selectionItems = computed(() => [
   [{ label: 'Built-in layout', value: 'built-in', icon: 'i-lucide-layout-template' }]
 ].filter(group => group.length))
 const changed = computed(() => selected.value !== currentChoice.value)
-const hasMainMenu = computed(() => current.value?.status === 'ready' && current.value.document.elements.some(element => element.type === 'menu' && element.props.menuSetId === 'global-navigation'))
+const mainMenu = computed(() => {
+  if (current.value?.status !== 'ready') return 'global-navigation'
+  const elements = current.value.document.elements
+  return [props.templateMenuId, 'global-navigation'].find(id => id && elements.some(element => element.type === 'menu' && element.props.menuSetId === id))
+})
+defineExpose({ mainMenu })
 
 async function apply() {
   if (unavailable.value || applying.value || !changed.value) return
@@ -78,7 +84,7 @@ async function apply() {
         <UButton v-if="!changed && current?.status === 'ready'" :to="`/_desk/site/layouts/${encodeURIComponent(current.id)}`" class="hidden sm:inline-flex" size="sm" icon="i-lucide-sliders-horizontal" color="neutral" variant="ghost">Customize</UButton>
       </div>
       <p v-if="assignment?.malformedStoredValue || (assignment?.storedLayoutId && current?.status !== 'ready')" class="text-sm text-warning" role="alert">The selected layout needs repair. Choose another layout to continue.</p>
-      <p v-if="current?.status === 'ready' && !hasMainMenu" class="text-sm text-muted">This layout has custom navigation. Add the main menu in Customize to use your main navigation links.</p>
+      <p v-if="current?.status === 'ready' && !mainMenu" class="text-sm text-muted">This layout has custom navigation. Add the main menu in Customize to use your main navigation links.</p>
       <p v-if="saveError" class="text-sm text-error" role="alert">{{ saveError }}</p>
     </template>
   </section>

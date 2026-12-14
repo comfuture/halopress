@@ -96,6 +96,10 @@ async function apply(action: 'plan' | 'activate' | 'rollback') {
           <UCheckbox v-model="sampleDrafts" label="Add example posts as private drafts" :disabled="busy" />
           <ul v-if="plan" class="space-y-2 text-sm" aria-live="polite">
             <li v-for="change in plan.changes" :key="change">{{ change }}</li>
+            <li v-for="page in plan.pages" :key="page.key" class="flex flex-wrap justify-between gap-2">
+              <span>{{ page.title }}</span>
+              <code class="break-all text-muted">{{ page.path }}</code>
+            </li>
             <li v-for="conflict in plan.conflicts" :key="conflict" class="text-error">{{ conflict }}</li>
           </ul>
           <p v-if="errorMessage" role="alert" class="text-sm text-error">{{ errorMessage }}</p>

@@ -8,6 +8,7 @@ const { data: templates } = useFetch<TemplateStatus>('/api/site/templates')
 const active = computed(() => templates.value?.active)
 const previewSelection = ref('')
 const previewRevision = ref(0)
+const picker = useTemplateRef('picker')
 const selectedMenuId = ref('global-navigation')
 const navigationDirty = ref(false)
 const navigationBusy = ref(false)
@@ -46,11 +47,11 @@ function navigationSaved() {
   <SiteAdminSection section="overview" title="Site">
     <template #actions><UButton to="/" target="_blank" icon="i-lucide-external-link" color="neutral" variant="outline">View site</UButton></template>
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
-      <SiteSetupLayoutPicker @preview="previewSelection = $event" @saved="previewRevision++" />
+      <SiteSetupLayoutPicker :key="active?.token" ref="picker" :template-menu-id="active?.menuId" @preview="previewSelection = $event" @saved="previewRevision++" />
       <div class="flex flex-wrap items-center gap-1">
         <SiteSetupTemplates :status="templates" @changed="templateChanged" />
         <UButton v-if="active" :to="'/_desk/pages/' + active.homeId" color="neutral" variant="ghost" size="sm" icon="i-lucide-pencil" label="Edit homepage" />
-        <UButton icon="i-lucide-menu" aria-label="Edit navigation" color="neutral" variant="outline" size="sm" :disabled="Boolean(menusError) || !menus" @click="selectMenu(active?.menuId ?? 'global-navigation')"><span class="hidden sm:inline">Edit navigation</span></UButton>
+        <UButton icon="i-lucide-menu" aria-label="Edit navigation" color="neutral" variant="outline" size="sm" :disabled="Boolean(menusError) || !menus" @click="selectMenu(picker?.mainMenu ?? 'global-navigation')"><span class="hidden sm:inline">Edit navigation</span></UButton>
         <UDropdownMenu :items="[
           { label: 'Manage layouts', icon: 'i-lucide-panels-top-left', to: '/_desk/site/layouts' },
           { label: 'Advanced menus', icon: 'i-lucide-list-tree', to: '/_desk/site/menus' }

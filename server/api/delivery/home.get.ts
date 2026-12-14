@@ -46,6 +46,6 @@ export default defineEventHandler(async (event) => {
     visibility: 'public', documentKind: 'site', documentId: 'home',
     schemaKey: null, schemaVersion: null, canonicalPath: '/'
   })
-  const home = layout.status === 'ready' ? await publishedHome(event, db, layout.theme.colorMode) : null
+  const home = await publishedHome(event, db, layout.status === 'ready' ? layout.theme.colorMode : 'system')
   return { schemas, items, layout, home }
 })
