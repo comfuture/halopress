@@ -65,11 +65,8 @@ async function guardSchemaDraftRevision(
   await executeDbStatement(tx.insert(schemaDraftTable).select(failedDraftGuard), statements)
 }
 
-export async function commitSchemaPublication(args: {
-  event: H3Event
-  db: Db
+type SchemaPublication = {
   schemaKey: string
-  expectedDraftRevision: number
   version: number
   previousVersion: number | null
   title: string
@@ -81,6 +78,70 @@ export async function commitSchemaPublication(args: {
   actorId: string | null
   layoutId: string | null
   now: Date
+}
+
+// Callers own the revision fence and the enclosing SQLite transaction or D1 batch.
+export async function writeSchemaPublication(tx: Db, statements: any[] | undefined, args: SchemaPublication) {
+  await executeDbStatement(tx.insert(schemaTable).values({
+    schemaKey: args.schemaKey,
+    version: args.version,
+    title: args.title,
+    astJson: JSON.stringify(args.ast),
+    jsonSchema: JSON.stringify(args.jsonSchema),
+    uiSchema: JSON.stringify(args.uiSchema),
+    registryJson: JSON.stringify(args.registry),
+    diffJson: JSON.stringify({ from: args.previousVersion, to: args.version }),
+    createdBy: args.actorId,
+    createdAt: args.now,
+    note: args.note
+  }), statements)
+
+  await executeDbStatement(tx.insert(schemaActiveTable).values({
+    schemaKey: args.schemaKey,
+    activeVersion: args.version,
+    updatedAt: args.now
+  }).onConflictDoUpdate({
+    target: schemaActiveTable.schemaKey,
+    set: {
+      activeVersion: args.version,
+      updatedAt: args.now
+    }
+  }), statements)
+
+  await executeDbStatement(tx.insert(schemaRoleTable).values({
+    schemaKey: args.schemaKey,
+    roleKey: 'anonymous',
+    canRead: true,
+    canWrite: false,
+    canAdmin: false
+  }).onConflictDoNothing(), statements)
+
+  await syncSearchConfig({
+    db: tx,
+    schemaKey: args.schemaKey,
+    registry: args.registry,
+    statements
+  })
+
+  await publishSchemaCollectionRoute({
+    db: tx,
+    statements,
+    schemaKey: args.schemaKey,
+    now: args.now
+  })
+  await syncLayoutAssignmentReference({
+    db: tx,
+    statements,
+    owner: schemaLayoutAssignmentOwner(args.schemaKey, `published:${args.version}`),
+    layoutId: args.layoutId,
+    now: args.now
+  })
+}
+
+export async function commitSchemaPublication(args: SchemaPublication & {
+  event: H3Event
+  db: Db
+  expectedDraftRevision: number
 }) {
   // The immutable version, active pointer, delivery role, route, and normalized
   // Layout reference are one publication decision. D1 executes this callback as
@@ -88,60 +149,7 @@ export async function commitSchemaPublication(args: {
   try {
     await withDbTransaction(args.event, args.db, async (tx, statements) => {
       await guardSchemaDraftRevision(tx, statements, args.schemaKey, args.expectedDraftRevision)
-      await executeDbStatement(tx.insert(schemaTable).values({
-        schemaKey: args.schemaKey,
-        version: args.version,
-        title: args.title,
-        astJson: JSON.stringify(args.ast),
-        jsonSchema: JSON.stringify(args.jsonSchema),
-        uiSchema: JSON.stringify(args.uiSchema),
-        registryJson: JSON.stringify(args.registry),
-        diffJson: JSON.stringify({ from: args.previousVersion, to: args.version }),
-        createdBy: args.actorId,
-        createdAt: args.now,
-        note: args.note
-      }), statements)
-
-      await executeDbStatement(tx.insert(schemaActiveTable).values({
-        schemaKey: args.schemaKey,
-        activeVersion: args.version,
-        updatedAt: args.now
-      }).onConflictDoUpdate({
-        target: schemaActiveTable.schemaKey,
-        set: {
-          activeVersion: args.version,
-          updatedAt: args.now
-        }
-      }), statements)
-
-      await executeDbStatement(tx.insert(schemaRoleTable).values({
-        schemaKey: args.schemaKey,
-        roleKey: 'anonymous',
-        canRead: true,
-        canWrite: false,
-        canAdmin: false
-      }).onConflictDoNothing(), statements)
-
-      await syncSearchConfig({
-        db: tx,
-        schemaKey: args.schemaKey,
-        registry: args.registry,
-        statements
-      })
-
-      await publishSchemaCollectionRoute({
-        db: tx,
-        statements,
-        schemaKey: args.schemaKey,
-        now: args.now
-      })
-      await syncLayoutAssignmentReference({
-        db: tx,
-        statements,
-        owner: schemaLayoutAssignmentOwner(args.schemaKey, `published:${args.version}`),
-        layoutId: args.layoutId,
-        now: args.now
-      })
+      await writeSchemaPublication(tx, statements, args)
     })
   } catch (error) {
     if (isSchemaDraftRevisionGuardError(error)) {

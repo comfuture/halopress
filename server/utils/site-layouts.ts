@@ -318,7 +318,7 @@ async function ensureBuiltInMenuReferences(event: H3Event, db: Db, document: Lay
   }
 }
 
-async function syncMenuReferences(
+export async function syncMenuReferences(
   tx: Db,
   statements: any[] | undefined,
   document: LayoutDocument,
