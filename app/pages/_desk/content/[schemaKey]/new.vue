@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { BreadcrumbItem } from '@nuxt/ui'
 
 definePageMeta({
   layout: 'desk'
@@ -14,11 +13,6 @@ const [schemaResult, permissionResult] = await Promise.all([
 ])
 const { data: schema } = schemaResult
 const { data: permission } = permissionResult
-
-const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([
-  { label: schema.value?.title || schemaKey.value, icon: 'i-lucide-files', to: `/_desk/content/${schemaKey.value}` },
-  { label: 'New' }
-]))
 
 const state = reactive({
   content: contentDraft(schema.value?.registry?.fields),
@@ -65,26 +59,20 @@ const canPublish = computed(() => canWrite.value && canPublishPermission.value &
 <template>
   <UDashboardPanel id="desk-content-new">
     <template #header>
-      <DeskNavbar
-        :title="`New ${schema?.title || schemaKey}`"
-      >
-        <template #title>
-          <UBreadcrumb :items="breadcrumbItems" />
-        </template>
-
-        <template #actions>
-          <CmsEditorActions
-            :show-save-draft="canWrite"
-            :can-save-draft="canSaveDraft"
-            :saving-draft="action === 'save'"
-            :show-publish="canPublishPermission"
-            :can-publish="canPublish"
-            :publishing="action === 'publish'"
-            @save-draft="canSaveDraft && create('save')"
-            @publish="canPublish && create('publish')"
-          />
-        </template>
-      </DeskNavbar>
+      <CmsEditorNavbar
+        :parent-label="schema?.title || schemaKey"
+        :parent-to="`/_desk/content/${schemaKey}`"
+        :title="state.content.title || 'New'"
+        :dirty="isDirty"
+        :show-save-draft="canWrite"
+        :can-save-draft="canSaveDraft"
+        :saving-draft="action === 'save'"
+        :show-publish="canPublishPermission"
+        :can-publish="canPublish"
+        :publishing="action === 'publish'"
+        @save-draft="canSaveDraft && create('save')"
+        @publish="canPublish && create('publish')"
+      />
     </template>
 
     <template #body>

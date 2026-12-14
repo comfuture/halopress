@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BreadcrumbItem, DropdownMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem } from '@nuxt/ui'
 
 type ContentPermission = {
   canRead: boolean
@@ -27,11 +27,6 @@ const [docResult, permissionResult] = await Promise.all([
 const { data: doc, refresh: refreshDoc } = docResult
 const schema = computed(() => doc.value?.schema ?? null)
 const { data: permission } = permissionResult
-
-const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([
-  { label: schema.value?.title || schemaKey.value, icon: 'i-lucide-files', to: `/_desk/content/${schemaKey.value}` },
-  { label: doc.value?.content?.title || doc.value?.title || doc.value?.id || id.value }
-]))
 
 const state = reactive({
   content: {} as Record<string, any>,
@@ -325,32 +320,24 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
 <template>
   <UDashboardPanel id="desk-content-edit">
     <template #header>
-      <DeskNavbar
-        :title="doc?.content?.title || doc?.title || doc?.id || id"
-      >
-        <template #title>
-          <div class="flex flex-col min-w-0">
-            <UBreadcrumb :items="breadcrumbItems" />
-            <span class="text-xs text-muted truncate">{{ isDirty ? 'Unsaved changes' : doc?.hasPublishedRevision ? doc.publicationState === 'published-with-draft' ? 'Unpublished changes' : 'Published' : 'Draft' }}</span>
-          </div>
-        </template>
-
-        <template #actions>
-          <CmsEditorActions
-            :preview-to="isDeleted ? undefined : `/_preview/content/${schemaKey}/${id}`"
-            :show-save-draft="!isDeleted && canWrite"
-            :can-save-draft="canSaveDraft"
-            :saving-draft="action === 'save'"
-            :show-publish="!isDeleted && canPublishPermission"
-            :can-publish="canPublish"
-            :publishing="action === 'publish'"
-            :menu-items="actionMenuItems"
-            :menu-loading="discarding || unpublishing || removing"
-            @save-draft="saveDraft"
-            @publish="publish"
-          />
-        </template>
-      </DeskNavbar>
+      <CmsEditorNavbar
+        :parent-label="schema?.title || schemaKey"
+        :parent-to="`/_desk/content/${schemaKey}`"
+        :title="state.content.title || doc?.title || 'Untitled'"
+        :dirty="isDirty"
+        :publication-state="doc?.publicationState"
+        :preview-to="isDeleted ? undefined : `/_preview/content/${schemaKey}/${id}`"
+        :show-save-draft="!isDeleted && canWrite"
+        :can-save-draft="canSaveDraft"
+        :saving-draft="action === 'save'"
+        :show-publish="!isDeleted && canPublishPermission"
+        :can-publish="canPublish"
+        :publishing="action === 'publish'"
+        :menu-items="actionMenuItems"
+        :menu-loading="discarding || unpublishing || removing"
+        @save-draft="saveDraft"
+        @publish="publish"
+      />
     </template>
 
     <template #body>

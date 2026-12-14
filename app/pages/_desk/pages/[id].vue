@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BreadcrumbItem, DropdownMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem } from '@nuxt/ui'
 import type { JSONContent } from '@tiptap/vue-3'
 import { derivePublicSeoTitle } from '~~/shared/public-seo'
 import PageEditor from '~/components/PageEditor.vue'
@@ -15,11 +15,6 @@ const { confirm } = useConfirmDialog()
 const id = computed(() => String(route.params.id))
 
 const { data: doc, refresh } = await useFetch<any>(() => `/api/page/${id.value}`)
-
-const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([
-  { label: 'Pages', icon: 'i-lucide-panels-top-left', to: '/_desk/pages' },
-  { label: doc.value?.title || doc.value?.id || id.value }
-]))
 
 const emptyDoc: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -308,34 +303,22 @@ const actionMenuItems = computed<DropdownMenuItem[][]>(() => {
     :ui="{ root: 'min-h-0 overflow-hidden', body: 'min-h-0 overflow-hidden p-0 sm:p-0' }"
   >
     <template #header>
-      <DeskNavbar :title="doc?.title || 'Page'">
-        <template #title>
-          <div class="flex min-w-0 flex-col">
-            <UBreadcrumb :items="breadcrumbItems" />
-            <div class="flex items-center gap-2">
-              <UBadge :label="isDeleted ? 'Deleted' : doc?.publicationState === 'published-with-draft' ? 'Unpublished changes' : doc?.hasPublishedRevision ? 'Published' : 'Draft'" color="neutral" variant="subtle" size="sm" />
-              <UBadge v-if="isDirty" label="Unsaved" color="warning" variant="subtle" size="sm" />
-            </div>
-          </div>
-        </template>
-
-        <template #actions>
-          <CmsEditorActions
-            :preview-to="isDeleted ? undefined : `/_preview/pages/${id}`"
-            :show-preview="false"
-            :show-save-draft="!isDeleted"
-            :can-save-draft="canSaveDraft"
-            :saving-draft="action === 'save'"
-            :show-publish="!isDeleted"
-            :can-publish="canPublish"
-            :publishing="action === 'publish'"
-            :menu-items="actionMenuItems"
-            :menu-loading="discarding || unpublishing || removing"
-            @save-draft="saveDraft"
-            @publish="publish"
-          />
-        </template>
-      </DeskNavbar>
+      <CmsEditorNavbar
+        parent-label="Pages" parent-to="/_desk/pages"
+        :title="state.title || 'Untitled page'"
+        :dirty="isDirty"
+        :publication-state="doc?.publicationState"
+        :show-save-draft="!isDeleted"
+        :can-save-draft="canSaveDraft"
+        :saving-draft="action === 'save'"
+        :show-publish="!isDeleted"
+        :can-publish="canPublish"
+        :publishing="action === 'publish'"
+        :menu-items="actionMenuItems"
+        :menu-loading="discarding || unpublishing || removing"
+        @save-draft="saveDraft"
+        @publish="publish"
+      />
     </template>
 
     <template #body>

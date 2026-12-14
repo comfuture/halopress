@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { BreadcrumbItem } from '@nuxt/ui'
 import type { JSONContent } from '@tiptap/vue-3'
 import { derivePublicSeoTitle } from '~~/shared/public-seo'
 import PageEditor from '~/components/PageEditor.vue'
@@ -8,11 +7,6 @@ import { pageValidationError } from '~/editor/page/validation'
 definePageMeta({
   layout: 'desk'
 })
-
-const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([
-  { label: 'Pages', icon: 'i-lucide-panels-top-left', to: '/_desk/pages' },
-  { label: 'New' }
-]))
 
 const emptyDoc: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -63,25 +57,17 @@ const canPublish = computed(() => !action.value && isDirty.value && !validationM
     :ui="{ root: 'min-h-0 overflow-hidden', body: 'min-h-0 overflow-hidden p-0 sm:p-0' }"
   >
     <template #header>
-      <DeskNavbar title="New Page">
-        <template #title>
-          <div class="flex min-w-0 items-center gap-2">
-            <UBreadcrumb :items="breadcrumbItems" />
-            <UBadge v-if="isDirty" label="Unsaved" color="warning" variant="subtle" size="sm" />
-          </div>
-        </template>
-
-        <template #actions>
-          <CmsEditorActions
-            :can-save-draft="canSaveDraft"
-            :saving-draft="action === 'save'"
-            :can-publish="canPublish"
-            :publishing="action === 'publish'"
-            @save-draft="canSaveDraft && create('save')"
-            @publish="canPublish && create('publish')"
-          />
-        </template>
-      </DeskNavbar>
+      <CmsEditorNavbar
+        parent-label="Pages" parent-to="/_desk/pages"
+        :title="state.title || 'New page'"
+        :dirty="isDirty"
+        :can-save-draft="canSaveDraft"
+        :saving-draft="action === 'save'"
+        :can-publish="canPublish"
+        :publishing="action === 'publish'"
+        @save-draft="canSaveDraft && create('save')"
+        @publish="canPublish && create('publish')"
+      />
     </template>
 
     <template #body>
