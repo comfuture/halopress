@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Editor } from '@tiptap/vue-3'
+import type { Editor, EditorEvents } from '@tiptap/vue-3'
 import type { EditorProfile } from '~/editor/profiles'
 import { bindPaletteDrop } from '~/editor/paletteDrop'
 
@@ -28,7 +28,12 @@ onMounted(() => {
   })
   observer.observe(host.value!)
   const unbind = bindPaletteDrop(props.editor)
+  function openProperties({ transaction }: EditorEvents['transaction']) {
+    if (transaction.getMeta('openBlockProperties')) blocksOpen.value = true
+  }
+  props.editor.on('transaction', openProperties)
   onBeforeUnmount(() => {
+    props.editor.off('transaction', openProperties)
     unbind()
     cancelAnimationFrame(frame)
     observer.disconnect()

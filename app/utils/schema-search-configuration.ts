@@ -11,6 +11,7 @@ export type SchemaSearchField = {
   kind: string
   title?: string
   system?: boolean
+  enumValues?: Array<{ label: string, value: string }>
   search?: {
     mode?: 'off' | 'exact' | 'range' | 'exact_set'
     filterable?: boolean

@@ -49,13 +49,18 @@ export function siteThemeStyle(presentation: PublicSitePresentation, haloThemeEn
   return style
 }
 
-function navigationLeaf(item: ResolvedSiteMenuLeaf, currentPath: string): NavigationMenuItem {
-  const internal = item.to.startsWith('/')
+function navigationLeaf(item: ResolvedSiteMenuLeaf, current: URL, selectedArchive: boolean): NavigationMenuItem {
+  const internal = item.to.startsWith('/') && !item.to.startsWith('//')
+  const target = new URL(item.to, 'https://site.invalid')
+  const filtered = internal && Boolean(target.search)
+  const active = filtered
+    ? current.pathname === target.pathname && [...target.searchParams].every(([key, value]) => current.searchParams.getAll(key).includes(value))
+    : (!selectedArchive && current.pathname === target.pathname) || (target.pathname !== '/' && current.pathname.startsWith(target.pathname + '/'))
   return {
     label: item.label,
     to: item.to,
-    external: true,
-    active: internal && (currentPath === item.to || (item.to !== '/' && currentPath.startsWith(item.to))),
+    external: !filtered,
+    active: internal && active,
     target: item.target,
     rel: item.rel,
     value: item.value,
@@ -68,9 +73,13 @@ export function resolvedMenuNavigationItems(
   document: ResolvedSiteMenuDocument,
   currentPath: string
 ): NavigationMenuItem[] {
+  const current = new URL(currentPath, 'https://site.invalid')
+  const selectedArchive = document.items.some(item =>
+    [item, ...item.children].some(link => link.to.startsWith(current.pathname + '?') && navigationLeaf(link, current, false).active)
+  )
   return document.items.map((item) => {
-    const parent = navigationLeaf(item, currentPath)
-    const children = item.children.map(child => navigationLeaf(child, currentPath))
+    const parent = navigationLeaf(item, current, selectedArchive)
+    const children = item.children.map(child => navigationLeaf(child, current, selectedArchive))
     if (!children.length) return parent
     const activeChild = children.some(child => child.active)
 

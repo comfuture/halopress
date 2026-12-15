@@ -28,6 +28,7 @@ const kindItems = computed(() => [
   { label: 'A single link', value: 'static' },
   ...(props.allowDynamic
     ? [
+        { label: 'Group by field', value: 'fieldOptions' },
         { label: 'Recent stories from a collection', value: 'schemaQuery' },
         { label: 'Pages in a section', value: 'pagePrefix' }
       ]

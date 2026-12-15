@@ -1,7 +1,10 @@
+import type { CollectionDesigns } from '~~/shared/collection-design'
+
 export type SchemaPresentation = {
   contractVersion: 1
   preset: 'generic' | 'article' | 'catalog'
-  collectionTemplate: 'list' | 'cards' | 'catalog-grid'
+  collectionDesigns?: CollectionDesigns
+  collectionTemplate: 'list' | 'cards' | 'catalog-grid' | 'blog'
   detailTemplate: 'document' | 'article' | 'catalog'
   layoutId?: string
   slugFieldId?: string

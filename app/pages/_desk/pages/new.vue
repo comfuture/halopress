@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { JSONContent } from '@tiptap/vue-3'
+import { contentListSchema } from '~~/shared/content-list'
 import { derivePublicSeoTitle } from '~~/shared/public-seo'
 import PageEditor from '~/components/PageEditor.vue'
 import { pageValidationError } from '~/editor/page/validation'
@@ -46,6 +47,21 @@ const { action, isDirty, create } = useCreateDocument({
   destination: '/_desk/pages',
   snapshot: buildSnapshot
 })
+// Seed a new unsaved Page after taking the blank baseline. No publication
+// or draft is created until the editor explicitly saves it.
+const { query } = useRoute()
+if (query.collection) {
+  const list = contentListSchema.safeParse({
+    id: 'section', schemaKey: query.collection,
+    filters: query.field || query.option ? [{ fieldId: query.field, values: [query.option] }] : [],
+    display: query.display, order: query.order,
+    limit: Number(query.limit ?? 20), navigation: 'pages'
+  })
+  if (list.success) {
+    state.title = typeof query.heading === 'string' ? query.heading.slice(0, 120) : ''
+    state.content = { type: 'doc', content: [{ type: 'contentList', attrs: list.data }] }
+  }
+}
 const validationMessage = computed(() => pageValidationError(state.content, true))
 const canSaveDraft = computed(() => !action.value && isDirty.value)
 const canPublish = computed(() => !action.value && isDirty.value && !validationMessage.value)

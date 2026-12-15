@@ -1,3 +1,4 @@
+import { feedSchema, isFeedBlock, type ContentList } from './content-list'
 import { boxAppearance, cardLink, isBox, type BoxAppearance } from './box'
 import { calloutTone, columnRatio, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
 import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
@@ -78,6 +79,7 @@ export type AuthoredPageHeroNode = {
 }
 
 export type AuthoredDocumentNode =
+  | { type: 'contentList' | 'contentPreview', attrs: ContentList }
   | AuthoredTextNode
   | AuthoredContainerNode
   | { type: CompositionNode, appearance?: BoxAppearance, link?: ReturnType<typeof cardLink>, content: AuthoredDocumentNode[], tone?: ReturnType<typeof calloutTone>, ratio?: ReturnType<typeof columnRatio>, narrow?: number | null }
@@ -397,6 +399,10 @@ function normalizeNode(
         ? node.attrs.label
         : typeof node.attrs?.id === 'string' ? node.attrs.id : 'mention'
       return { type: 'mention', label: label.slice(0, 200) }
+    }
+    if (isFeedBlock(type) && context.options.allowPageBlocks) {
+      const parsed = feedSchema(type).safeParse(node.attrs)
+      if (parsed.success) return { type, attrs: parsed.data }
     }
     if (type === 'pageBlock') {
       if (!topLevel || !context.options.allowPageBlocks) return fallbackNode(type)

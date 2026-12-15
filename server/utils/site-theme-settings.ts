@@ -415,7 +415,7 @@ export async function getSiteThemeArtifactCss(event: H3Event, revisionInput: unk
   return builtIn.stylesheetRevision === revision.data ? builtIn.css : null
 }
 
-function artifactInsert(tx: any, artifact: SiteThemeArtifact, actorId: string | null, now: Date) {
+export function artifactInsert(tx: any, artifact: SiteThemeArtifact, actorId: string | null, now: Date) {
   return tx.insert(settingsTable).values({
     scope: 'global',
     key: artifactSettingKey(artifact.stylesheetRevision),
@@ -464,7 +464,7 @@ function exactSettingRowPredicate(tx: any, key: string, row: SettingRow | null) 
   )))
 }
 
-function exactArtifactPredicate(tx: any, artifact: SiteThemeArtifact) {
+export function exactArtifactPredicate(tx: any, artifact: SiteThemeArtifact) {
   return exists(tx.select({ key: settingsTable.key }).from(settingsTable).where(and(
     eq(settingsTable.scope, 'global'),
     eq(settingsTable.key, artifactSettingKey(artifact.stylesheetRevision)),

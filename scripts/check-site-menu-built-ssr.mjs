@@ -1387,6 +1387,107 @@ async function assertSiteSetupDelivery(origin) {
   assert.ok(frameHtml.includes('Published Content Detail'))
 }
 
+async function assertSiteTemplates(origin) {
+  const headers = { Cookie: await authenticatedCookie('127.0.0.1'), 'Content-Type': 'application/json' }
+  async function post(path, payload) {
+    const response = await fetch(origin + path, { method: 'POST', headers, body: JSON.stringify(payload) })
+    const result = await response.json()
+    assert.equal(response.status, 200, path + ' ' + JSON.stringify(result).slice(0, 300))
+    return result
+  }
+  const base = '/api/site/templates'
+  const preview = base + '/preview?id=news'
+  assert.ok([401, 403].includes((await fetch(origin + preview)).status))
+  const privatePreview = await fetch(origin + preview, { headers })
+  assert.equal(privatePreview.status, 200)
+  assert.equal(privatePreview.headers.get('cache-control'), 'private, no-store')
+  assert.ok((await privatePreview.text()).includes('동네 주민들이'))
+  const selection = { id: 'news', schemaKey: 'bulletin', includeSamples: true }
+  const plan = await post(base + '/plan', selection)
+  assert.deepEqual(plan.conflicts, [])
+  const { active } = await post(base + '/activate', { ...selection, token: plan.token })
+  const before = await (await fetch(origin)).text()
+  assert.match(before, /data-design="newspaper"/)
+  assert.ok(before.includes('/bulletin?category=sports'))
+  assert.ok(!before.includes('작은 도서관'), 'Samples are private until published')
+
+  for (const id of active.sampleIds) {
+    await post('/api/content/bulletin/' + id + '/publish', { revision: 1 })
+  }
+  const home = await (await fetch(origin)).text()
+  assert.match(home, /작은 도서관/)
+  assert.match(home, /halo-feed/)
+  const archive = await fetch(origin + '/bulletin?category=society&category=culture')
+  assert.equal(archive.status, 200)
+  const results = (await archive.text()).split('</body>')[0].split('<script type="application/json"')[0]
+  assert.match(results, /작은 도서관/)
+  assert.match(results, /오래된 극장/)
+  assert.doesNotMatch(results, /시민이 제안한 예산안/)
+  const section = await fetch(origin + '/sports')
+  assert.equal(section.status, 200)
+  const html = await section.text()
+  assert.ok(html.includes('한강을 따라 달리는 첫 마라톤') && html.includes('/bulletin?category=sports'))
+  assert.ok(html.includes('/branding/content-lists.js'))
+  assert.ok(!html.includes('작은 도서관'))
+  const digest = await post('/api/page', {
+    title: 'Briefing', publicPath: '/briefing',
+    content: { type: 'doc', content: [
+      { type: 'contentPreview', attrs: { id: 'lead', schemaKey: 'bulletin' } },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Between stories' }] },
+      { type: 'contentList', attrs: { id: 'others', schemaKey: 'bulletin', skip: 1, limit: 4 } }
+    ] }
+  })
+  await post('/api/page/' + digest.id + '/publish', { revision: 1 })
+  const digestHtml = await (await fetch(origin + '/briefing')).text()
+  assert.match(digestHtml, /data-display="preview"[\s\S]*Between stories[\s\S]*data-feed="others"/)
+  const stories = Array.from(digestHtml.matchAll(/class="halo-story" href="([^"]+)"/g), match => match[1])
+  assert.equal(stories.length, 5)
+  assert.equal(new Set(stories).size, 5)
+
+  const weekly = await post('/api/page', {
+    title: 'Weekly', publicPath: '/weekly',
+    content: { type: 'doc', content: [{
+      type: 'contentList',
+      attrs: {
+        id: 'weekly', schemaKey: 'bulletin', limit: 2, navigation: 'pages',
+        placements: [
+          { id: 'note', after: 1, kind: 'text', text: 'From the editor' },
+          { id: 'feature', after: 1, kind: 'page', pageId: active.pageIds.sports }
+        ]
+      }
+    }] }
+  })
+  await post('/api/page/' + weekly.id + '/publish', { revision: 1 })
+  const first = await (await fetch(origin + '/weekly')).text()
+  assert.match(first, /From the editor[\s\S]*현장 소식/)
+  const next = first.match(/data-feed-page rel="next" href="([^"]+)"/)?.[1]
+  assert.ok(next)
+  const nextUrl = new URL(next, origin + '/weekly')
+  assert.equal(nextUrl.pathname, '/weekly')
+  assert.ok(nextUrl.searchParams.has('list.weekly'))
+  const second = await (await fetch(nextUrl)).text()
+  assert.doesNotMatch(second, /From the editor|현장 소식/)
+  assert.match(second, /data-feed-page rel="prev"/)
+  const broken = await (await fetch(origin + '/weekly?list.weekly=invalid&list.other=preserved')).text()
+  assert.ok(broken.includes('data-feed-reset href="?list.other=preserved#feed-weekly">Start over'))
+  const invalid = await fetch(origin + '/bulletin?category=missing', { method: 'HEAD' })
+  assert.equal(invalid.status, 400)
+  assert.match(invalid.headers.get('cache-control'), /private/)
+  const src = '/assets/desk-first-image/raw'
+  await post('/api/content/bulletin', {
+    content: {
+      title: 'Photo essay', category: 'sports',
+      body: { type: 'doc', content: [{ type: 'image', attrs: { src } }] }
+    }
+  })
+  const desk = await (await fetch(origin + '/_desk/content/bulletin', { headers })).text()
+  assert.ok(desk.includes('src="' + src + '"'), 'Desk thumbnails must request the raw asset on the current origin')
+  assert.ok(!(await (await fetch(origin + '/briefing')).text()).includes(src))
+  const restored = await post(base + '/rollback', { token: active.token })
+  assert.equal(restored.active, null)
+  assert.ok(!(await (await fetch(origin)).text()).includes('data-design="newspaper"'))
+}
+
 async function main() {
   await Promise.all([access(workerEntry), access(publicAssets)])
   const stateDirectory = await mkdtemp(join(tmpdir(), 'halopress-site-menu-built-ssr-'))
@@ -1462,6 +1563,7 @@ async function main() {
     assert.equal(verticalResponse.status, 200, `Expected vertical fixture SSR to succeed, received ${verticalResponse.status}`)
     assertRenderedNuxtFixture(verticalHtml)
     await assertPublishingBoundary(origin)
+    await assertSiteTemplates(origin)
     console.log('Built Site/Layout/Theme SSR smoke passed: typed recent/tag/fixed/contextual Menus, both orientations, private previews, ready/fallback public routes, collection/detail, isolated Page editor, responsive CSS, ETags, immutable CSS, root modes, and Nuxt menus rendered correctly.')
     if (process.env.HALOPRESS_SITE_MENU_BROWSER_HOLD === '1') {
       console.log(`Browser acceptance fixture ready at ${origin}`)

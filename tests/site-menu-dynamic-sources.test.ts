@@ -504,6 +504,73 @@ describe('dynamic Menu D1 execution gate', () => {
 })
 
 describe('public dynamic Site menu resolution', () => {
+  it('expands published enum options in order with no records or per-option public routes', async () => {
+    const fixture = await createTestSqliteDb()
+    dbState.current = fixture.db
+    try {
+      await runMigrations(fixture.db)
+      await seedArticleSchema(fixture.db)
+      const now = new Date()
+      await fixture.db.insert(publicRoute).values({
+        documentKind: 'schema', documentId: 'article', schemaKey: 'article', path: '/article',
+        routeKind: 'canonical', createdAt: now, updatedAt: now
+      })
+      const { resolvePublicMenuDocument } = await import('../server/utils/site-menus')
+      const { validateSiteMenuDynamicSources } = await import('../server/utils/site-menu-sources')
+      const source = { version: 1, type: 'fieldOptions', schemaKey: 'article', fieldId: 'category-field' } as const
+      const all = dynamicDocument(source)
+      expect(await validateSiteMenuDynamicSources(fixture.db, all)).toEqual([])
+      const resolved = await resolvePublicMenuDocument(publicEvent(), all, context())
+      expect(resolved.document.items.map(item => [item.label, item.to])).toEqual([
+        ['News', '/article?category=news'], ['Guide', '/article?category=guide']
+      ])
+      const combined = dynamicDocument({ ...source, values: ['news', 'guide'], combinedLabel: 'Read both' })
+      expect((await resolvePublicMenuDocument(publicEvent(), combined, context())).document.items)
+        .toMatchObject([{ label: 'Read both', to: '/article?category=guide&category=news' }])
+      expect(await validateSiteMenuDynamicSources(fixture.db, dynamicDocument({ ...source, combinedLabel: 'No choices' }))).toHaveLength(1)
+      const subset = dynamicDocument({ ...source, values: ['guide'] })
+      const nested = siteMenuDocumentSchema.parse({ version: 1, items: [{
+        id: 'parent', label: 'News', destination: { type: 'home' }, children: subset.items
+      }] })
+      expect((await resolvePublicMenuDocument(publicEvent(), nested, context())).document.items[0]?.children)
+        .toMatchObject([{ label: 'Guide', to: '/article?category=guide' }])
+      const busy = dynamicDocument(schemaSource({ limit: 11 }), 'recent')
+      busy.items.push(...all.items)
+      expect((await validateSiteMenuDynamicSources(fixture.db, busy))[0]?.message).toContain('Only 12 links')
+      const broken = dynamicDocument({ ...source, values: ['removed'] })
+      expect(await validateSiteMenuDynamicSources(fixture.db, broken)).toHaveLength(1)
+      await fixture.db.update(schemaRole).set({ canRead: false })
+      expect((await resolvePublicMenuDocument(publicEvent(), all, context())).document.items).toEqual([])
+    } finally {
+      fixture.close()
+    }
+  })
+
+  it('warns editors before exposing field links when earlier published versions lack filter data', async () => {
+    const fixture = await createTestSqliteDb()
+    dbState.current = fixture.db
+    try {
+      await runMigrations(fixture.db)
+      await seedArticleSchema(fixture.db)
+      const previous = { ...articleRegistry, version: 2, fields: articleRegistry.fields.map(field =>
+        field.kind === 'enum' ? { ...field, search: { mode: 'off', filterable: false } } : field) }
+      await fixture.db.insert(schema).values({
+        schemaKey: 'article', version: 2, title: 'Articles', astJson: '{}', jsonSchema: '{}',
+        registryJson: JSON.stringify(previous), createdAt: new Date()
+      })
+      await seedSimplePublishedContent(fixture.db, {
+        schemaKey: 'article', schemaVersion: 2, id: 'old', title: 'Old entry', path: '/article/old'
+      })
+      const { getSiteMenuSourceOptions, validateSiteMenuDynamicSources } = await import('../server/utils/site-menu-sources')
+      const source = dynamicDocument({ version: 1, type: 'fieldOptions', schemaKey: 'article', fieldId: 'category-field' })
+      const options = await getSiteMenuSourceOptions(publicEvent())
+      expect(options.schemas[0]?.fields.find(field => field.fieldId === 'category-field')?.filterIssue).toContain('republish')
+      expect((await validateSiteMenuDynamicSources(fixture.db, source))[0]?.message).toContain('republish')
+    } finally {
+      fixture.close()
+    }
+  })
+
   it('validates exact active Schema fields at save and resolves deterministic public exact/exact-set results', async () => {
     const fixture = await createTestSqliteDb()
     dbState.current = fixture.db

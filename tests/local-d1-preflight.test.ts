@@ -78,7 +78,8 @@ describe('local D1 migration preflight', () => {
       '0008_add_site_menu_sets.sql',
       '0009_add_site_layout_documents.sql',
       '0010_add_site_layout_assignments.sql',
-      '0011_add_korean_full_text_search.sql'
+      '0011_add_korean_full_text_search.sql',
+      '0012_backfill_rich_text_listing_images.sql'
     ])
     expect(migrationRequiredMessage(result.pending)).toContain('pnpm db:d1:apply:local')
 

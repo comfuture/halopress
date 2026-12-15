@@ -318,15 +318,18 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
       cell: ({ row }) => {
         const title = row.original.title || row.original.id
         return h('div', { class: 'flex items-center gap-3 min-w-0' }, [
+          // Draft assets require the current Desk session on the same origin.
           row.original.image
-? h(UAvatar, {
-            size: 'lg',
-            src: row.original.image || undefined,
-            icon: 'i-lucide-image',
-            loading: 'lazy',
-            class: 'shrink-0'
-          })
-: null,
+            ? h(UAvatar, {
+                as: { img: 'img' },
+                size: 'lg',
+                src: row.original.image,
+                alt: '',
+                icon: 'i-lucide-image',
+                loading: 'lazy',
+                class: 'shrink-0 rounded-md'
+              })
+            : null,
           h('div', { class: 'min-w-0 flex-1' }, [
             h(NuxtLink, {
               to: `/_desk/content/${schemaKey.value}/${row.original.id}`,

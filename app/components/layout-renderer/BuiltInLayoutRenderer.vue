@@ -25,7 +25,7 @@ const colorModeBridgeScript = computed(() => {
 const { data: membership } = useFetch<{ registrationEnabled: boolean }>('/api/membership')
 const { data: session, status, signOut } = useAuth()
 
-const navigationItems = computed(() => siteNavigationItems(presentation.value, route.path))
+const navigationItems = computed(() => siteNavigationItems(presentation.value, route.fullPath))
 const footerLinks = computed(() => siteFooterLinks(presentation.value, route.path))
 const themeStyle = computed(() => siteThemeStyle(presentation.value, siteModeEnabled.value))
 useHead(() => ({

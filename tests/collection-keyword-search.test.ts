@@ -1,3 +1,4 @@
+import { collectionRequestQuery, parseCollectionQuery } from '../shared/collection-filters'
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -34,6 +35,14 @@ const fields = [
 ]
 
 describe('collection keyword URL filters', () => {
+  it('normalizes unordered repeated selections but rejects broken bounds and repeated controls', () => {
+    expect(collectionRequestQuery('year=2024&category=news&category=guide&category=news'))
+      .toBe('?category=guide&category=news&year=2024')
+    for (const query of ['year=2024..X', 'year=1..2..3', 'year=2024,2026', 'q=x&q=x']) {
+      expect(() => parseCollectionQuery(fields, new URLSearchParams(collectionRequestQuery(query)))).toThrow()
+    }
+  })
+
   it('maps only published filterable field keys to stable field IDs', () => {
     expect(collectionKeywordFilterFields(fields).map(field => field.key))
       .toEqual(['category', 'year', 'featured'])

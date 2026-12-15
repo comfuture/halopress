@@ -1,9 +1,15 @@
+import { contentLists } from '../../../shared/content-list'
 import { getSchema } from '@tiptap/core'
 import { createPageProfile } from '../profiles'
 
 let pageSchema: ReturnType<typeof getSchema> | undefined
 
 export function pageValidationError(value: unknown, publish = false): string | undefined {
+  try {
+    contentLists(value)
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Invalid Content List.'
+  }
   pageSchema ??= getSchema(createPageProfile().readOnlyExtensions)
   try {
     const doc = pageSchema.nodeFromJSON(value)

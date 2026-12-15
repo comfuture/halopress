@@ -223,9 +223,9 @@ const labelTarget = computed({
 })
 
 const sourceLimit = computed({
-  get: () => model.value.source.limit,
+  get: () => model.value.source.type === 'fieldOptions' ? undefined : model.value.source.limit,
   set(value: number | undefined) {
-    if (typeof value === 'number') model.value.source.limit = value
+    if (model.value.source.type !== 'fieldOptions' && typeof value === 'number') model.value.source.limit = value
   }
 })
 
@@ -280,7 +280,7 @@ const pageSort = computed({
 
 <template>
   <div class="space-y-5" data-menu-source-editor>
-    <details class="text-sm leading-relaxed">
+    <details v-if="model.source.type !== 'fieldOptions'" class="text-sm leading-relaxed">
       <summary class="cursor-pointer font-medium text-muted">How automatic links work</summary>
       <p class="mt-1 text-muted">{{ model.source.type === 'schemaQuery' ? 'For example, show the five newest news stories. Their titles become links, and the list updates whenever you publish. A collection link instead opens the full collection.' : 'For example, list the pages directly inside /about/. New published pages appear automatically. A single page link always points to one page.' }}</p>
       <p class="mt-2 text-xs text-muted">Choose a source → set the order and number of links → check the resolved menu preview before saving.</p>
@@ -294,7 +294,8 @@ const pageSort = computed({
       icon="i-lucide-triangle-alert"
     />
 
-    <template v-if="model.source.type === 'schemaQuery'">
+    <SiteMenuFieldOptions v-if="model.source.type === 'fieldOptions'" v-model="model.source" :options="options" />
+    <template v-else-if="model.source.type === 'schemaQuery'">
       <div class="grid min-w-0 gap-3 sm:grid-cols-2">
         <UFormField
           name="source.schemaKey"

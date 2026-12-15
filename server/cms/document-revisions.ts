@@ -57,7 +57,7 @@ export function revisionConflict(identity: RevisionIdentity) {
   })
 }
 
-function revisionValues(args: {
+export function revisionValues(args: {
   documentKind: DocumentKind
   documentId: string
   schemaKey?: string | null

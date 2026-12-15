@@ -317,6 +317,11 @@ body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-error) {
   --ui-text-inverted: var(--halo-site-color-on-error);
 }
 
+.hp-editor .ProseMirror[contenteditable="true"] {
+  min-height: max(100%, 10rem);
+  padding-bottom: 4rem;
+}
+
 .hp-editor .tableWrapper, .site-document .halo-table { overflow-x: auto; margin-block: 1rem; }
 :is(.hp-editor, .site-document) table { width: 100%; border-collapse: collapse; }
 :is(.hp-editor, .site-document) :is(td, th) { min-width: 5rem; padding: .5rem .75rem; border: 1px solid var(--ui-border-accented); vertical-align: top; text-align: start; }

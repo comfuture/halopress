@@ -39,6 +39,7 @@ const presetOptions = [
 const collectionOptions = [
   { label: 'List', value: 'list' },
   { label: 'Cards', value: 'cards' },
+  { label: 'Blog excerpts', value: 'blog' },
   { label: 'Catalog grid', value: 'catalog-grid' }
 ]
 

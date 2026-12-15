@@ -209,6 +209,7 @@ export function siteMenuItemIdForValidationPath(
 
 export function siteMenuAuthoredItemLabel(item: SiteMenuItem | SiteMenuChild) {
   if (!isSiteMenuDynamicItem(item)) return item.label
+  if (item.source.type === 'fieldOptions') return `Group by field · ${item.source.schemaKey}`
   return item.source.type === 'schemaQuery'
     ? `Recent stories · ${item.source.schemaKey || 'Choose a collection'}`
     : item.source.scope.type === 'currentParent'
@@ -222,6 +223,7 @@ export function siteMenuDestinationSummary(item: SiteMenuItem | SiteMenuChild) {
       const filters = item.source.filters.length
       return `Automatic links · ${item.source.schemaKey || 'Choose a collection'} · ${filters} ${filters === 1 ? 'filter' : 'filters'} · up to ${item.source.limit}`
     }
+    if (item.source.type === 'fieldOptions') return item.source.values?.join(', ') || 'All field options'
     const scope = item.source.scope.type === 'currentParent'
       ? 'Current Page parent'
       : `Direct children of ${item.source.scope.prefix}`
@@ -247,13 +249,18 @@ export function countSiteMenuDynamicSources(items: readonly SiteMenuItem[]) {
     : item.children.filter(isSiteMenuDynamicItem).length), 0)
 }
 
-export type SiteMenuCreateItemKind = 'static' | 'schemaQuery' | 'pagePrefix'
+export type SiteMenuCreateItemKind = 'static' | 'schemaQuery' | 'pagePrefix' | 'fieldOptions'
 
 export function createSiteMenuItemDraft(
   kind: SiteMenuCreateItemKind,
   id: string,
   options?: SiteMenuSourceOptionsResponse | null
 ): SiteMenuChild {
+  if (kind === 'fieldOptions') {
+    const schema = options?.schemas.find(schema => schema.fields.some(field => field.kind === 'enum' && field.filterable))
+    const field = schema?.fields.find(field => field.kind === 'enum' && field.filterable)
+    return { kind: 'dynamic', id, source: { version: 1, type: 'fieldOptions', schemaKey: schema?.schemaKey ?? '', fieldId: field?.fieldId ?? '' } }
+  }
   if (kind === 'schemaQuery') {
     return {
       kind: 'dynamic',

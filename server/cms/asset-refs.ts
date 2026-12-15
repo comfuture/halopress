@@ -53,6 +53,15 @@ export function extractDocumentAssetIds(value: unknown, options: { trustedOrigin
     if (!candidate || typeof candidate !== 'object') return
     if (seen.has(candidate)) return
     seen.add(candidate)
+    const node = candidate as { type?: string, attrs?: { placements?: unknown[] } }
+    if (node.type === 'contentList' && Array.isArray(node.attrs?.placements)) {
+      for (const placement of node.attrs.placements) {
+        const banner = placement as { kind?: string, assetId?: string }
+        if (banner?.kind === 'banner' && typeof banner.assetId === 'string' && /^[\w-]{1,128}$/.test(banner.assetId)) {
+          ids.add(banner.assetId)
+        }
+      }
+    }
     if (Array.isArray(candidate)) {
       for (const item of candidate) visit(item)
       return

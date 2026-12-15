@@ -3,11 +3,12 @@ import {
   type KeywordSearchFilter
 } from './keyword-search'
 
-type CollectionKeywordSearchField = {
+export type CollectionKeywordSearchField = {
   fieldId: string
   key: string
   kind: string
-  enumValues?: Array<{ value: string }>
+  title?: string
+  enumValues?: Array<{ value: string, label?: string }>
   search?: {
     mode?: 'off' | 'exact' | 'range' | 'exact_set'
     filterable?: boolean

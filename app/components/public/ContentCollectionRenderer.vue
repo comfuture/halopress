@@ -1,31 +1,29 @@
 <script setup lang="ts">
-const props = defineProps<{ items: any[]; schemaKey: string; template?: 'list' | 'cards' | 'catalog-grid' }>()
-const layoutClass = computed(() => props.template === 'list'
-  ? 'divide-y divide-default rounded-xl border border-default'
-  : props.template === 'catalog-grid'
-    ? 'grid gap-5 sm:grid-cols-2 lg:grid-cols-3'
-    : 'grid gap-5 md:grid-cols-2')
+import type { CollectionDesign, CollectionRow } from '~~/shared/collection-design'
+const props = defineProps<{ items: CollectionRow[], design: CollectionDesign }>()
+const layoutClass = computed(() => ({
+  list: 'divide-y divide-default',
+  blog: 'mx-auto max-w-3xl space-y-12',
+  cards: 'grid gap-x-6 gap-y-10 @xl:grid-cols-2',
+  'catalog-grid': 'grid gap-x-5 gap-y-8 @xl:grid-cols-2 @4xl:grid-cols-3'
+})[props.design.template || 'list'])
 </script>
 
 <template>
   <div v-if="items.length" :class="layoutClass">
-    <NuxtLink
-      v-for="item in items"
-      :key="item.id"
-      external
-      :to="item.publicPath || `/${schemaKey}/${item.id}`"
-      class="group block overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      :class="template === 'list' ? 'flex items-center gap-4 p-4' : 'rounded-xl border border-default bg-default'"
-    >
-      <div v-if="template !== 'list'" class="aspect-[4/3] overflow-hidden bg-elevated">
-        <AssetImage v-if="item.image" :src="item.image" :alt="item.title || ''" preset="card" sizes="(max-width: 640px) 100vw, 50vw" class="h-full w-full object-cover transition-transform group-hover:scale-[1.02] motion-reduce:transition-none" />
-        <div v-else class="flex h-full items-center justify-center" aria-hidden="true"><UIcon name="i-lucide-image" class="size-10 text-dimmed" /></div>
+    <NuxtLink v-for="item in items" :key="item.id" external :to="item.to"
+      class="group block min-w-0 focus-visible:outline-primary"
+      :class="design.template === 'list' ? 'flex items-center gap-4 py-5' : ''">
+      <div v-if="item.image && design.image !== false" class="overflow-hidden rounded-md bg-elevated"
+        :class="design.template === 'list' ? 'aspect-square w-20 shrink-0' : 'mb-4 aspect-video'">
+        <AssetImage :src="item.image" :alt="item.title || ''" preset="card" sizes="(max-width: 640px) 100vw, 50vw" class="h-full w-full object-cover motion-safe:transition-transform group-hover:scale-[1.02]" />
       </div>
-      <div class="min-w-0 p-4" :class="template === 'list' ? 'p-0' : ''">
-        <h2 class="text-lg font-semibold text-highlighted group-hover:text-primary">{{ item.title || 'Untitled' }}</h2>
-        <p v-if="item.description" class="mt-1 line-clamp-3 text-sm text-muted">{{ item.description }}</p>
+      <div class="min-w-0">
+        <time v-if="design.date" class="text-sm text-muted">{{ new Date(item.updatedAt * 1000).toISOString().slice(0, 10) }}</time>
+        <h2 class="font-semibold tracking-tight text-highlighted group-hover:underline" :class="design.template === 'blog' ? 'text-3xl' : 'text-xl'">{{ item.title || 'Untitled' }}</h2>
+        <p v-if="item.description && design.summary !== false" class="mt-2 text-muted" :class="design.template === 'blog' ? 'line-clamp-6 leading-relaxed' : 'line-clamp-3'">{{ item.description }}</p>
       </div>
     </NuxtLink>
   </div>
-  <UAlert v-else title="Nothing published" description="Published entries will appear here." icon="i-lucide-info" variant="subtle" />
+  <p v-else role="status" class="border-y border-default py-14 text-center text-muted">No matching stories.</p>
 </template>

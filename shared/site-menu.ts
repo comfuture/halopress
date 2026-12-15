@@ -130,6 +130,16 @@ export const siteMenuPageScopeSchema = z.discriminatedUnion('type', [
 export const siteMenuSourceSchema = z.discriminatedUnion('type', [
   z.object({
     version: z.literal(1),
+    type: z.literal('fieldOptions'),
+    combinedLabel: z.string().trim().min(1).max(80).optional(),
+    schemaKey: siteMenuSchemaKeySchema,
+    fieldId: siteMenuFieldIdSchema,
+    values: z.array(z.string().min(1).max(256)).min(1).max(SITE_MENU_MAX_SOURCE_RESULTS).optional(),
+    icon: z.enum(SITE_MENU_ICONS).optional(),
+    badge: siteMenuBadgeSchema.optional()
+  }).strict(),
+  z.object({
+    version: z.literal(1),
     type: z.literal('schemaQuery'),
     schemaKey: siteMenuSchemaKeySchema,
     filters: z.array(siteMenuSchemaFilterSchema).max(SITE_MENU_MAX_SOURCE_FILTERS).default([]),
@@ -359,6 +369,7 @@ export type SiteMenuSourceFieldOption = {
   kind: string
   searchMode: 'off' | 'exact' | 'exact_set' | 'range'
   filterable: boolean
+  filterIssue?: string
   sortable: boolean
   labelEligible: boolean
   enumValues: Array<{ label: string, value: string }>

@@ -65,7 +65,7 @@ type SchemaAst = {
   presentation?: {
     contractVersion: 1
     preset: 'generic' | 'article' | 'catalog'
-    collectionTemplate: 'list' | 'cards' | 'catalog-grid'
+    collectionTemplate: 'list' | 'cards' | 'catalog-grid' | 'blog'
     detailTemplate: 'document' | 'article' | 'catalog'
     layoutId?: string
     slugFieldId?: string
@@ -143,7 +143,7 @@ const state = reactive({
   presentation: {
     contractVersion: 1 as const,
     preset: 'generic' as 'generic' | 'article' | 'catalog',
-    collectionTemplate: 'list' as 'list' | 'cards' | 'catalog-grid',
+    collectionTemplate: 'list' as 'list' | 'cards' | 'catalog-grid' | 'blog',
     detailTemplate: 'document' as 'document' | 'article' | 'catalog',
     layoutId: undefined as string | undefined,
     slugFieldId: undefined as string | undefined,

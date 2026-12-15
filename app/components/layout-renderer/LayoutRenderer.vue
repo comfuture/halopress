@@ -55,7 +55,7 @@ function regionStyle(region: ReadyProjection['document']['grid']['regions'][numb
 
 function menuItems(element: Extract<ResolvedLayoutElement, { type: 'menu' }>) {
   if (element.props.menu.status !== 'ready') return []
-  return resolvedMenuNavigationItems(element.props.menu.document, route.path)
+  return resolvedMenuNavigationItems(element.props.menu.document, route.fullPath)
 }
 
 const theme = computed(() => props.projection.theme)
@@ -181,6 +181,7 @@ useHead(() => ({
             <UNavigationMenu
               v-if="menuItems(view.element).length"
               :items="menuItems(view.element)"
+              :ui="view.element.props.orientation === 'horizontal' ? { list: 'flex-wrap', item: 'py-0.5', linkLabel: 'whitespace-normal break-words' } : {}"
               :orientation="view.element.props.orientation"
             />
             <span v-else data-layout-element-empty aria-hidden="true" />
