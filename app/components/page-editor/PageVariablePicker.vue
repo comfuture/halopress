@@ -2,14 +2,17 @@
 import { pageVariableContext } from '~/editor/page/variables'
 import { routeVariableName } from '~~/shared/public-routing'
 
-defineProps<{ label: string, showLabel?: boolean }>()
+const props = defineProps<{ label: string, suggestion?: string }>()
 const emit = defineEmits<{ select: [key: string] }>()
 const context = inject(pageVariableContext, null)
 const open = ref(false)
 const query = ref('')
 const paths = computed(() => context?.names.value ?? [])
-const queries = computed(() => [...(context?.variables.value.keys() ?? [])]
-  .filter(key => key.startsWith('query.')).map(key => key.slice(6)))
+const queries = computed(() => {
+  const keys = [...(context?.variables.value.keys() ?? [])].filter(key => key.startsWith('query.')).map(key => key.slice(6))
+  return props.suggestion ? [...new Set([props.suggestion, ...keys])] : keys
+})
+const queryKey = computed(() => query.value.replace(/^\{\{\s*([\w-]+)\s*\}\}$/, '$1'))
 function choose(key: string, fromQuery = false) {
   if (!routeVariableName.test(key)) return
   emit('select', fromQuery && paths.value.includes(key) ? 'query.' + key : key)
@@ -19,9 +22,13 @@ function choose(key: string, fromQuery = false) {
 </script>
 
 <template>
-  <UPopover v-if="context" v-model:open="open">
+  <UPopover v-model:open="open">
     <UButton
-      :aria-label="label" :title="label" :label="showLabel ? label : undefined" icon="i-lucide-braces"
+      v-if="suggestion" class="w-full justify-between font-mono" variant="subtle"
+      :label="label" :title="label" trailing-icon="i-lucide-chevron-down"
+    />
+    <UButton
+      v-else :aria-label="label" :title="label" icon="i-lucide-braces"
       variant="ghost" color="neutral" size="sm"
     />
     <template #content>
@@ -42,9 +49,9 @@ function choose(key: string, fromQuery = false) {
           <UFieldGroup class="w-full">
             <UInput
               v-model.trim="query" placeholder="Parameter name" aria-label="Query parameter" class="min-w-0 flex-1"
-              :maxlength="64" @keydown.enter.prevent="choose(query, true)"
+              :maxlength="64" @keydown.enter.prevent="choose(queryKey, true)"
             />
-            <UButton icon="i-lucide-corner-down-left" aria-label="Insert query variable" :disabled="!routeVariableName.test(query)" @click="choose(query, true)" />
+            <UButton icon="i-lucide-corner-down-left" aria-label="Insert query variable" :disabled="!routeVariableName.test(queryKey)" @click="choose(queryKey, true)" />
           </UFieldGroup>
         </div>
       </div>

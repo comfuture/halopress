@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { routeVariableName } from '~~/shared/public-routing'
 import PageVariablePicker from '~/components/page-editor/PageVariablePicker.vue'
 import { contentListSchema, MAX_FEED_OFFSET, type ContentList } from '~~/shared/content-list'
 
@@ -36,6 +37,29 @@ function addFilter(id: string) {
   if (field) draft.value.filters.push({ fieldId: id, values: [field.enumValues[0]!.value] })
 }
 
+function filterKey(id: string) {
+  const key = field(id)?.fieldKey
+  return key && routeVariableName.test(key) ? key : 'filter'
+}
+
+function filterChoices(id: string, index: number) {
+  const key = filterKey(id)
+  const options = field(id)?.enumValues ?? []
+  // Keep this action separate from stored enum values, including values that
+  // happen to look like a template token.
+  let value = '{{' + key + '}}'
+  while (options.some(option => option.value === value)) value += ' '
+  return [[{
+    label: 'Use {{' + key + '}}',
+    icon: 'i-lucide-braces',
+    value,
+    onSelect(event: Event) {
+      event.preventDefault()
+      bindFilter(index, key)
+    }
+  }], options]
+}
+
 function bindFilter(index: number, variable?: string) {
   const current = draft.value.filters[index]!
   const values = variable ? [] : [field(current.fieldId)?.enumValues[0]?.value ?? '']
@@ -66,15 +90,22 @@ function field(id: string) {
     </UFormField>
     <div v-for="(filter, index) in draft.filters" :key="filter.fieldId" class="flex items-end gap-1">
       <UFormField :label="field(filter.fieldId)?.label || 'Unavailable field'" class="min-w-0 grow">
-        <UButton
-          v-if="filter.variable" class="w-full justify-between" variant="subtle" trailing-icon="i-lucide-x"
-          :label="'{{' + filter.variable + '}}'" aria-label="Use fixed values" @click="bindFilter(index)"
+        <template #hint>
+          <UButton
+            size="xs" variant="link" class="p-0"
+            :icon="filter.variable ? 'i-lucide-list-checks' : 'i-lucide-braces'"
+            :label="filter.variable ? 'Fixed values' : 'Variable'"
+            @click="bindFilter(index, filter.variable ? undefined : filterKey(filter.fieldId))"
+          />
+        </template>
+        <PageVariablePicker
+          v-if="filter.variable" :label="'{{' + filter.variable + '}}'" :suggestion="filterKey(filter.fieldId)"
+          @select="bindFilter(index, $event)"
         />
         <USelectMenu
-          v-else v-model="filter.values" multiple :items="field(filter.fieldId)?.enumValues" value-key="value" class="w-full"
+          v-else v-model="filter.values" multiple :items="filterChoices(filter.fieldId, index)" value-key="value" class="w-full"
         />
       </UFormField>
-      <PageVariablePicker :label="'Bind ' + (field(filter.fieldId)?.label || 'filter')" @select="bindFilter(index, $event)" />
       <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Remove filter" @click="draft.filters.splice(index, 1)" />
     </div>
     <USelectMenu

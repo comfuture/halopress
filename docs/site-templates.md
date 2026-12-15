@@ -35,7 +35,7 @@ For an editorial landing, add Content List blocks to a Page and publish it at an
 ## Use URL values on a Page
 
 1. In **Page settings → Canonical path**, enter `/user/[username]`. Start with a fixed segment. Each bracketed name captures one segment and must be unique. Names start with an ASCII letter and can contain letters, digits, underscores and hyphens.
-2. Use **Insert variable** in the editor toolbar, or type `{{username}}` in a heading, paragraph or Page title. Use the braces button beside a Content List or Content Preview heading or enum filter to bind a variable.
+2. Use **Insert variable** in the editor toolbar, or type `{{username}}` in a heading, paragraph or Page title. Use the braces button beside a Content List or Content Preview heading. For an enum filter, choose **Variable** beside the field label or **Use {{category}}** inside the Category dropdown. Click the token to choose another path or query name. **Fixed values** returns to the enum options.
 3. Choose **Preview → URL values**. Enter `Alice` for username and `?category=sports&category=culture` for Query. These sample values stay in the current editor session.
 4. Publish and visit `/user/Alice?category=sports&category=culture`. The name keeps its case. Binding Category to `category` matches either enum value. The same query works on fixed Pages.
 
