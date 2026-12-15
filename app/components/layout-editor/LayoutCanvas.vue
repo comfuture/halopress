@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/core'
 import { layoutRowTracks } from '~~/shared/site-layout-renderer'
 import { layoutCanvasKey, type LayoutPreview } from '~/editor/layout/context'
 import { createLayoutProfile, editorToLayout, layoutToEditor } from '~/editor/profiles/layout'
-import { layoutElementRegistry, layoutElementTypes, type LayoutDocument, type LayoutElementType, type LayoutRegionKey, type LayoutViewport } from '~~/shared/site-layout'
+import { canGroupLayoutType, type LayoutParent, layoutElementRegistry, layoutElementTypes, type LayoutDocument, type LayoutElementType, type LayoutRegionKey, type LayoutViewport } from '~~/shared/site-layout'
 import type { LayoutEditorDropPayload, LayoutEditorSelection } from '~/utils/layout-editor'
 import LayoutNodeView from './LayoutNodeView.vue'
 
@@ -20,9 +21,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   selectRegion: [regionId: LayoutRegionKey]
   selectElement: [elementId: string]
-  drop: [payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number]
+  drop: [payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number, parent?: LayoutParent]
   change: [document: LayoutDocument, selection: LayoutEditorSelection]
-  insert: [type: LayoutElementType, regionId: LayoutRegionKey, index: number, emptyId?: string]
+  insert: [type: LayoutElementType, regionId: LayoutRegionKey, index: number, emptyId?: string, parent?: LayoutParent]
+  ungroup: [id: string]
   undo: []
   redo: []
 }>()
@@ -33,11 +35,11 @@ const failed = ref(false)
 const waiting = ref(false)
 const paper = ref<HTMLElement>()
 const popup = ref<HTMLElement>()
-const menu = ref<{ id: LayoutRegionKey, x: number, y: number, index: number, emptyId?: string }>()
+const menu = shallowRef<{ id: LayoutRegionKey, x: number, y: number, index: number, emptyId?: string, parent?: LayoutParent }>()
 const handle = ref<{ id: string, x: number, y: number }>()
 const dragging = ref(false)
 const target = ref<HTMLElement>()
-const choices = computed(() => layoutElementTypes.filter(type => menu.value &&
+const choices = computed(() => layoutElementTypes.filter(type => menu.value && (!menu.value.parent || canGroupLayoutType(type)) &&
   isLayoutElementTypeDropAllowed(props.document, type, menu.value.id, true)))
 const style = computed(() => {
   const grid = props.document.grid
@@ -79,8 +81,8 @@ watch([() => props.document, () => props.pageId, retry], ([, id], previous, onCl
   })
 }, { immediate: true })
 
-function openMenu(id: LayoutRegionKey, rect: Pick<DOMRect, 'left' | 'bottom'>, index: number, emptyId?: string) {
-  menu.value = { id, emptyId, x: Math.max(8, Math.min(innerWidth - 224, rect.left)), y: Math.max(6, Math.min(innerHeight - 368, rect.bottom + 4)), index }
+function openMenu(id: LayoutRegionKey, rect: Pick<DOMRect, 'left' | 'bottom'>, index: number, emptyId?: string, parent?: LayoutParent) {
+  menu.value = { id, emptyId, parent, x: Math.max(8, Math.min(innerWidth - 224, rect.left)), y: Math.max(6, Math.min(innerHeight - 368, rect.bottom + 4)), index }
   nextTick(() => popup.value?.querySelector('button')?.focus())
 }
 provide(layoutCanvasKey, {
@@ -91,14 +93,25 @@ provide(layoutCanvasKey, {
   get selectedElementId() { return props.selectedElementId },
   choose: id => emit('selectElement', id),
   region: id => emit('selectRegion', id),
+  addChild(parent, button) {
+    const owner = selectedLayoutElement(props.document, parent.id)
+    if (owner) openMenu(owner.region, button.getBoundingClientRect(), layoutElementsInRegion(props.document, owner.region, parent).length, undefined, parent)
+  },
   add: (id, button) => openMenu(id, button.getBoundingClientRect(), layoutElementsInRegion(props.document, id).length)
 })
+
+function parentAt(pos: ResolvedPos, depth: number): LayoutParent | undefined {
+  const node = pos.node(depth)
+  if (node.type.name === 'haloGrouper') return { id: node.attrs.elementId, column: 0 }
+  if (node.type.name === 'haloColumn') return { id: node.attrs.owner, column: node.attrs.column }
+}
 
 function cursor(instance: Editor) {
   const { $from } = instance.state.selection
   const regionId = $from.depth ? $from.node(1).attrs.regionId : null
-  const block = $from.depth > 1 ? $from.node(2) : $from.nodeAfter
-  return { regionId: regionId || props.selectedRegionId, elementId: block?.attrs.elementId as string | undefined }
+  let elementId = instance.state.selection instanceof NodeSelection ? $from.nodeAfter?.attrs.elementId : undefined
+  for (let depth = $from.depth; depth > 1 && !elementId; depth--) elementId = $from.node(depth).attrs.elementId
+  return { regionId: regionId || props.selectedRegionId, elementId }
 }
 let syncing = false
 const profile = createLayoutProfile({
@@ -120,14 +133,22 @@ const editor = useEditor({
         return true
       }
       const { $from, empty } = view.state.selection
-      if (view.state.selection instanceof NodeSelection && $from.depth === 1 && (event.key === 'Enter' || event.key === '/')) {
+      if (view.state.selection instanceof NodeSelection && (event.key === 'Backspace' || event.key === 'Delete')) {
+        const node = view.state.selection.node
+        if (node.type.name === 'haloGrouper' || node.type.name === 'haloColumns') {
+          emit('ungroup', node.attrs.elementId)
+          return true
+        }
+      }
+      if (view.state.selection instanceof NodeSelection && ($from.depth === 1 || parentAt($from, $from.depth)) && (event.key === 'Enter' || event.key === '/')) {
         const region = $from.node(1).attrs.regionId
-        if (event.key === '/') openMenu(region, view.coordsAtPos($from.pos), $from.index(1) + 1)
-        else emit('insert', 'paragraph', region, $from.index(1) + (event.shiftKey ? 0 : 1))
+        const parent = parentAt($from, $from.depth)
+        if (event.key === '/') openMenu(region, view.coordsAtPos($from.pos), $from.index() + 1, undefined, parent)
+        else emit('insert', 'paragraph', region, $from.index() + (event.shiftKey ? 0 : 1), undefined, parent)
         return true
       }
-      if (event.key === '/' && !event.metaKey && !event.ctrlKey && empty && $from.depth === 2 && !$from.parent.textContent) {
-        openMenu($from.node(1).attrs.regionId, view.coordsAtPos($from.pos), $from.index(1), $from.parent.attrs.elementId)
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && empty && $from.depth >= 2 && $from.parent.attrs.elementId && !$from.parent.textContent) {
+        openMenu($from.node(1).attrs.regionId, view.coordsAtPos($from.pos), $from.index(-1), $from.parent.attrs.elementId, parentAt($from, $from.depth - 1))
         return true
       }
       return false
@@ -194,9 +215,9 @@ watch(() => props.document, next => {
 
 function insert(type: LayoutElementType) {
   if (!menu.value) return
-  const { id, index, emptyId } = menu.value
+  const { id, index, emptyId, parent } = menu.value
   menu.value = undefined
-  emit('insert', type, id, index, emptyId)
+  emit('insert', type, id, index, emptyId, parent)
 }
 function menuKeys(event: KeyboardEvent) {
   if (event.key === 'Escape') {
@@ -243,23 +264,27 @@ function drag(event: DragEvent) {
   const region = event.target.closest<HTMLElement>('[data-region]')
   const id = props.document.grid.regions.find(r => r.id === region?.dataset.region)?.id
   if (!id || !region) return
-  const block = event.target.closest<HTMLElement>('.lc-flow > [data-element]')
+  const lane = event.target.closest<HTMLElement>('[data-owner]')
+  const parent = lane?.dataset.owner ? { id: lane.dataset.owner, column: Number(lane.dataset.column) } : undefined
+  const candidate = event.target.closest<HTMLElement>('.lc-flow > [data-element]')
+  const block = parent && candidate?.dataset.element === parent.id ? null : candidate
   const rect = block?.getBoundingClientRect()
-  const horizontal = id === 'header' || id === 'footer'
+  const horizontal = parent ? lane?.classList.contains('is-row') : id === 'header' || id === 'footer'
   const before = rect && (horizontal ? event.clientX < rect.left + rect.width / 2 : event.clientY < rect.top + rect.height / 2)
   if (event.type === 'dragover') {
     dragging.value = true
-    target.value = block || region
+    target.value = block || lane || region
     target.value.dataset.drop = before ? 'before' : 'after'
     return
   }
-  const siblings = layoutElementsInRegion(props.document, id)
+  const siblings = layoutElementsInRegion(props.document, id, parent)
   const index = block ? siblings.findIndex(item => item.id === block.dataset.element) + (before ? 0 : 1) : siblings.length
   try {
     const data = JSON.parse(event.dataTransfer.getData(dragKey))
     if (data?.kind !== 'palette' && data?.kind !== 'element') return
     if (data.kind === 'palette' && !layoutElementTypes.includes(data.type)) return
-    if (isLayoutElementDropAllowed(props.document, data, id)) emit('drop', data, id, index)
+    const type = data.kind === 'palette' ? data.type : selectedLayoutElement(props.document, data.elementId)?.type
+    if (type && (!parent || canGroupLayoutType(type)) && isLayoutElementDropAllowed(props.document, data, id)) emit('drop', data, id, index, parent)
     else toast.add({ title: 'Choose a compatible region', color: 'warning' })
   } catch { /* Foreign drag data */ }
 }

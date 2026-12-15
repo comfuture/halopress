@@ -61,3 +61,7 @@ export function layoutGridStyle(grid: LayoutDocument['grid']) {
     '--layout-desktop-rows': layoutRowTracks(grid, 'desktop')
   }
 }
+
+export function layoutSpacerFlex(size: LayoutElementOfType<'spacer'>['props']['size']) {
+  return { flexible: '1 0 8px', small: '0 0 8px', medium: '0 0 16px', large: '0 0 32px', 'extra-large': '0 0 64px' }[size]
+}

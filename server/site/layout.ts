@@ -1,6 +1,6 @@
 import type { LayoutRenderProjection, ResolvedLayoutElement } from '../../shared/layout-rendering'
-import type { LayoutIntro } from '../../shared/site-layout'
-import { layoutBlockView, layoutGridStyle } from '../../shared/site-layout-renderer'
+import { layoutSiblings, type LayoutIntro } from '../../shared/site-layout'
+import { layoutBlockView, layoutGridStyle, layoutSpacerFlex } from '../../shared/site-layout-renderer'
 import type { ResolvedSiteMenuDocument } from '../../shared/site-menu'
 import type { PublicSitePresentation } from '../../shared/site-presentation'
 import { escapePortableHtml as escape } from '../../shared/portable-content'
@@ -54,7 +54,18 @@ type Renderers = { [K in ResolvedLayoutElement['type']]: (element: Extract<Resol
 
 export function renderLayout(layout: Pick<Ready, 'document' | 'layoutId' | 'elements'>, content: string) {
   const home = (html: string, target: string) => target === 'home' ? `<a href="/">${html}</a>` : html
+  function children(element: ResolvedLayoutElement, column: number) {
+    return layoutSiblings(layout.elements, element.region, { id: element.id, column })
+      .filter(child => child.type !== 'grouper' && child.type !== 'columns' && child.type !== 'page-content')
+      .map(child => registry[child.type](child as never)).join('')
+  }
   const registry: Renderers = {
+    spacer: ({ props }) => `<div data-layout-element="spacer" data-spacer="${props.size}" aria-hidden="true" style="flex:${layoutSpacerFlex(props.size)}"></div>`,
+    grouper: element => `<div class="layout-grouper" data-layout-element="grouper" data-direction="${element.props.direction}" style="gap:${element.props.gap}px;align-items:${element.props.align}">${children(element, 0)}</div>`,
+    columns: element => {
+      const columns = Array.from({ length: element.props.count }, (_, i) => `<div class="halo-column">${children(element, i)}</div>`)
+      return `<div class="halo-columns layout-columns" data-layout-element="columns" data-ratio="${element.props.ratio}" data-narrow="${element.props.narrow}">${columns.join('')}</div>`
+    },
     paragraph: renderBlock,
     heading: renderBlock,
     image: renderBlock,
@@ -87,8 +98,8 @@ export function renderLayout(layout: Pick<Ready, 'document' | 'layoutId' | 'elem
       for (const key of ['row', 'column', 'span'] as const) styles.push(`--layout-${size}-${key}:${placement[key]}`)
       return `data-${size}-visible="${placement.visibility === 'visible'}"`
     })
-    const elements = layout.elements.filter(element => element.region === region.id)
-      .sort((a, b) => a.order - b.order).map(element => registry[element.type](element as never)).join('')
+    const elements = layoutSiblings(layout.elements, region.id)
+      .map(element => registry[element.type](element as never)).join('')
     return `<section class="layout-runtime-region" data-layout-region="${region.id}" data-layout-flow="${region.flow}" ${visibility.join(' ')} style="${styles.join(';')}">${elements}</section>`
   })
   return `<div class="layout-runtime" data-layout-renderer data-layout-id="${escape(layout.layoutId)}" data-layout-gap="${grid.gap}" data-layout-max-width="${grid.maxWidth}"><div class="layout-runtime-grid" style="${tracks}">${regions.join('')}</div></div>`

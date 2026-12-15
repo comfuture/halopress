@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { columnCounts } from '~~/shared/composition'
 import LayoutLinkField from './LayoutLinkField.vue'
 import {
-  layoutElementRegistry,
+  canGroupLayoutType, layoutElementRegistry, resizeLayoutColumns, sameLayoutParent,
   type LayoutDocument,
+  type LayoutParent,
   type LayoutElement,
   type LayoutElementProps,
   type LayoutIntro,
@@ -25,22 +27,47 @@ const emit = defineEmits<{
   updateDocument: [document: LayoutDocument]
   updateElement: [elementId: string, props: LayoutElement['props']]
   selectRegion: [regionId: LayoutRegionKey]
-  moveElement: [elementId: string, regionId: LayoutRegionKey, index: number, direction?: 'up' | 'down']
+  moveElement: [elementId: string, regionId: LayoutRegionKey, index: number, direction?: 'up' | 'down', parent?: LayoutParent]
   duplicateElement: [elementId: string]
   removeElement: [elementId: string]
 }>()
 
 const selectedElement = computed(() => selectedLayoutElement(props.document, props.selectedElementId))
+const isContainer = computed(() => selectedElement.value?.type === 'columns' || selectedElement.value?.type === 'grouper')
 const descriptor = computed(() => selectedElement.value ? layoutElementRegistry[selectedElement.value.type] : null)
 const selectedRegion = computed(() => props.document.grid.regions.find(region => region.id === props.selectedRegionId) ?? null)
 const regionOptions = computed(() => props.document.grid.regions.map(region => ({
   label: displayName(region.id),
   value: region.id
 })))
-const allowedRegionOptions = computed(() => selectedElement.value
-  ? allowedLayoutRegions(props.document, selectedElement.value.type).map(region => ({ label: displayName(region), value: region }))
-  : [])
-const siblings = computed(() => selectedElement.value ? layoutElementsInRegion(props.document, selectedElement.value.region) : [])
+const locations = computed(() => {
+  const selected = selectedElement.value
+  const options: { label: string, value: string, region: LayoutRegionKey, parent?: LayoutParent }[] = []
+  if (!selected) return options
+  const children = props.document.elements.filter(item => item.parent?.id === selected.id)
+  for (const region of allowedLayoutRegions(props.document, selected.type)) {
+    if (!children.every(child => layoutElementRegistry[child.type].allowedRegions.includes(region))) continue
+    const name = displayName(region)
+    options.push({ label: name, value: region, region })
+    if (!canGroupLayoutType(selected.type)) continue
+    const containers = layoutElementsInRegion(props.document, region).filter(item => item.type === 'grouper' || item.type === 'columns')
+    containers.forEach((item, index) => {
+      const count = item.type === 'columns' ? item.props.count : 1
+      const label = count === 1 ? 'Group' : 'Columns'
+      const position = containers.length > 1 ? ' ' + (index + 1) : ''
+      for (let column = 0; column < count; column++) {
+        options.push({
+          label: name + ' / ' + label + position + (count > 1 ? ' / ' + (column + 1) : ''),
+          region, value: item.id + ':' + column, parent: { id: item.id, column }
+        })
+      }
+    })
+  }
+  return options
+})
+const location = computed(() => locations.value.find(item =>
+  item.region === selectedElement.value?.region && sameLayoutParent(item.parent, selectedElement.value?.parent)))
+const siblings = computed(() => selectedElement.value ? layoutElementsInRegion(props.document, selectedElement.value.region, selectedElement.value.parent) : [])
 const selectedIndex = computed(() => siblings.value.findIndex(element => element.id === selectedElement.value?.id))
 const menuOptions = computed(() => props.menuSets.map(menu => ({
   label: menu.name,
@@ -127,10 +154,12 @@ function updateIntro(index: number, alt?: string) {
   updateElementProperty('intro', intro.length ? intro : undefined)
 }
 
-function moveRegion(value: LayoutRegionKey) {
+function moveTo(value: string) {
   const element = selectedElement.value
-  if (!element || value === element.region) return
-  emit('moveElement', element.id, value, layoutElementsInRegion(props.document, value).length)
+  const target = locations.value.find(item => item.value === value)
+  if (!element || !target || value === location.value?.value) return
+  const index = layoutElementsInRegion(props.document, target.region, target.parent).length
+  emit('moveElement', element.id, target.region, index, undefined, target.parent)
 }
 </script>
 
@@ -146,12 +175,12 @@ function moveRegion(value: LayoutRegionKey) {
 
       <UFormField label="Region">
         <USelect
-          :model-value="selectedElement.region"
-          :items="allowedRegionOptions"
+          :model-value="location?.value"
+          :items="locations"
           value-key="value"
           class="w-full"
           data-layout-inspector-region
-          @update:model-value="moveRegion($event as LayoutRegionKey)"
+          @update:model-value="moveTo(String($event))"
         />
       </UFormField>
 
@@ -165,7 +194,7 @@ function moveRegion(value: LayoutRegionKey) {
           size="sm"
           :data-layout-element-id="selectedElement.id"
           data-layout-move="up"
-          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex - 1, 'up')"
+          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex - 1, 'up', selectedElement.parent)"
         >
           Move up
         </UButton>
@@ -178,7 +207,7 @@ function moveRegion(value: LayoutRegionKey) {
           size="sm"
           :data-layout-element-id="selectedElement.id"
           data-layout-move="down"
-          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex + 1, 'down')"
+          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex + 1, 'down', selectedElement.parent)"
         >
           Move down
         </UButton>
@@ -227,6 +256,30 @@ function moveRegion(value: LayoutRegionKey) {
         />
       </template>
 
+      <template v-if="selectedElement.type === 'columns'">
+        <UFormField label="Columns per row">
+          <UFieldGroup class="w-full">
+            <UButton v-for="count in columnCounts" :key="count" :label="String(count)" color="neutral"
+              class="flex-1 justify-center" variant="outline" active-variant="solid"
+              :aria-pressed="count === selectedElement.props.count" :active="count === selectedElement.props.count"
+              @click="emit('updateDocument', resizeLayoutColumns(document, selectedElement.id, count))"
+            />
+          </UFieldGroup>
+        </UFormField>
+        <UFormField v-if="selectedElement.props.count === 2" label="Widths">
+          <UFieldGroup class="w-full">
+            <UButton v-for="(label, ratio) in { even: '1:1', wideLeft: '2:1', wideRight: '1:2' }" :key="ratio"
+              :label="label" class="flex-1 justify-center" color="neutral" variant="outline" active-variant="solid"
+              :active="selectedElement.props.ratio === ratio" @click="updateElementProperty('ratio', ratio)"
+            />
+          </UFieldGroup>
+        </UFormField>
+        <UFormField label="Columns on narrow screens">
+          <UInputNumber :model-value="selectedElement.props.narrow" class="w-full" :min="1" :max="selectedElement.props.count"
+            @update:model-value="updateElementProperty('narrow', $event)"
+          />
+        </UFormField>
+      </template>
       <template v-if="selectedElement.type === 'image'">
         <UButton label="Replace image" color="neutral" variant="outline" icon="i-lucide-image" @click="emit('chooseImage', selectedElement.id)" />
         <UFormField label="Alternative text">
@@ -265,12 +318,12 @@ function moveRegion(value: LayoutRegionKey) {
         </UButton>
         <UButton
           type="button"
-          icon="i-lucide-trash-2"
-          color="error"
+          :icon="isContainer ? 'i-lucide-ungroup' : 'i-lucide-trash-2'"
+          :color="isContainer ? 'neutral' : 'error'"
           variant="outline"
           @click="emit('removeElement', selectedElement.id)"
         >
-          Delete
+          {{ isContainer ? 'Ungroup' : 'Delete' }}
         </UButton>
       </div>
     </div>

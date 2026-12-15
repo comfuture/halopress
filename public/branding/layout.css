@@ -144,3 +144,14 @@
   .layout-runtime-region[data-tablet-visible="false"] { display: flex; }
   .layout-runtime-region[data-desktop-visible="false"] { display: none; }
 }
+
+.layout-grouper, .layout-columns > .halo-column { display: flex; min-width: 0; flex-direction: column; }
+.layout-grouper[data-direction="row"] { flex-flow: row wrap; }
+.layout-grouper > *, .layout-columns > .halo-column > * { min-width: 0; max-width: 100%; }
+.layout-runtime .layout-columns { width: 100%; margin: 0; }
+.layout-columns > .halo-column { gap: 1rem; }
+.layout-runtime-region[data-layout-region="content"] > .layout-grouper,
+.layout-runtime-region[data-layout-region$="sidebar"] > .layout-grouper { width: 100%; }
+.layout-runtime-region[data-layout-region="content"] > .layout-page-content { flex-grow: 4; }
+.layout-runtime-region:is([data-layout-region="header"], [data-layout-region="footer"])
+  > .layout-grouper[data-direction="row"]:has(> [data-spacer="flexible"]) { flex-grow: 1; }

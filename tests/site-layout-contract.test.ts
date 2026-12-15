@@ -356,6 +356,9 @@ describe('Layout domain contract', () => {
       paragraph: element => element.type,
       heading: element => element.type,
       image: element => element.type,
+      spacer: element => element.type,
+      grouper: element => element.type,
+      columns: element => element.type,
       divider: element => element.type,
       search: element => element.type
     })

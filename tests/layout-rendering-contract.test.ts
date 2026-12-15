@@ -54,7 +54,10 @@ function createReadyProjection() {
     { id: 'contact', type: 'heading', props: { text: 'Contact', level: 3 }, region: 'footer', order: 1 },
     { id: 'sponsor', type: 'image', props: { assetId: 'brand', alt: 'A "logo"', href: 'https://example.test' }, region: 'footer', order: 2 },
     { id: 'rule', type: 'divider', props: {}, region: 'footer', order: 3 },
-    { id: 'find', type: 'search', props: {}, region: 'header', order: 4 }
+    { id: 'find', type: 'search', props: {}, region: 'header', order: 0, parent: { id: 'tools', column: 0 } },
+    { id: 'tools', type: 'grouper', props: { direction: 'row', align: 'center', gap: 12 }, region: 'header', order: 4 },
+    { id: 'pair', type: 'columns', props: { count: 2, narrow: 1, ratio: 'wideLeft' }, region: 'footer', order: 4 },
+    { id: 'space', type: 'spacer', props: { size: 'flexible' }, region: 'footer', order: 0, parent: { id: 'pair', column: 1 } }
   ] satisfies LayoutElement[]
   document.elements.push(...blocks)
   for (const element of document.elements) {
@@ -265,6 +268,9 @@ describe('runtime Layout rendering contract', () => {
     expect(html).toContain('href="/guide" aria-label="/guide"')
     expect(html).toMatch(/Read next<\/h2><ul><li><a href="\/about">About/)
     expect(html).toMatch(/In this guide<\/p><figure.*<\/figure><[ou]l><li.*#halo-heading-introduction/)
+    expect(html).toMatch(/class="layout-grouper".*gap:12px;align-items:center"><form class="layout-search"/)
+    expect(html).toMatch(/class="halo-columns layout-columns".*data-ratio="wideLeft" data-narrow="1"><div class="halo-column"><\/div><div class="halo-column"><div data-layout-element="spacer"/)
+    expect(html.match(/data-layout-element="spacer"/g)).toHaveLength(1)
     expect(html).toContain('<hr class="layout-divider"')
     expect(html).toMatch(/role="search" action="\/search" method="get">\s*<input type="search" name="q"/)
     expect(html.match(/<main /g)).toHaveLength(1)

@@ -3,7 +3,9 @@ import type { FormSubmitEvent } from '@nuxt/ui'
 import { ulid } from 'ulid'
 
 import {
+  canGroupLayoutType,
   deleteLayoutElement,
+  type LayoutParent,
   duplicateLayoutElement,
   insertLayoutElement,
   layoutDuplicateSchema,
@@ -89,7 +91,7 @@ const pages = computed(() => [
   { label: 'Page skeleton', value: ':empty' },
   ...(sources.value?.pages ?? []).map(page => ({ label: page.title, value: page.id }))
 ])
-type Insertion = { layoutId: string, regionId: LayoutRegionKey, index: number, parentId?: string, replaceId?: string, emptyId?: string }
+type Insertion = { layoutId: string, regionId: LayoutRegionKey, index: number, parent?: LayoutParent, parentId?: string, replaceId?: string, emptyId?: string }
 const imageTarget = shallowRef<Insertion>()
 const imageOpen = ref(false)
 const imageId = ref<string | null>(null)
@@ -266,11 +268,12 @@ async function moveElement(
   elementId: string,
   regionId: LayoutRegionKey,
   index: number,
-  direction?: 'up' | 'down'
+  direction?: 'up' | 'down',
+  parent?: LayoutParent
 ) {
   if (!document.value) return
   const before = document.value
-  const next = moveLayoutElementOrNoop(before, elementId, regionId, index)
+  const next = moveLayoutElementOrNoop(before, elementId, regionId, index, parent)
   if (next === before || serializeLayoutDocument(next) === serializeLayoutDocument(before)) return
   if (!commitDocument(next, { regionId, elementId })) return
   const label = layoutElementRegistry[selectedLayoutElement(next, elementId)!.type].label
@@ -286,7 +289,7 @@ function duplicateElement(elementId: string) {
   try {
     const next = duplicateLayoutElement(document.value, elementId, `element-${ulid()}`)
     const source = selectedLayoutElement(document.value, elementId)!
-    const siblings = layoutElementsInRegion(next, source.region)
+    const siblings = layoutElementsInRegion(next, source.region, source.parent)
     const duplicate = siblings[siblings.findIndex(element => element.id === elementId) + 1]
     if (!duplicate) return
     commitDocument(next, { regionId: duplicate.region, elementId: duplicate.id })
@@ -301,7 +304,7 @@ function removeElement(elementId: string) {
   const nextSelection = nextLayoutSelectionAfterDelete(document.value, elementId)
   try {
     const next = deleteLayoutElement(document.value, elementId)
-    if (commitDocument(next, nextSelection)) announcement.value = 'Element deleted.'
+    if (commitDocument(next, nextSelection)) announcement.value = 'Layout updated.'
   } catch (mutationError: any) {
     toast.add({ title: 'Could not delete element', description: mutationError.message, color: 'warning' })
   }
@@ -316,18 +319,18 @@ function startPaletteDrag(event: DragEvent, type: LayoutElementType) {
   event.dataTransfer.setData('text/plain', `palette:${type}`)
 }
 
-function handleCanvasDrop(payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number) {
+function handleCanvasDrop(payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number, parent?: LayoutParent) {
   if (!document.value) return
   if (payload.kind === 'element') {
-    const targetIndex = layoutElementDropIndex(document.value, payload.elementId, regionId, index)
-    moveElement(payload.elementId, regionId, targetIndex)
+    const targetIndex = layoutElementDropIndex(document.value, payload.elementId, regionId, index, parent)
+    moveElement(payload.elementId, regionId, targetIndex, undefined, parent)
     return
   }
-  addBlock(payload.type, { layoutId: workingId.value, regionId, index })
+  addBlock(payload.type, { layoutId: workingId.value, regionId, index, parent })
 }
 
-function insertAt(type: LayoutElementType, regionId: LayoutRegionKey, index: number, emptyId?: string) {
-  addBlock(type, { layoutId: workingId.value, regionId, index, emptyId })
+function insertAt(type: LayoutElementType, regionId: LayoutRegionKey, index: number, emptyId?: string, parent?: LayoutParent) {
+  addBlock(type, { layoutId: workingId.value, regionId, index, emptyId, parent })
 }
 
 function requestElementAdd(type: LayoutElementType) {
@@ -335,9 +338,13 @@ function requestElementAdd(type: LayoutElementType) {
   const regions = allowedLayoutRegions(document.value, type)
   const regionId = regions.includes(selection.value.regionId) ? selection.value.regionId : regions[0]
   if (!regionId) return
-  const siblings = layoutElementsInRegion(document.value, regionId)
+  const current = selectedLayoutElement(document.value, selection.value.elementId)
+  const parent = current && regionId === current.region && canGroupLayoutType(type)
+    ? current.type === 'grouper' || current.type === 'columns' ? { id: current.id, column: 0 } : current.parent
+    : undefined
+  const siblings = layoutElementsInRegion(document.value, regionId, parent)
   const selected = siblings.findIndex(item => item.id === selection.value.elementId)
-  addBlock(type, { layoutId: workingId.value, regionId, index: selected < 0 ? siblings.length : selected + 1 })
+  addBlock(type, { layoutId: workingId.value, regionId, parent, index: selected < 0 ? siblings.length : selected + 1 })
 }
 
 function requestIntro(parentId: string, type: LayoutIntro['type']) {
@@ -372,6 +379,7 @@ function addBlock(type: LayoutElementType, target: Insertion, assetId?: string) 
     const element: LayoutElement = type === 'image'
       ? { type, id, region: regionId, order: 0, props: image }
       : createLayoutElement(type, regionId, id, menuData.value?.defaultMenuId)
+    if (target.parent) element.parent = { ...target.parent }
     let next: LayoutDocument
     if (parentId) {
       next = structuredClone(current)
@@ -830,6 +838,7 @@ async function removeLayout() {
               @select-region="selectRegion"
               @select-element="selectElement"
               @insert="insertAt"
+              @ungroup="removeElement"
               @change="canvasChange"
               @undo="undo"
               @redo="redo"

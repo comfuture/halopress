@@ -3,6 +3,7 @@ import type { TabsItem } from '@nuxt/ui'
 
 import type {
   LayoutDocument,
+  LayoutParent,
   LayoutViewport,
   LayoutIntro,
   LayoutElement,
@@ -31,7 +32,7 @@ const emit = defineEmits<{
   updateDocument: [document: LayoutDocument]
   updateElement: [elementId: string, props: any]
   selectRegion: [regionId: LayoutRegionKey]
-  moveElement: [elementId: string, regionId: LayoutRegionKey, index: number, direction?: 'up' | 'down']
+  moveElement: [elementId: string, regionId: LayoutRegionKey, index: number, direction?: 'up' | 'down', parent?: LayoutParent]
   duplicateElement: [elementId: string]
   removeElement: [elementId: string]
 }>()
@@ -58,9 +59,10 @@ function forwardElementMove(
   elementId: string,
   regionId: LayoutRegionKey,
   index: number,
-  direction?: 'up' | 'down'
+  direction?: 'up' | 'down',
+  parent?: LayoutParent
 ) {
-  emit('moveElement', elementId, regionId, index, direction)
+  emit('moveElement', elementId, regionId, index, direction, parent)
 }
 </script>
 
@@ -83,7 +85,7 @@ function forwardElementMove(
           <h3 class="mb-1 px-2 text-xs font-medium text-muted">{{ group }}</h3>
           <div class="grid grid-cols-2 gap-0.5">
             <UButton
-              v-for="item in descriptors.filter(entry => !alreadyRequired(entry) && (['heading', 'paragraph', 'image', 'divider'].includes(entry.type) === (group === 'Content')))"
+              v-for="item in descriptors.filter(entry => !alreadyRequired(entry) && (['heading', 'paragraph', 'image', 'divider', 'spacer', 'grouper', 'columns'].includes(entry.type) === (group === 'Content')))"
               :key="item.type" color="neutral" variant="ghost" size="sm" :icon="item.icon"
               :label="item.label" :aria-label="'Add ' + item.label" :disabled="unavailable(item)"
               :class="['py-2', draggable && 'cursor-grab active:cursor-grabbing', item.label.length > 11 && 'col-span-2']"

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
 import type { LayoutRenderProjection, ResolvedLayoutElement } from '~~/shared/layout-rendering'
-import { defineLayoutRendererRegistry, layoutGridStyle, resolveLayoutRenderer } from '~~/shared/site-layout-renderer'
+import { defineLayoutRendererRegistry, layoutGridStyle, layoutSpacerFlex, resolveLayoutRenderer } from '~~/shared/site-layout-renderer'
 import type { LayoutElement } from '~~/shared/site-layout'
+import LayoutGroup from './LayoutGroup.vue'
 import LayoutBlock from './LayoutBlock'
 
 type ReadyProjection = Extract<LayoutRenderProjection, { status: 'ready' }>
@@ -20,6 +21,9 @@ const elementRegistry = defineLayoutRendererRegistry<ElementView>({
   paragraph: element => ({ element }),
   heading: element => ({ element }),
   image: element => ({ element }),
+  spacer: element => ({ element }),
+  grouper: element => ({ element }),
+  columns: element => ({ element }),
   divider: element => ({ element }),
   search: element => ({ element }),
   'page-content': element => ({ element: element as ResolvedLayoutElement }),
@@ -35,7 +39,7 @@ const resolvedById = computed(() => new Map(props.projection.elements.map(elemen
 const regions = computed(() => props.projection.document.grid.regions.map(region => ({
   region,
   elements: props.projection.document.elements
-    .filter(element => element.region === region.id)
+    .filter(element => !element.parent && element.region === region.id)
     .sort((left, right) => left.order - right.order)
     .flatMap((element) => {
       const resolved = resolvedById.value.get(element.id)
@@ -134,7 +138,7 @@ useHead(() => ({
         :data-desktop-visible="regionView.region.placement.desktop.visibility === 'visible'"
         :style="regionStyle(regionView.region)"
       >
-        <template v-for="view in regionView.elements" :key="view.element.id">
+        <LayoutGroup v-for="root in regionView.elements" :key="root.element.id" v-slot="view" :element="root.element" :elements="projection.elements">
           <main
             v-if="view.element.type === 'page-content'"
             class="layout-page-content"
@@ -147,6 +151,8 @@ useHead(() => ({
             v-else-if="view.element.type === 'paragraph' || view.element.type === 'heading' || view.element.type === 'image'"
             :block="view.element"
           />
+
+          <div v-else-if="view.element.type === 'spacer'" data-layout-element="spacer" :data-spacer="view.element.props.size" aria-hidden="true" :style="{ flex: layoutSpacerFlex(view.element.props.size) }" />
 
           <hr v-else-if="view.element.type === 'divider'" class="layout-divider" data-layout-element="divider">
 
@@ -250,7 +256,7 @@ useHead(() => ({
             class="layout-copyright"
             data-layout-element="copyright"
           >{{ view.element.props.text }}</small>
-        </template>
+        </LayoutGroup>
       </section>
 
       <main v-if="!hasPageContent" class="layout-page-content" data-layout-element="page-content-fallback">

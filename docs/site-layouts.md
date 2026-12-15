@@ -15,6 +15,15 @@ surrounds each assigned Page or collection. Saving it updates every use.
 - Select a live menu, logo, Page list or outline to configure its source or
   display. In **Introduction**, add up to four headings, paragraphs or images
   above a Page list or table of contents. Edit the text directly in the canvas.
+- Insert a **Spacer** to push neighbors apart along a row or column. Choose
+  flexible space or a fixed 8, 16, 32 or 64 pixels in **Properties**.
+- Use **Grouper** to keep a set of blocks together. Set its direction,
+  alignment and gap. Use **Columns** for two to six independent stacks.
+  Choose a width ratio for two columns and a separate count for narrow screens.
+  Reducing the count moves trailing blocks into the last remaining column.
+- Use **+** inside a group or column, drag an existing block into it, or use
+  **Region** to move a block. **Ungroup** keeps all children in reading order.
+  Keep groups, columns and the Page body at the region level.
 - Pick a published Page in the toolbar to see its body and outline, or keep
   the skeleton to check proportions. **Preview** renders the working Layout
   with the active site theme. It cannot follow links or submit forms.
@@ -39,13 +48,17 @@ Each document contains
 - unique named regions with bounded row, column, span, visibility, and flow tokens; and
 - at most 64 ordered semantic element instances with stable IDs and strictly typed properties.
 
-The validator requires one visible `content` region and exactly one `page-content` element in that region. All viewport geometry is bounded even when a region is hidden, regions cannot overlap when visible, element IDs and per-region orders are unique, and every element must use a region permitted by its descriptor.
+The validator requires one visible `content` region and exactly one `page-content` element in that region. All viewport geometry is bounded even when a region is hidden, regions cannot overlap when visible, element IDs and sibling orders are unique, and every element must use a region permitted by its descriptor.
 
 Documents never contain Nuxt layout selectors, component names or keys, import paths, Vue files, classes, Tailwind tokens, Nuxt UI `ui` payloads, slots, templates, HTML, CSS, JavaScript, prototype keys, callbacks, or runtime lookup data. A recursive forbidden-data scan runs before strict schema parsing at every persistence boundary. Malformed or forbidden stored JSON returns `repair-required`; it is never replaced with a renderable fallback and never reaches a renderer.
 
 ## Semantic elements
 
-Version 2 adds paragraph, heading (H2–H4), managed image, divider and search.
+Version 2 adds paragraph, heading (H2–H4), managed image, divider, search,
+spacer, grouper and columns. A child retains its own element ID, region and
+references. Its optional `parent` holds the containing element ID and a
+zero-based column index (always zero for a grouper). All blocks count toward
+the same document limit.
 Page list and table of contents can carry a limited `intro` array. Layout
 headings stay outside the Page outline. Only image asset IDs are persisted.
 Saving validates the images and tracks their references. Unassigned Layouts

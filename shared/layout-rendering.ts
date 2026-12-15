@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { layoutDocumentSchema, layoutIdSchema, layoutNameSchema, layoutRegionKeys, layoutIntroSchema, staticLayoutElements } from './site-layout'
+import { layoutDocumentSchema, layoutIdSchema, layoutParentSchema, layoutNameSchema, layoutRegionKeys, layoutIntroSchema, staticLayoutElements } from './site-layout'
 import { publicSiteMenuDocumentSchema, siteMenuIdSchema } from './site-menu'
 import { SITE_THEME_CONTRACT_VERSION } from './site-theme'
 
@@ -102,6 +102,7 @@ export const layoutPageListItemSchema = z.object({
 }).strict()
 
 const resolvedElementBase = {
+  parent: layoutParentSchema.optional(),
   id: layoutIdSchema,
   region: z.enum(layoutRegionKeys),
   order: z.number().int().min(0).max(63)

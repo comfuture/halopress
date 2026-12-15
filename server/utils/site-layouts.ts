@@ -565,11 +565,15 @@ export async function duplicateLayout(
   const stored = parseStoredLayout(existing)
   if (!stored.success) throw new LayoutValidationError('Repair the stored Layout document before duplicating it')
   const duplicateId = newId()
+  const ids = new Map(stored.document.elements.map(element => [element.id, newId()]))
   const document = {
     ...structuredClone(stored.document),
     layoutId: duplicateId,
     name: parsed.data.name,
-    elements: stored.document.elements.map(element => ({ ...structuredClone(element), id: newId() }))
+    elements: stored.document.elements.map(element => ({
+      ...element, id: ids.get(element.id)!,
+      ...(element.parent && { parent: { ...element.parent, id: ids.get(element.parent.id)! } })
+    }))
   }
   const validated = parseLayoutDocument(document)
   if (!validated.success) throw new LayoutValidationError(validated.issues)

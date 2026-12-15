@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NodeViewContent, NodeViewWrapper, type NodeViewProps } from '@tiptap/vue-3'
 import { layoutCanvasKey } from '~/editor/layout/context'
+import { layoutSpacerFlex } from '~~/shared/site-layout-renderer'
 import { layoutType } from '~/editor/profiles/layout'
 import { layoutElementRegistry } from '~~/shared/site-layout'
 
@@ -44,7 +45,42 @@ function select() {
   </NodeViewWrapper>
 
   <NodeViewWrapper
-    v-else class="lc-block" :data-element="id" :data-kind="type"
+    v-else-if="node.type.name === 'haloColumn'" class="halo-column lc-column"
+    :data-owner="node.attrs.owner" :data-column="node.attrs.column"
+  >
+    <button
+      type="button" contenteditable="false" class="lc-add-child" :aria-label="'Add block to column ' + (node.attrs.column + 1)"
+      @click="canvas.addChild({ id: node.attrs.owner, column: node.attrs.column }, $event.currentTarget as HTMLElement)"
+    ><UIcon name="i-lucide-plus" class="size-3.5" /></button>
+    <NodeViewContent class="lc-flow" />
+  </NodeViewWrapper>
+
+  <NodeViewWrapper
+    v-else-if="type === 'grouper' || type === 'columns'" class="lc-block lc-container"
+    :data-element="id" :data-kind="type" :class="{ 'is-current': id === canvas.selectedElementId }"
+  >
+    <div class="lc-region-tools" contenteditable="false">
+      <button type="button" :data-layout-element-select="id" @click="select">
+        <UIcon :name="layoutElementRegistry[type].icon" class="mr-1 size-3.5" />{{ label }}
+      </button>
+      <button
+        v-if="type === 'grouper'" type="button" aria-label="Add block to group"
+        @click="canvas.addChild({ id, column: 0 }, $event.currentTarget as HTMLElement)"
+      ><UIcon name="i-lucide-plus" class="size-3.5" /></button>
+    </div>
+    <NodeViewContent
+      v-if="type === 'columns'" class="halo-columns lc-columns"
+      :data-ratio="settings.ratio" :data-narrow="settings.narrow"
+    />
+    <NodeViewContent
+      v-else class="lc-flow" :class="{ 'is-row': settings.direction === 'row' }"
+      :data-owner="id" data-column="0" :style="{ gap: settings.gap + 'px', alignItems: settings.align }"
+    />
+  </NodeViewWrapper>
+
+  <NodeViewWrapper
+    v-else class="lc-block" :data-spacer="type === 'spacer' ? settings.size : undefined"
+    :style="type === 'spacer' ? { flex: layoutSpacerFlex(settings.size) } : undefined" :data-element="id" :data-kind="type"
     :class="{ 'is-current': !!id && id === canvas.selectedElementId }"
   >
     <NodeViewContent v-if="type === 'page-list' || type === 'table-of-contents'" class="lc-intro" />
@@ -70,6 +106,7 @@ function select() {
           </div>
         </template>
         <img v-else-if="type === 'image'" :src="'/assets/' + settings.assetId + '/raw'" :alt="settings.alt" class="max-h-60 max-w-full object-contain">
+        <span v-else-if="type === 'spacer'" class="lc-space" />
         <hr v-else-if="type === 'divider'" class="border-default">
         <div v-else-if="type === 'search'" class="flex items-center gap-2 rounded-md border border-default px-3 py-2 text-sm text-muted">
           <UIcon name="i-lucide-search" class="size-4" /> Search
