@@ -1,3 +1,4 @@
+import { pageVariables } from '../../../shared/page-variables'
 import { getQuery } from 'h3'
 
 import { resolvePublicRoute } from '../../cms/public-routes'
@@ -19,6 +20,7 @@ export default defineEventHandler(async (event) => {
     applyPreviewDeliveryHeaders(event)
     throw notFound('Public route not found')
   }
+  const variables = pageVariables(route.params, new URLSearchParams(typeof query.search === 'string' ? query.search : ''))
   const seo = await resolvePublicSeo({
     event,
     db,
@@ -26,7 +28,8 @@ export default defineEventHandler(async (event) => {
     documentId: route.documentId,
     schemaKey: route.schemaKey,
     canonicalPath: route.canonicalPath,
-    overrides: route.seo
+    overrides: route.seo,
+    variables
   })
   // Public route visibility/canonical authorization and SEO resolution must
   // complete before any persisted Layout, Theme, or Menu resource is read.
@@ -38,7 +41,7 @@ export default defineEventHandler(async (event) => {
         schemaKey: route.schemaKey,
         schemaVersion: null,
         canonicalPath: route.canonicalPath
-      })
+      }, undefined, variables)
     : undefined
   const response = { ...route, seo, ...(layout ? { layout } : {}) }
   applyPublicDeliveryHeaders(event)

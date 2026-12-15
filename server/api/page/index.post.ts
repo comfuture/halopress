@@ -17,7 +17,7 @@ import {
   prepareLayoutAssignmentChange,
   syncLayoutAssignmentReference
 } from '../../utils/layout-assignments'
-import { normalizePublicPath } from '../../../shared/public-routing'
+import { normalizePagePath } from '../../../shared/public-routing'
 import { normalizePublicSeoOverrides } from '../../../shared/public-seo'
 
 export default defineEventHandler(async (event) => {
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   let publicPath: string | null = null
   let seo = null
   try {
-    publicPath = body?.publicPath?.trim() ? normalizePublicPath(body.publicPath) : null
+    publicPath = body?.publicPath?.trim() ? normalizePagePath(body.publicPath) : null
     seo = body?.seo === undefined ? null : normalizePublicSeoOverrides(body.seo)
   } catch (error) {
     throw badRequest(error instanceof Error ? error.message : 'Invalid public metadata')

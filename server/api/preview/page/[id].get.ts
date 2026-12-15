@@ -1,3 +1,5 @@
+import { bindPageDocument, pageVariables, variableText } from '../../../../shared/page-variables'
+import { publicRoutePattern } from '../../../../shared/public-routing'
 import { eq } from 'drizzle-orm'
 import { getQuery } from 'h3'
 
@@ -27,11 +29,16 @@ export default defineEventHandler(async (event) => {
   const db = await getDb(event)
   const row = await db.select().from(pageTable).where(eq(pageTable.id, id)).get()
   if (!row || row.status === 'deleted') return sendH3Error(event, notFound('Page not found'))
-  const content = parseStoredPageContent(row.contentJson)
+  const { sample, search } = getQuery(event)
+  const path = new URLSearchParams(typeof sample === 'string' ? sample : '')
+  const names = publicRoutePattern(row.publicPath ?? '').names
+  const vars = pageVariables(Object.fromEntries(names.map(name => [name, path.get(name) ?? ''])),
+    new URLSearchParams(typeof search === 'string' ? search : ''))
+  const content = bindPageDocument(parseStoredPageContent(row.contentJson), vars)
   const includeRendering = getQuery(event).rendering !== '0'
   return {
     id: row.id,
-    title: row.title,
+    title: row.title && variableText(row.title, vars),
     status: row.status,
     content,
     ...(includeRendering ? { rendering: createStandalonePageRenderingForEvent(event, content) } : {}),

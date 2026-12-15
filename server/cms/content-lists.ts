@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables, type PageVariables } from '../../shared/page-variables'
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -34,7 +35,7 @@ async function loadPages(db: Db, ids: string[], includeBodies = true) {
       eq(publicationRevision.documentKind, 'page'), eq(publicationRevision.documentId, page.id)
     ))
     .innerJoin(publicRoute, and(
-      eq(publicRoute.documentKind, 'page'), eq(publicRoute.documentId, page.id), eq(publicRoute.routeKind, 'canonical')
+      sql`instr(${publicRoute.path}, '[') = 0`, eq(publicRoute.documentKind, 'page'), eq(publicRoute.documentId, page.id), eq(publicRoute.routeKind, 'canonical')
     ))
     .where(and(inArray(page.id, ids), ne(page.status, 'deleted')))
   return rows.map(row => ({ id: row.id, path: row.path, content: JSON.parse(row.json) }))
@@ -130,17 +131,25 @@ async function resources(db: Db, root: PageBody, strict: boolean) {
 
 type Resources = Awaited<ReturnType<typeof resources>>
 
-function resolveSource(data: Resources, list: ContentList) {
+function resolveSource(data: Resources, list: ContentList, publishing = false) {
   const key = list.schemaKey
   const source = data.sources.get(key)
   if (!source || data.versions.errorsBySchemaKey.has(key)) throw badRequest('Choose an active, publicly readable collection')
   const selections: Record<string, string[]> = Object.create(null)
-  const fields = list.filters.map(({ fieldId, values }) => {
+  let empty = false
+  const fields = list.filters.map(({ fieldId, values, variable, fallback }) => {
     const config = source.configs.find(c => c.fieldId === fieldId)
     const field = source.fields.find(f => f.fieldId === fieldId)
     if (!config || !field || field.kind !== 'enum' || config.fieldKey !== field.key
-      || !field.enumValues?.length || values.some(value => coerceSearchValue(field, value) !== value)) {
+      || !field.enumValues?.length) {
       throw badRequest('Choose published filterable fields and valid options')
+    }
+    if (publishing && Array.isArray(fallback) && fallback.some(value => coerceSearchValue(field, value) !== value)) {
+      throw badRequest('Choose valid default filter values')
+    }
+    if (!values.length || values.some(value => coerceSearchValue(field, value) !== value)) {
+      if (!variable) throw badRequest('Choose published filterable fields and valid options')
+      empty = true
     }
     assertPublishedFieldCompatibility({
       config, capability: 'filterable', publishedSchemas: data.versions.fieldsBySchemaKey.get(key) ?? []
@@ -149,7 +158,7 @@ function resolveSource(data: Resources, list: ContentList) {
     return field
   })
   const label = fields[0] ?? source.fields.find(f => f.kind === 'enum' && source.configs.some(c => c.fieldId === f.fieldId))
-  return { label, more: collectionHref(key, selections) }
+  return { label, empty, more: collectionHref(key, selections) }
 }
 
 export async function validatePageLists(db: Db, root: PageBody) {
@@ -159,7 +168,7 @@ export async function validatePageLists(db: Db, root: PageBody) {
   // Page too, even if its placement currently falls beyond the last result.
   for (const body of [root, ...data.pages.values()]) {
     if (body.content == null) continue
-    for (const list of contentLists(body.content)) resolveSource(data, list)
+    for (const list of contentLists(body.content)) resolveSource(data, list, true)
   }
 }
 
@@ -235,7 +244,7 @@ async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cur
   })
 }
 
-export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false) {
+export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false, variables: PageVariables = pageVariables({}, url.searchParams)) {
   let data: Resources
   try {
     data = await resources(db, root, preview)
@@ -248,9 +257,15 @@ export async function prepareLists(db: Db, root: PageBody, url: URL, preview = f
     }))
     data = await resources(db, { ...root, content: { type: 'doc', content } }, false)
   }
+  // Each embedded publication is loaded once, even when multiple placements
+  // reference it. Link-only destinations have no body to bind.
+  for (const target of data.pages.values()) {
+    if (target.content) target.content = bindPageDocument(target.content, variables)
+  }
   const cache = new Map<string, Promise<Story[]>>()
   async function query(list: ContentList, embedded: boolean) {
-    const { label, more } = resolveSource(data, list)
+    const { label, more, empty } = resolveSource(data, list)
+    if (empty) return { items: [], previous: undefined, next: undefined, more: undefined }
     const { schemaKey, filters, limit, skip, order } = list
     const key = { schemaKey, filters, limit, skip, order, preview: list.display === 'preview' || undefined }
     const scope = createHash('sha256').update(JSON.stringify([root.id, list.id, key])).digest('hex').slice(0, 24)

@@ -32,6 +32,21 @@ The repeated query `/article?category=sports&category=culture` matches either va
 
 For an editorial landing, add Content List blocks to a Page and publish it at an independent path such as `/newsroom`. Choose different filters and counts for each block. A dedicated `/sports` Page can use a Content Preview for the first story, an image block and a Content List with offset 1 for the next four. A link to the full filtered collection still opens `/article?category=sports`.
 
+## Use URL values on a Page
+
+1. In **Page settings → Canonical path**, enter `/user/[username]`. Start with a fixed segment. Each bracketed name captures one segment and must be unique. Names start with an ASCII letter and can contain letters, digits, underscores and hyphens.
+2. Use **Insert variable** in the editor toolbar, or type `{{username}}` in a heading, paragraph or Page title. Use the braces button beside a Content List or Content Preview heading. For an enum filter, choose **Variable** beside the field label or **Use {{category}}** inside the Category dropdown. Click the token to choose another path or query name. **Fixed values** returns to the enum options.
+3. Choose **Preview → URL values**. Enter `Alice` for username and `?category=sports&category=culture` for Query. These sample values stay in the current editor session.
+4. Publish and visit `/user/Alice?category=sports&category=culture`. The name keeps its case. Binding Category to `category` matches either enum value. The same query works on fixed Pages.
+
+A path capture takes priority over a query of the same name. Use `{{query.username}}` to explicitly select the query or `{{path.username}}` to require a capture. Repeated query values display in order, separated by commas. Use **Default text** in the picker or type `{{username | Guest}}` to display a fallback when the variable is absent. Without a default, missing text is empty.
+
+Each variable filter has a **When missing** setting. **Show no results** keeps the original behavior. **Skip this filter** removes just this condition, so a Page with only a Category filter shows all public articles when `category` is absent. **Use default values** selects one or more enum options. For example, select sports and culture to show those two categories until a visitor supplies a category. A supplied value replaces the defaults. Blank, invalid or excessive inputs show no stories. Filters support up to ten values of up to 256 characters each. Values are plain text and cannot supply code, URLs, schema keys or field identifiers.
+
+Collections use `/[schema]` with query filters. Entries use `/[schema]/[slug]`. Exact registered URLs and redirect history take priority over Page patterns. Overlapping Page patterns are rejected. Only concrete addresses appear in generated menus and the sitemap. Changing a pattern retires it. A fixed redirect cannot point to a pattern without its missing parameters.
+
+For headless delivery, pass the decoded concrete `path` and optional encoded `search` string to both `/api/delivery/route` and `/api/delivery/page/{id}`. Omit `path` from the Page endpoint to retrieve the published template.
+
 ## Package contract
 
 The local catalog in `shared/site-templates.ts` supplies plain data to `shared/site-template.ts`. The installer accepts an approved catalog ID and selections. Clients cannot submit a package body to activate. A future provider can supply the same data to the server-side validator.

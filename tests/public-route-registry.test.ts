@@ -22,6 +22,38 @@ import { runMigrations } from '../server/utils/install'
 import { createTestSqliteDb } from './fixtures/sqlite'
 
 describe('public route registry', () => {
+  it('resolves published patterns behind exact claims without exposing pattern URLs', async () => {
+    const fixture = await createTestSqliteDb()
+    try {
+      const { db } = fixture
+      await runMigrations(db)
+      const now = new Date()
+      const publish = (id: string, path: string) => publishCanonicalRoute({
+        db, documentId: id, documentKind: 'page', path, legacyPath: '/p/' + id, seo: null, now
+      })
+      await db.insert(page).values(['user', 'fixed', 'hidden'].map(id => ({
+        id, status: 'draft', contentJson: '{}', publishedRevisionId: id === 'hidden' ? null : id, createdAt: now, updatedAt: now
+      })))
+      await publish('user', '/user/[userName]')
+      await publish('fixed', '/user/settings')
+      await publish('hidden', '/user/private')
+      await expect(publish('other', '/user/[id]')).rejects.toMatchObject({ statusCode: 409 })
+      expect(await resolvePublicRoute(db, '/User/Alice')).toMatchObject({
+        canonicalPath: '/user/Alice', params: { userName: 'Alice' }, documentId: 'user'
+      })
+      expect(await resolvePublicRoute(db, '/user/SETTINGS')).toMatchObject({ documentId: 'fixed' })
+      for (const path of ['/user/[userName]', '/user/private', '/user/a/b', '/p/user']) {
+        expect(await resolvePublicRoute(db, path)).toBeNull()
+      }
+      expect((await listCanonicalPublicRoutes(db)).map(row => row.path)).toEqual(['/user/settings'])
+      await publish('user', '/profile/[id]')
+      expect(await resolvePublicRoute(db, '/user/Alice')).toBeNull()
+      expect(await resolvePublicRoute(db, '/profile/Alice')).toMatchObject({ params: { id: 'Alice' } })
+    } finally {
+      fixture.close()
+    }
+  })
+
   it('keeps identity lookups below D1 bind limits across more than one batch', async () => {
     expect(PUBLIC_ROUTE_D1_IN_CHUNK_SIZE).toBeLessThanOrEqual(90)
     const fixture = await createTestSqliteDb()

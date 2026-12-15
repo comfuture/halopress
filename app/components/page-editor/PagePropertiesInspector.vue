@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { normalizePagePath } from '~~/shared/public-routing'
+
 const publicPath = defineModel<string>('publicPath', { default: '' })
 const description = defineModel<string>('description', { default: '' })
 const socialImageAssetId = defineModel<string>('socialImageAssetId', { default: '' })
@@ -9,6 +11,16 @@ const props = defineProps<{
   publishedLayoutId?: string | null
   hasPublishedRevision?: boolean
 }>()
+
+const pathError = computed(() => {
+  if (!publicPath.value.trim()) return
+  try {
+    normalizePagePath(publicPath.value)
+    return undefined
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Invalid path'
+  }
+})
 
 const layoutDescription = computed(() => {
   return props.hasPublishedRevision && layoutId.value !== (props.publishedLayoutId ?? null)
@@ -36,8 +48,8 @@ const socialImageAsset = computed<string | null>({
         />
       </UFormField>
 
-      <UFormField label="Canonical path">
-        <UInput v-model="publicPath" placeholder="/page-path" class="w-full" :disabled="disabled" />
+      <UFormField label="Canonical path" :error="pathError">
+        <UInput v-model="publicPath" placeholder="/about or /user/[username]" class="w-full" :disabled="disabled" />
       </UFormField>
 
       <LayoutAssignmentSelect

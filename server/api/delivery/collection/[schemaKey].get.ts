@@ -1,3 +1,4 @@
+import { collectionPath } from '../../../../shared/public-routing'
 import { getRequestURL } from 'h3'
 import { ZodError } from 'zod'
 import { parseCollectionQuery, CollectionFilterError } from '../../../../shared/collection-filters'
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const db = await getDb(event)
   const key = event.context.params?.schemaKey
   if (!key || !/^[a-z0-9_]+$/.test(key)) throw notFound('Collection not found')
-  const route = await resolvePublicRoute(db, '/' + key)
+  const route = await resolvePublicRoute(db, collectionPath(key))
   if (route?.documentKind !== 'schema' || route.documentId !== key) throw notFound('Collection not found')
   const schema = await getActiveSchema(db, key)
   if (!schema?.registry) throw notFound('Collection not found')

@@ -1,3 +1,4 @@
+import type { PageVariables } from '../../shared/page-variables'
 import { createHash } from 'node:crypto'
 import { contentLists, type ContentList, type ContentPlacement } from '../../shared/content-list'
 import { createPortablePageRenderingForStandaloneV2, escapePortableHtml as escape } from '../../shared/portable-content'
@@ -92,14 +93,14 @@ async function renderBody(ctx: Context, body: Body, options: RenderOptions, path
   return createPortablePageRenderingForStandaloneV2(body.content, options, fragments).html
 }
 
-export async function renderPageWithLists(db: Db, body: Body, options: StandaloneOptions, url: URL) {
+export async function renderPageWithLists(db: Db, body: Body, options: StandaloneOptions, url: URL, variables?: PageVariables) {
   if (!contentLists(body.content).length) return createPortablePageRenderingForStandaloneV2(body.content, options).html
-  const ctx = await prepareLists(db, body, url)
+  const ctx = await prepareLists(db, body, url, false, variables)
   return renderBody(ctx, body, options, [body.id], false)
 }
 
-export async function previewList(db: Db, list: ContentList, options: StandaloneOptions) {
+export async function previewList(db: Db, list: ContentList, options: StandaloneOptions, variables?: PageVariables) {
   const body = { id: 'preview', content: { type: 'doc', content: [{ type: 'contentList', attrs: list }] } }
-  const ctx = await prepareLists(db, body, new URL(options.origin), true)
+  const ctx = await prepareLists(db, body, new URL(options.origin), true, variables)
   return renderList(ctx, list, options, [body.id], true)
 }

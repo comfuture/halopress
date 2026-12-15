@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables, variableText } from '../../../shared/page-variables'
 import { readBody } from 'h3'
 import { z } from 'zod'
 import { extractAuthoredOutline } from '../../../shared/authored-document'
@@ -49,6 +50,11 @@ export default defineEventHandler(async (event) => {
   // The same publication snapshot supplies both body and TOC. A Desk session
   // must not switch either source to a working draft.
   const page = pageId ? await getPublishedPage(db, pageId) : null
+  if (page) {
+    const variables = pageVariables()
+    page.title = page.title && variableText(page.title, variables)
+    page.content = bindPageDocument(page.content, variables)
+  }
   const projection = await resolveLayoutRendering({
     event,
     allowDisabledPreview: true,

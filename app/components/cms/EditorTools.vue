@@ -64,6 +64,7 @@ function returnFocus(event: Event) {
         <template #table><CmsEditorTableMenu :editor="editor" /></template>
         <template #link><CmsRichEditorLinkPopover :editor="editor" auto-open /></template>
       </UEditorToolbar>
+      <slot />
       <UButton
         v-if="compact" icon="i-lucide-ellipsis" aria-label="More formatting" color="neutral"
         size="sm" variant="ghost" :aria-expanded="expanded" :active="expanded" @click="expanded = !expanded"

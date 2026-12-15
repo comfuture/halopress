@@ -1,3 +1,4 @@
+import type { PageVariables } from '../../shared/page-variables'
 import { escapePortableHtml } from '../../shared/portable-content'
 import type { getPublishedPage } from '../cms/page-delivery'
 import type { Db } from '../db/db'
@@ -9,9 +10,10 @@ export async function renderPublishedPageBody(
   db: Db,
   page: Awaited<ReturnType<typeof getPublishedPage>>,
   options: StandaloneOptions,
-  url: URL
+  url: URL,
+  variables?: PageVariables
 ) {
   const title = escapePortableHtml(page.title || 'Untitled page')
-  const body = await renderPageWithLists(db, page, options, url)
+  const body = await renderPageWithLists(db, page, options, url, variables)
   return `<article data-site-document-renderer><header><h1>${title}</h1></header>${body}</article>`
 }

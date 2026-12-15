@@ -1,6 +1,9 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 
 import {
+  collectionPath,
+  normalizePagePath,
+  publicRoutePattern,
   generatedContentPath,
   generatedPagePath,
   isReservedSchemaKey,
@@ -80,6 +83,16 @@ export function pageCanonicalPath(args: {
   return generatedPagePath(args.requestedPath, args.title, args.pageId)
 }
 
+function pagePatterns(db: Db, path: string) {
+  const prefix = '/' + path.split('/')[1]
+  return db.select().from(publicRouteTable).where(and(
+    eq(publicRouteTable.documentKind, 'page'),
+    eq(publicRouteTable.routeKind, 'canonical'),
+    gte(publicRouteTable.path, prefix + '/'), lt(publicRouteTable.path, prefix + '0'),
+    sql`instr(${publicRouteTable.path}, '[') > 0`
+  ))
+}
+
 export async function publishCanonicalRoute(args: {
   db: Db
   statements?: DbStatement[]
@@ -96,7 +109,15 @@ export async function publishCanonicalRoute(args: {
     documentId: args.documentId,
     schemaKey: args.schemaKey ?? null
   }
-  const path = publicPathLookupKey(args.path, { allowReserved: args.path === args.legacyPath })
+  const dynamic = args.documentKind === 'page' && args.path.includes('[')
+  const path = dynamic ? normalizePagePath(args.path) : publicPathLookupKey(args.path, { allowReserved: args.path === args.legacyPath })
+  if (dynamic) {
+    const pattern = publicRoutePattern(path)
+    const candidates = await pagePatterns(args.db, path)
+    if (candidates.some((row: PublicRouteRow) => row.documentId !== args.documentId && pattern.overlaps(row.path))) {
+      throw conflict('This pattern overlaps another Page route')
+    }
+  }
   const legacyPath = publicPathLookupKey(args.legacyPath, { allowReserved: true })
   const current = await args.db.select().from(publicRouteTable).where(and(
     eq(publicRouteTable.documentKind, identity.documentKind),
@@ -122,7 +143,10 @@ export async function publishCanonicalRoute(args: {
     throw conflict('Public path is retained as redirect history')
   }
 
-  if (current) {
+  // A pattern cannot be a redirect source without a parameter mapping.
+  if (current?.path.includes('[')) {
+    await executeDbStatement(args.db.delete(publicRouteTable).where(eq(publicRouteTable.path, current.path)), args.statements)
+  } else if (current) {
     await executeDbStatement(args.db.update(publicRouteTable).set({
       routeKind: 'alias',
       seoJson: null,
@@ -141,7 +165,7 @@ export async function publishCanonicalRoute(args: {
     updatedAt: args.now
   }), args.statements)
 
-  if (!current && legacyPath !== path) {
+  if ((!current || current.path.includes('[')) && !dynamic && legacyPath !== path) {
     const legacyClaim = await args.db.select().from(publicRouteTable)
       .where(eq(publicRouteTable.path, legacyPath))
       .get()
@@ -275,8 +299,8 @@ export async function publishSchemaCollectionRoute(args: {
     documentKind: 'schema',
     documentId: args.schemaKey,
     schemaKey: args.schemaKey,
-    path: `/${args.schemaKey}`,
-    legacyPath: `/${args.schemaKey}`,
+    path: collectionPath(args.schemaKey),
+    legacyPath: collectionPath(args.schemaKey),
     seo: null,
     now: args.now
   })
@@ -284,7 +308,23 @@ export async function publishSchemaCollectionRoute(args: {
 
 export async function resolvePublicRoute(db: Db, requestedPath: string) {
   const path = publicPathLookupKey(requestedPath, { allowReserved: true })
-  const claim = await db.select().from(publicRouteTable).where(eq(publicRouteTable.path, path)).get()
+  if (path.includes('[') || path.includes(']')) return null
+  let claim = await db.select().from(publicRouteTable).where(eq(publicRouteTable.path, path)).get()
+  let params: Record<string, string> | undefined
+  let concrete: string | undefined
+  // Exact claims (even withdrawn or private ones) always shadow patterns.
+  if (!claim && path.indexOf('/', 1) !== -1 && !isReservedSchemaKey(path.split('/')[1]!)) {
+    const input = publicPathLookupKey(requestedPath, { allowReserved: true, preserveCase: true })
+    for (const candidate of await pagePatterns(db, path)) {
+      const pattern = publicRoutePattern(candidate.path)
+      const match = pattern.match(input)
+      if (!match) continue
+      if (claim) return null
+      claim = candidate
+      params = match
+      concrete = pattern.build(match)
+    }
+  }
   if (!claim || !await isPubliclyReadable(db, claim)) return null
   const canonical = claim.routeKind === 'canonical'
     ? claim
@@ -294,9 +334,11 @@ export async function resolvePublicRoute(db: Db, requestedPath: string) {
         eq(publicRouteTable.routeKind, 'canonical')
       )).get()
   if (!canonical || (claim !== canonical && !await isPubliclyReadable(db, canonical))) return null
+  if (!concrete && canonical.path.includes('[')) return null
   return {
-    path,
-    canonicalPath: canonical.path,
+    path: concrete ?? path,
+    canonicalPath: concrete ?? canonical.path,
+    ...(params ? { params } : {}),
     routeKind: claim.routeKind as 'canonical' | 'alias',
     documentKind: canonical.documentKind as PublicDocumentKind,
     documentId: canonical.documentId,
@@ -359,7 +401,7 @@ async function keepAnonymousReadableCanonicalRoutes(db: Db, rows: PublicRouteRow
     .map(row => row.id))
 
   return rows.filter((row: PublicRouteRow) => {
-    if (row.documentKind === 'page') return readablePages.has(row.documentId)
+    if (row.documentKind === 'page') return !row.path.includes('[') && readablePages.has(row.documentId)
     if (row.documentKind === 'schema') return activeSchemas.has(row.documentId) && anonymousSchemas.has(row.documentId)
     return readableContent.has(row.documentId)
   })

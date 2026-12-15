@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables, variableText } from '../../shared/page-variables'
 import type { H3Event } from 'h3'
 import type { Db } from '../db/db'
 import type { PublishedHome } from '../../shared/published-home'
@@ -16,10 +17,10 @@ export async function publishedHome(event: H3Event, db: Db, mode: 'system' | 'li
   })
   if (!page) return null
   const origin = requireTrustedRequestOrigin(event)
-  const url = new URL('/', origin)
-  for (const [key, value] of new URL(event.path, origin).searchParams) {
-    if (key.startsWith('list.')) url.searchParams.append(key, value)
-  }
-  const html = await renderPageWithLists(db, page, { origin, colorMode: mode === 'system' ? 'default' : mode }, url)
-  return { design: active.design, title: page.title || '', html }
+  const url = new URL(event.path, origin)
+  url.pathname = '/'
+  const vars = pageVariables({}, url.searchParams)
+  page.content = bindPageDocument(page.content, vars)
+  const html = await renderPageWithLists(db, page, { origin, colorMode: mode === 'system' ? 'default' : mode }, url, vars)
+  return { design: active.design, title: variableText(page.title || '', vars), html }
 }

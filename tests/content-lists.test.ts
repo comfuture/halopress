@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables } from '../shared/page-variables'
 import { readFile } from 'node:fs/promises'
 import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -95,6 +96,76 @@ beforeEach(async () => {
 afterEach(() => fixture.close())
 
 describe('published Page lists', () => {
+  it('binds embedded page text and filters to the parent URL exactly once', async () => {
+    const { db } = fixture
+    const child = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'For {{username}} in {{tag}}' }] },
+      { type: 'contentPreview', attrs: { id: 'child', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } }
+    ] }
+    await db.update(publicationRevision).set({ contentJson: JSON.stringify(child) }).where(eq(publicationRevision.id, 'approved'))
+    const url = new URL('/user/Alice?tag=arts&username=Bob', origin)
+    const vars = pageVariables({ username: 'Alice' }, url.searchParams)
+    const html = await renderPageWithLists(db, body, { origin }, url, vars)
+    expect(html).toContain('For Alice in arts')
+    expect(html).toContain('/post/post-23')
+    expect(html).not.toContain('{{tag}}')
+    const empty = await renderPageWithLists(db, body, { origin }, initial)
+    expect(empty).not.toContain('/post/post-23')
+    expect(empty).not.toContain('{{tag}}')
+  })
+
+  it('binds repeated query values to enum fields and fails closed for missing or unavailable options', async () => {
+    const doc = { type: 'doc', content: [
+      { type: 'contentPreview', attrs: { id: 'lead', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } },
+      { type: 'contentList', attrs: { id: 'results', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } }
+    ] }
+    await validatePageLists(fixture.db, { id: 'tags', content: doc })
+    const render = (search: string) => renderPageWithLists(fixture.db, {
+      id: 'tags', content: bindPageDocument(doc, pageVariables({}, new URLSearchParams(search)))
+    }, { origin }, initial)
+    const html = await render('tag=city&tag=culture')
+    expect(html).toContain('post-22')
+    expect(html).toContain('post-21')
+    expect(html).not.toContain('post-23')
+    expect(html).toContain('/post?topic=city&amp;topic=culture')
+    for (const query of ['', 'tag=', 'tag=bad', 'tag=city&tag=bad', 'tag=city&'.repeat(11)]) {
+      const empty = await render(query)
+      expect(empty).not.toContain('halo-story')
+      expect(empty).not.toContain('halo-feed-more')
+    }
+  })
+
+  it('applies optional filters and defaults consistently to previews, lists and More links', async () => {
+    const feed = (fallback: 'skip' | string[]) => ({
+      type: 'doc',
+      content: ['contentPreview', 'contentList'].map(type => ({
+        type,
+        attrs: {
+          id: type, schemaKey: 'post', heading: '{{tag | All stories}}',
+          filters: [{ fieldId: 'desk', variable: 'tag', values: [], fallback }]
+        }
+      }))
+    })
+    const render = (fallback: 'skip' | string[], search = '') => renderPageWithLists(fixture.db, {
+      id: 'news', content: bindPageDocument(feed(fallback), pageVariables({}, new URLSearchParams(search)))
+    }, { origin }, initial)
+    const all = await render('skip')
+    expect(all).toContain('All stories')
+    expect(all.match(/href="\/post\/post-23"/g)).toHaveLength(2)
+    expect(all).toContain('href="/post"')
+    const selected = await render(['city', 'culture'])
+    expect(selected).not.toContain('/post/post-23')
+    expect(selected).toContain('/post?topic=city&amp;topic=culture')
+    expect(await render(['city'], 'tag=arts')).toContain('/post/post-23')
+    expect(await render(['retired'], 'tag=arts')).toContain('/post/post-23')
+    expect(await render('skip', 'tag=city')).not.toContain('/post/post-23')
+    for (const input of ['tag=', 'tag=unknown', 'tag=city&tag=unknown', 'tag=city&'.repeat(11)]) {
+      expect(await render('skip', input)).not.toContain('halo-story')
+      expect(await render(['city'], input)).not.toContain('halo-story')
+    }
+    await expect(validatePageLists(fixture.db, { id: 'news', content: feed(['unknown']) })).rejects.toThrow('valid default')
+  })
+
   it('backfills existing Desk and public thumbnails from their own revisions without replacing covers', async () => {
     const { db } = fixture
     const fields = [{ key: 'story', kind: 'richtext' }, { key: 'notes', kind: 'richtext' }]

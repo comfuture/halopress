@@ -22,10 +22,13 @@ const placement = z.discriminatedUnion('kind', [
   }).strict()
 ])
 
+const filterValues = z.array(z.string().min(1).max(256)).max(10)
 const filter = z.object({
   fieldId: resourceId,
-  values: z.array(z.string().min(1).max(256)).min(1).max(10)
-}).strict()
+  variable: z.string().regex(/^(?:(?:query|path)\.)?[A-Za-z][A-Za-z0-9_-]{0,63}$/).optional(),
+  values: filterValues,
+  fallback: z.union([z.literal('skip'), filterValues.min(1)]).optional()
+}).strict().refine(filter => filter.variable || (filter.values.length > 0 && filter.fallback === undefined))
 
 // Keep the stored key used by existing Pages and starter packages.
 export const MAX_FEED_OFFSET = 1000
