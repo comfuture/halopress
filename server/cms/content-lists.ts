@@ -131,18 +131,21 @@ async function resources(db: Db, root: PageBody, strict: boolean) {
 
 type Resources = Awaited<ReturnType<typeof resources>>
 
-function resolveSource(data: Resources, list: ContentList) {
+function resolveSource(data: Resources, list: ContentList, publishing = false) {
   const key = list.schemaKey
   const source = data.sources.get(key)
   if (!source || data.versions.errorsBySchemaKey.has(key)) throw badRequest('Choose an active, publicly readable collection')
   const selections: Record<string, string[]> = Object.create(null)
   let empty = false
-  const fields = list.filters.map(({ fieldId, values, variable }) => {
+  const fields = list.filters.map(({ fieldId, values, variable, fallback }) => {
     const config = source.configs.find(c => c.fieldId === fieldId)
     const field = source.fields.find(f => f.fieldId === fieldId)
     if (!config || !field || field.kind !== 'enum' || config.fieldKey !== field.key
       || !field.enumValues?.length) {
       throw badRequest('Choose published filterable fields and valid options')
+    }
+    if (publishing && Array.isArray(fallback) && fallback.some(value => coerceSearchValue(field, value) !== value)) {
+      throw badRequest('Choose valid default filter values')
     }
     if (!values.length || values.some(value => coerceSearchValue(field, value) !== value)) {
       if (!variable) throw badRequest('Choose published filterable fields and valid options')
@@ -165,7 +168,7 @@ export async function validatePageLists(db: Db, root: PageBody) {
   // Page too, even if its placement currently falls beyond the last result.
   for (const body of [root, ...data.pages.values()]) {
     if (body.content == null) continue
-    for (const list of contentLists(body.content)) resolveSource(data, list)
+    for (const list of contentLists(body.content)) resolveSource(data, list, true)
   }
 }
 

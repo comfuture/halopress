@@ -1,7 +1,7 @@
 import { feedSchema, type ContentList } from './content-list'
 import { routeVariableName } from './public-routing'
 
-const token = /\{\{\s*((?:(?:query|path)\.)?[A-Za-z][A-Za-z0-9_-]{0,63})\s*\}\}/g
+const token = /\{\{\s*((?:(?:query|path)\.)?[A-Za-z][A-Za-z0-9_-]{0,63})\s*(?:\|([^{}\r\n]*))?\}\}/g
 
 export function pageVariables(path: Record<string, string> = {}, query = new URLSearchParams()) {
   const values = new Map<string, string[]>()
@@ -14,6 +14,11 @@ export function pageVariables(path: Record<string, string> = {}, query = new URL
     values.set(name, items)
   }
   for (const [name, value] of Object.entries(path)) {
+    // An unfilled path sample in Desk is absent, but still owns its name.
+    if (!value) {
+      values.delete(name)
+      continue
+    }
     values.set('path.' + name, [value])
     values.set(name, [value])
   }
@@ -23,9 +28,10 @@ export function pageVariables(path: Record<string, string> = {}, query = new URL
 export type PageVariables = ReturnType<typeof pageVariables>
 
 export function variableText(text: string, vars: PageVariables) {
-  return text.replace(token, (_, name: string) => {
+  return text.replace(token, (_, name: string, fallback?: string) => {
     const values = vars.get(name)
-    return values && values.length <= 10 ? values.join(', ').slice(0, 512) : ''
+    if (!values) return fallback?.trim() ?? ''
+    return values.length <= 10 ? values.join(', ').slice(0, 512) : ''
   })
 }
 
@@ -33,9 +39,12 @@ export function bindList(list: ContentList, vars: PageVariables): ContentList {
   return {
     ...list,
     heading: variableText(list.heading, vars).slice(0, 120),
-    filters: list.filters.map((filter) => {
+    filters: list.filters.flatMap((filter) => {
       if (!filter.variable) return filter
-      const values = vars.get(filter.variable) ?? []
+      const input = vars.get(filter.variable)
+      // A present but malformed query must never broaden the result set.
+      if (!input && filter.fallback === 'skip') return []
+      const values = input ?? (Array.isArray(filter.fallback) ? filter.fallback : [])
       const valid = values.length <= 10 && values.every(v => v.length && v.length <= 256)
       return { ...filter, values: valid ? [...new Set(values)] : [] }
     })

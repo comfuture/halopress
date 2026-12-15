@@ -13,6 +13,11 @@ const pages = computed(() => data.value?.pages.map(page => ({ label: page.title,
 const fields = computed(() => data.value?.schemas.find(schema => schema.schemaKey === draft.value.schemaKey)?.fields
   .filter(field => field.kind === 'enum' && field.filterable && field.enumValues.length) ?? [])
 const remaining = computed(() => fields.value.filter(field => !draft.value.filters.some(filter => filter.fieldId === field.fieldId)))
+const missingOptions = [
+  { value: 'empty', label: 'Show no results' },
+  { value: 'skip', label: 'Skip this filter' },
+  { value: 'defaults', label: 'Use default values' }
+]
 const displays = [{ label: 'List', value: 'list' }, { label: 'Blog', value: 'blog' }, { label: 'Cards', value: 'cards' }]
 const navigation = [{ label: 'More link', value: 'more' }, { label: 'Pagination', value: 'pages' }, { label: 'None', value: 'none' }]
 const moreTarget = computed({
@@ -62,8 +67,20 @@ function filterChoices(id: string, index: number) {
 
 function bindFilter(index: number, variable?: string) {
   const current = draft.value.filters[index]!
-  const values = variable ? [] : [field(current.fieldId)?.enumValues[0]?.value ?? '']
-  draft.value.filters[index] = { fieldId: current.fieldId, values, variable }
+  if (variable) {
+    draft.value.filters[index] = { ...current, values: [], variable }
+  } else {
+    const values = Array.isArray(current.fallback) && current.fallback.length
+      ? current.fallback
+      : [field(current.fieldId)?.enumValues[0]?.value ?? '']
+    draft.value.filters[index] = { fieldId: current.fieldId, values }
+  }
+}
+
+function setMissing(filter: ContentList['filters'][number], mode: string) {
+  if (mode === 'defaults') filter.fallback = [field(filter.fieldId)?.enumValues[0]?.value ?? '']
+  else if (mode === 'skip') filter.fallback = 'skip'
+  else delete filter.fallback
 }
 
 function field(id: string) {
@@ -88,25 +105,40 @@ function field(id: string) {
         <PageVariablePicker label="Insert heading variable" @select="draft.heading += '{{' + $event + '}}'" />
       </div>
     </UFormField>
-    <div v-for="(filter, index) in draft.filters" :key="filter.fieldId" class="flex items-end gap-1">
-      <UFormField :label="field(filter.fieldId)?.label || 'Unavailable field'" class="min-w-0 grow">
-        <template #hint>
-          <UButton
-            size="xs" variant="link" class="p-0"
-            :icon="filter.variable ? 'i-lucide-list-checks' : 'i-lucide-braces'"
-            :label="filter.variable ? 'Fixed values' : 'Variable'"
-            @click="bindFilter(index, filter.variable ? undefined : filterKey(filter.fieldId))"
+    <div v-for="(filter, index) in draft.filters" :key="filter.fieldId" class="space-y-2">
+      <div class="flex items-end gap-1">
+        <UFormField :label="field(filter.fieldId)?.label || 'Unavailable field'" class="min-w-0 grow">
+          <template #hint>
+            <UButton
+              size="xs" variant="link" class="p-0"
+              :icon="filter.variable ? 'i-lucide-list-checks' : 'i-lucide-braces'"
+              :label="filter.variable ? 'Fixed values' : 'Variable'"
+              @click="bindFilter(index, filter.variable ? undefined : filterKey(filter.fieldId))"
+            />
+          </template>
+          <PageVariablePicker
+            v-if="filter.variable" :label="'{{' + filter.variable + '}}'" :suggestion="filterKey(filter.fieldId)"
+            @select="bindFilter(index, $event)"
           />
-        </template>
-        <PageVariablePicker
-          v-if="filter.variable" :label="'{{' + filter.variable + '}}'" :suggestion="filterKey(filter.fieldId)"
-          @select="bindFilter(index, $event)"
-        />
-        <USelectMenu
-          v-else v-model="filter.values" multiple :items="filterChoices(filter.fieldId, index)" value-key="value" class="w-full"
-        />
-      </UFormField>
-      <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Remove filter" @click="draft.filters.splice(index, 1)" />
+          <USelectMenu
+            v-else v-model="filter.values" multiple :items="filterChoices(filter.fieldId, index)" value-key="value" class="w-full"
+          />
+        </UFormField>
+        <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Remove filter" @click="draft.filters.splice(index, 1)" />
+      </div>
+      <template v-if="filter.variable">
+        <UFormField label="When missing">
+          <USelect
+            :model-value="Array.isArray(filter.fallback) ? 'defaults' : filter.fallback ?? 'empty'"
+            :items="missingOptions" class="w-full" @update:model-value="setMissing(filter, $event)"
+          />
+        </UFormField>
+        <UFormField v-if="Array.isArray(filter.fallback)" label="Default values">
+          <USelectMenu
+            v-model="filter.fallback" multiple :items="field(filter.fieldId)?.enumValues" value-key="value" class="w-full"
+          />
+        </UFormField>
+      </template>
     </div>
     <USelectMenu
       v-if="remaining.length && draft.filters.length < 4" :model-value="undefined"

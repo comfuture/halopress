@@ -7,6 +7,8 @@ const emit = defineEmits<{ select: [key: string] }>()
 const context = inject(pageVariableContext, null)
 const open = ref(false)
 const query = ref('')
+const fallback = ref('')
+const invalidFallback = computed(() => /[{}]/.test(fallback.value))
 const paths = computed(() => context?.names.value ?? [])
 const queries = computed(() => {
   const keys = [...(context?.variables.value.keys() ?? [])].filter(key => key.startsWith('query.')).map(key => key.slice(6))
@@ -14,8 +16,10 @@ const queries = computed(() => {
 })
 const queryKey = computed(() => query.value.replace(/^\{\{\s*([\w-]+)\s*\}\}$/, '$1'))
 function choose(key: string, fromQuery = false) {
-  if (!routeVariableName.test(key)) return
-  emit('select', fromQuery && paths.value.includes(key) ? 'query.' + key : key)
+  if (!routeVariableName.test(key) || invalidFallback.value) return
+  const name = fromQuery && paths.value.includes(key) ? 'query.' + key : key
+  emit('select', fallback.value.trim() ? name + ' | ' + fallback.value.trim() : name)
+  fallback.value = ''
   open.value = false
   query.value = ''
 }
@@ -33,6 +37,9 @@ function choose(key: string, fromQuery = false) {
     />
     <template #content>
       <div class="w-60 space-y-2 p-3">
+        <UFormField v-if="!suggestion" label="Default text" :error="invalidFallback && 'Remove braces from the default text.'">
+          <UInput v-model="fallback" placeholder="Optional" class="w-full" :maxlength="256" />
+        </UFormField>
         <div v-if="paths.length">
           <p class="mb-1 text-xs font-medium text-muted">Path</p>
           <UButton

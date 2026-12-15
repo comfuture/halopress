@@ -135,6 +135,37 @@ describe('published Page lists', () => {
     }
   })
 
+  it('applies optional filters and defaults consistently to previews, lists and More links', async () => {
+    const feed = (fallback: 'skip' | string[]) => ({
+      type: 'doc',
+      content: ['contentPreview', 'contentList'].map(type => ({
+        type,
+        attrs: {
+          id: type, schemaKey: 'post', heading: '{{tag | All stories}}',
+          filters: [{ fieldId: 'desk', variable: 'tag', values: [], fallback }]
+        }
+      }))
+    })
+    const render = (fallback: 'skip' | string[], search = '') => renderPageWithLists(fixture.db, {
+      id: 'news', content: bindPageDocument(feed(fallback), pageVariables({}, new URLSearchParams(search)))
+    }, { origin }, initial)
+    const all = await render('skip')
+    expect(all).toContain('All stories')
+    expect(all.match(/href="\/post\/post-23"/g)).toHaveLength(2)
+    expect(all).toContain('href="/post"')
+    const selected = await render(['city', 'culture'])
+    expect(selected).not.toContain('/post/post-23')
+    expect(selected).toContain('/post?topic=city&amp;topic=culture')
+    expect(await render(['city'], 'tag=arts')).toContain('/post/post-23')
+    expect(await render(['retired'], 'tag=arts')).toContain('/post/post-23')
+    expect(await render('skip', 'tag=city')).not.toContain('/post/post-23')
+    for (const input of ['tag=', 'tag=unknown', 'tag=city&tag=unknown', 'tag=city&'.repeat(11)]) {
+      expect(await render('skip', input)).not.toContain('halo-story')
+      expect(await render(['city'], input)).not.toContain('halo-story')
+    }
+    await expect(validatePageLists(fixture.db, { id: 'news', content: feed(['unknown']) })).rejects.toThrow('valid default')
+  })
+
   it('backfills existing Desk and public thumbnails from their own revisions without replacing covers', async () => {
     const { db } = fixture
     const fields = [{ key: 'story', kind: 'richtext' }, { key: 'notes', kind: 'richtext' }]

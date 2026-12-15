@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bindPageDocument, pageVariables, variableText } from '../shared/page-variables'
+import { bindList, bindPageDocument, pageVariables, variableText } from '../shared/page-variables'
+import { contentListSchema } from '../shared/content-list'
 import { collectionPath, generatedContentPath, normalizePagePath, publicRoutePattern } from '../shared/public-routing'
 
 describe('public URL patterns', () => {
@@ -26,6 +27,26 @@ describe('page variables', () => {
     const vars = pageVariables({ name: 'A' }, new URLSearchParams('name=B&tag=music&tag=art&other={{name}}'))
     expect(variableText('{{name}} {{query.name}} {{ tag }} {{other}} ({{missing}})', vars)).toBe('A B music, art {{name}} ()')
     expect(variableText('{{constructor}} {{__proto__}} {{name.toString()}}', vars)).toBe(' {{__proto__}} {{name.toString()}}')
+  })
+
+  it('uses literal defaults for absent text and keeps explicit input intact', () => {
+    const vars = pageVariables({ author: 'Ann' }, new URLSearchParams('empty=&name={{author}}'))
+    expect(variableText('{{author | Guest}} {{query.author | 방문자}} {{topic|All news}}', vars)).toBe('Ann 방문자 All news')
+    expect(variableText('{{empty | Guest}}/{{name | Guest}}', vars)).toBe('/{{author}}')
+    const samples = pageVariables({ name: '' }, new URLSearchParams('name=Bob'))
+    expect(variableText('{{name | Guest}} / {{query.name}}', samples)).toBe('Guest / Bob')
+  })
+
+  it('skips only missing filters, preserving other constraints and the authored list', () => {
+    const fixed = { fieldId: 'region', values: ['east'] }
+    const variable = { fieldId: 'category', values: [], variable: 'tag', fallback: 'skip' }
+    const list = contentListSchema.parse({ id: 'news', schemaKey: 'post', filters: [variable, fixed] })
+    expect(bindList(list, pageVariables()).filters).toEqual([fixed])
+    expect(bindList(list, pageVariables({ tag: 'music' })).filters).toEqual([{ ...variable, values: ['music'] }, fixed])
+    expect(list.filters).toEqual([variable, fixed])
+    for (const filter of [{ ...fixed, fallback: 'skip' }, { ...variable, fallback: [] }, { ...variable, fallback: 'all' }]) {
+      expect(contentListSchema.safeParse({ ...list, filters: [filter] }).success).toBe(false)
+    }
   })
 
   it('leaves marks, code, identifiers and structured URLs untouched', () => {

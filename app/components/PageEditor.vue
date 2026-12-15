@@ -197,7 +197,7 @@ defineShortcuts({
               >
                 <Teleport v-if="isEditing && toolbarHostRef" :to="toolbarHostRef">
                   <CmsEditorTools v-model:blocks-open="blocksOpen" :editor="editor" :profile="editorProfile" :sidebar="dock">
-                    <PageVariablePicker label="Insert variable" @select="editor.chain().focus().insertContent('{{' + $event + '}}').run()" />
+                    <PageVariablePicker label="Insert variable" @select="editor.chain().focus().insertContent({ type: 'text', text: '{{' + $event + '}}' }).run()" />
                   </CmsEditorTools>
                 </Teleport>
 
