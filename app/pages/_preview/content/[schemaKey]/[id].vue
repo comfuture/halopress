@@ -32,11 +32,6 @@ const previewState = documentState === 'ready' && schema.value ? 'ready' : 'not-
 if (previewState === 'ready') {
   const { presentation: previewPresentation } = await useSitePresentation()
   useAuthenticatedPreviewSiteHead(previewPresentation)
-  const { theme: previewTheme } = useDocumentTheme()
-  const previewColorMode = useColorMode()
-  watch(() => previewTheme.value?.colorMode, (preference) => {
-    if (preference) previewColorMode.preference = preference
-  }, { immediate: true, flush: 'sync' })
 }
 if (previewState === 'not-found' && import.meta.server) {
   const event = useRequestEvent()

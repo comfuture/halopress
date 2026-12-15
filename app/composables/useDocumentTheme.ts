@@ -8,7 +8,8 @@ export function useDocumentTheme() {
   const defaults = defaultSiteTheme()
   useHead(() => {
     const active = theme.value?.siteModeEnabled ? theme.value : null
-    const preference = active?.colorMode === 'system' ? colorMode.value : active?.colorMode
+    // The site supplies both palettes. Editors and private previews use Desk's choice.
+    const preference = colorMode.preference === 'system' ? colorMode.value : colorMode.preference
     const mode = preference === 'dark' ? 'dark' : 'light'
     const colors = defaults.colors[mode]
     const style: Record<string, string> = {}

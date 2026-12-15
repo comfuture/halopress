@@ -51,10 +51,12 @@ const style = computed(() => {
   }
 })
 
+const colorMode = useColorMode()
+const previewMode = computed(() => colorMode.value === 'dark' ? 'dark' : 'light')
 const retry = ref(0)
-watch([() => props.document, () => props.pageId, retry], ([, id], previous, onCleanup) => {
+watch([() => props.document, () => props.pageId, previewMode, retry], ([, id, mode], previous, onCleanup) => {
   if (!import.meta.client) return
-  if (previous?.[1] !== id) result.value = undefined
+  if (previous?.[1] !== id || previous?.[2] !== mode) result.value = undefined
   waiting.value = true
   failed.value = false
   let current = true
@@ -62,7 +64,7 @@ watch([() => props.document, () => props.pageId, retry], ([, id], previous, onCl
   const timer = setTimeout(async () => {
     try {
       const response = await $fetch<LayoutPreview>('/api/preview/layout', {
-        method: 'POST', body: { document: props.document, pageId: props.pageId || undefined }, signal: controller.signal
+        method: 'POST', body: { document: props.document, pageId: id || undefined, colorMode: mode }, signal: controller.signal
       })
       if (current) result.value = response
     } catch {

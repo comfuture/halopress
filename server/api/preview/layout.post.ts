@@ -32,6 +32,7 @@ const pageSkeleton = `<div class="page-skeleton" aria-hidden="true"><span></span
 
 const input = z.object({
   document: layoutDocumentSchema,
+  colorMode: z.enum(['light', 'dark']).optional(),
   pageId: layoutIdSchema.optional()
 }).strict()
 
@@ -68,7 +69,7 @@ export default defineEventHandler(async (event) => {
   })
   if (projection.status !== 'ready') throw badRequest('Unable to preview this Layout')
   const { theme, site } = projection
-  const colorMode = theme.colorMode === 'system' ? 'default' : theme.colorMode
+  const colorMode = parsed.data.colorMode ?? (theme.colorMode === 'system' ? 'default' : theme.colorMode)
   const bodyHtml = page
     ? await renderPublishedPageBody(db, page, { origin, colorMode }, new URL(publicPathToHref(path), origin))
     : ''

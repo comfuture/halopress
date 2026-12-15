@@ -94,6 +94,7 @@ describe('unsaved Layout preview', () => {
     const document = createLayoutDocumentFromPreset('blank', 'draft', 'New')
     for (const body of [
       { document, bodyHtml: '<script>' },
+      { document, colorMode: 'dark" onload="alert(1)' },
       { document: { ...document, component: 'Desk' } },
       { document: { ...document, elements: [] } },
       { document: { ...document, elements: [...document.elements, ...document.elements] } }
@@ -113,6 +114,18 @@ describe('unsaved Layout preview', () => {
     expect(result.html).toContain('/assets/logo/raw')
     expect(result.html).not.toContain('<script')
     expect(await fixture.db.select().from(layoutResource)).toEqual([])
+  })
+
+  it.each(['light', 'dark'])('uses the Desk %s palette throughout both isolated frames', async (colorMode) => {
+    await seedPage()
+    const document = createLayoutDocumentFromPreset('blank', 'draft', 'Preview')
+    const result = await request({ document, pageId: 'story', colorMode })
+    expect(result.projection.theme.colorMode).toBe('dark')
+    for (const frame of [result.html, result.bodyDocumentHtml]) {
+      expect(frame).toContain(`class="${colorMode}" style="color-scheme:${colorMode}"`)
+      expect(frame).toContain(`<body inert data-halo-theme-enabled="true" data-halo-color-mode="${colorMode}">`)
+      expect(frame).toMatch(new RegExp(`class="halo-content[^"]*"[^>]+data-halo-color-mode="${colorMode}"`))
+    }
   })
 
   it('uses a single published snapshot for the body, menu, Page list and linked outline', async () => {

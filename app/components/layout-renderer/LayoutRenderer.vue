@@ -69,6 +69,10 @@ function menuItems(element: Extract<ResolvedLayoutElement, { type: 'menu' }>) {
 }
 
 const theme = computed(() => props.projection.theme)
+const documentPreview = computed(() => {
+  const { visibility, documentKind } = props.projection.context
+  return visibility === 'preview' && (documentKind === 'content' || documentKind === 'page')
+})
 const themeAdapterStyle = computed(() => haloThemeAdapterStyle())
 const renderedColorMode = computed(() => colorMode.preference === 'dark'
   ? 'dark'
@@ -79,8 +83,8 @@ const colorModeBridgeScript = computed(() => {
   return `(function(){var p="${preference}",m=p==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):p,e=document.documentElement,h=window.__NUXT_COLOR_MODE__;e.classList.remove("light","dark");e.classList.add(m);e.style.colorScheme=m;if(h){h.preference=p;h.value=m}})()`
 })
 
-watch(() => theme.value.colorMode, (preference) => {
-  colorMode.preference = preference
+watch(() => documentPreview.value ? undefined : theme.value.colorMode, (preference) => {
+  if (preference) colorMode.preference = preference
 }, { immediate: true, flush: 'sync' })
 useHead(() => ({
   titleTemplate: title => title || props.projection.site.siteName,
@@ -104,12 +108,14 @@ useHead(() => ({
     { key: 'halo-layout-og-image', property: 'og:image', content: props.projection.site.socialImageUrl, tagPriority: 'low' },
     { key: 'halo-layout-twitter-card', name: 'twitter:card', content: 'summary_large_image', tagPriority: 'low' }
   ],
-  script: [{
-    key: 'halo-layout-color-mode-bridge',
-    id: 'halo-layout-color-mode-bridge',
-    tagPriority: 'low',
-    innerHTML: colorModeBridgeScript.value
-  }]
+  script: documentPreview.value
+    ? []
+    : [{
+        key: 'halo-layout-color-mode-bridge',
+        id: 'halo-layout-color-mode-bridge',
+        tagPriority: 'low',
+        innerHTML: colorModeBridgeScript.value
+      }]
 }))
 </script>
 

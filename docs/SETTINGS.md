@@ -4,7 +4,7 @@ HaloPress settings are feature-owned contracts, not a public or administrator-fa
 
 The sidebar account menu switches Desk between system, light and dark modes. `/_desk/settings` controls registration, member roles and invitations. Advanced links to Google authentication and Operations. Operations opens individual collections, their schemas, Pages and public search. Public site settings live under `/_desk/site/**`.
 
-Desk color mode is stored as a browser cookie and applied through Nuxt color mode when the Desk layout mounts. It never reads or writes `site.presentation`, Theme documents, Layouts, Menus, or portable rendering artifacts. Public Site color-mode ownership remains with the active Theme or preserved built-in presentation contract.
+Desk color mode is stored as a browser cookie and applied through Nuxt color mode when the Desk layout mounts. It never reads or writes `site.presentation`, Theme documents, Layouts, Menus, or portable rendering artifacts. Private content, Page and Layout editor previews use the Desk mode with the site's palette and typography. Public pages and the site builder continue to use the active Theme or built-in presentation settings.
 
 The Site landing page is the builder. Choose a ready-made Classic, Editorial, or Library Layout (or a saved Layout), inspect the real public content in a private preview, and click a navigation placement to edit its menu in a side panel. Starter selection creates and assigns a Layout in one action, reusing unchanged starters without replacing customized documents. The homepage and search inherit the same Site default as content routes; explicit Page/Schema assignments retain priority.
 
