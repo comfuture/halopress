@@ -14,6 +14,7 @@ import type { SiteMenuAdminResource } from '~~/shared/site-menu'
 import LayoutInspector from '~/components/layout-editor/LayoutInspector.vue'
 
 const props = defineProps<{
+  draggable: boolean
   document: LayoutDocument
   viewport: LayoutViewport
   descriptors: LayoutElementDescriptor[]
@@ -85,9 +86,9 @@ function forwardElementMove(
               v-for="item in descriptors.filter(entry => !alreadyRequired(entry) && (['heading', 'paragraph', 'image', 'divider'].includes(entry.type) === (group === 'Content')))"
               :key="item.type" color="neutral" variant="ghost" size="sm" :icon="item.icon"
               :label="item.label" :aria-label="'Add ' + item.label" :disabled="unavailable(item)"
-              :class="['cursor-grab py-2 active:cursor-grabbing', item.label.length > 11 && 'col-span-2']"
+              :class="['py-2', draggable && 'cursor-grab active:cursor-grabbing', item.label.length > 11 && 'col-span-2']"
               :title="unavailable(item) ? 'No compatible region' : item.summary"
-              :data-layout-palette="item.type" :draggable="!unavailable(item)"
+              :data-layout-palette="item.type" :draggable="draggable && !unavailable(item)"
               @dragstart="emit('paletteDragstart', $event, item.type)" @click="emit('requestAdd', item.type)"
             />
           </div>

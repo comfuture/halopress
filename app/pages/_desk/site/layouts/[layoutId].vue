@@ -22,6 +22,7 @@ import {
   type LayoutViewport
 } from '~~/shared/site-layout'
 import LayoutCanvas from '~/components/layout-editor/LayoutCanvas.vue'
+import LayoutPanelHost from '~/components/layout-editor/LayoutPanelHost.vue'
 import LayoutEditorPanel from '~/components/layout-editor/LayoutEditorPanel.vue'
 import type { LayoutEditorDropPayload } from '~/utils/layout-editor'
 
@@ -73,8 +74,13 @@ const mode = ref<'edit' | 'preview'>('edit')
 const viewport = ref<LayoutViewport>('desktop')
 const activePanel = ref<'elements' | 'inspector'>('elements')
 const panelCollapsed = ref(false)
-const mobilePanelOpen = ref(false)
-const isDesktop = ref(false)
+const drawerOpen = ref(false)
+let focusAfterDrawer: (() => void) | undefined
+const workspace = useTemplateRef('workspace')
+const workspaceWidth = ref(0)
+const minPanelWidth = 288
+const maxPanelWidth = computed(() => Math.min(400, workspaceWidth.value - 768))
+const docked = computed(() => maxPanelWidth.value >= minPanelWidth)
 const announcement = ref('')
 const canvas = ref<InstanceType<typeof LayoutCanvas>>()
 const { data: sources } = useSiteMenuSourceOptions()
@@ -93,7 +99,6 @@ const duplicateState = reactive({ name: '' })
 const duplicateNameError = ref('')
 const duplicateFormId = 'layout-resource-duplicate-form'
 const pendingDuplicate = ref<{ resource: LayoutAdminResource, layoutId: string, token: number } | null>(null)
-let desktopMediaQuery: MediaQueryList | null = null
 let latestSaveToken = 0
 let latestRenameToken = 0
 let latestReloadToken = 0
@@ -167,26 +172,26 @@ watch([sourceResource, status, layoutId], ([resource, requestStatus, currentLayo
   if (workingId.value !== resource.id) loadWorkingResource(resource)
 }, { immediate: true })
 
-function handleDesktopBreakpoint(event: MediaQueryListEvent) {
-  isDesktop.value = event.matches
-  if (event.matches) mobilePanelOpen.value = false
-}
+// Desk navigation can resize independently of the browser window.
+watch(workspace, (element, _, onCleanup) => {
+  if (!element) return
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) workspaceWidth.value = Math.floor(entry.contentRect.width)
+  })
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+
+watch(docked, (value) => {
+  if (value) {
+    drawerOpen.value = false
+    focusAfterDrawer = undefined
+  }
+})
 
 onMounted(() => {
-  desktopMediaQuery = window.matchMedia('(min-width: 1024px)')
-  isDesktop.value = desktopMediaQuery.matches
-  if (!isDesktop.value) viewport.value = window.innerWidth < 640 ? 'mobile' : 'tablet'
-  desktopMediaQuery.addEventListener('change', handleDesktopBreakpoint)
+  if (window.innerWidth < 1024) viewport.value = window.innerWidth < 640 ? 'mobile' : 'tablet'
 })
-
-onBeforeUnmount(() => {
-  desktopMediaQuery?.removeEventListener('change', handleDesktopBreakpoint)
-})
-
-function usesDesktopPanel() {
-  return desktopMediaQuery?.matches
-    ?? (import.meta.client && window.matchMedia('(min-width: 1024px)').matches)
-}
 
 function setSelection(next: LayoutEditorSelection) {
   if (!history.value || !document.value) return
@@ -202,7 +207,7 @@ function setSelection(next: LayoutEditorSelection) {
 function selectRegion(regionId: LayoutRegionKey) {
   setSelection({ regionId })
   activePanel.value = 'inspector'
-  if (!usesDesktopPanel()) mobilePanelOpen.value = true
+  if (!docked.value) drawerOpen.value = true
 }
 
 function selectElement(elementId: string) {
@@ -211,7 +216,7 @@ function selectElement(elementId: string) {
   if (!element) return
   setSelection({ regionId: element.region, elementId })
   activePanel.value = 'inspector'
-  if (!usesDesktopPanel() && element.type !== 'paragraph' && element.type !== 'heading' && element.type !== 'page-content') mobilePanelOpen.value = true
+  if (!docked.value && element.type !== 'paragraph' && element.type !== 'heading' && element.type !== 'page-content') drawerOpen.value = true
 }
 
 let lastTyping = 0
@@ -387,9 +392,15 @@ function addBlock(type: LayoutElementType, target: Insertion, assetId?: string) 
     }
     if (!commitDocument(next, { regionId, elementId: parentId || id })) return
     activePanel.value = 'inspector'
-    mobilePanelOpen.value = false
+    const focus = () => canvas.value?.focusBlock(parentId || id, parentId ? index : undefined)
+    if (drawerOpen.value) {
+      // Wait until the dialog releases its focus trap before placing the caret.
+      focusAfterDrawer = focus
+      drawerOpen.value = false
+    } else {
+      nextTick(focus)
+    }
     announcement.value = `Added ${layoutElementRegistry[type].label}.`
-    nextTick(() => canvas.value?.focusBlock(parentId || id, parentId ? index : undefined))
   } catch (error: any) {
     toast.add({ title: 'Cannot insert block', description: error.message, color: 'warning' })
   }
@@ -415,17 +426,22 @@ function redo() {
 
 function togglePanel() {
   if (mode.value !== 'edit') return
-  if (usesDesktopPanel()) panelCollapsed.value = !panelCollapsed.value
-  else mobilePanelOpen.value = !mobilePanelOpen.value
+  if (docked.value) panelCollapsed.value = !panelCollapsed.value
+  else drawerOpen.value = !drawerOpen.value
 }
 
-function handleMobilePanelAfterLeave() {
-  if (usesDesktopPanel()) return
-  afterLayoutOverlayFocusRestored(() => focusLayoutElement(selection.value.elementId))
+function handleDrawerClosed() {
+  const focus = focusAfterDrawer
+  focusAfterDrawer = undefined
+  afterLayoutOverlayFocusRestored(() => {
+    if (drawerOpen.value || mode.value !== 'edit') return
+    if (focus) focus()
+    else focusLayoutElement(selection.value.elementId)
+  })
 }
 
 watch(mode, (nextMode) => {
-  if (nextMode === 'preview') mobilePanelOpen.value = false
+  if (nextMode === 'preview') drawerOpen.value = false
 })
 
 function togglePreview() {
@@ -754,7 +770,7 @@ async function removeLayout() {
         </template>
       </UAlert>
 
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/60" data-layout-editor-workspace>
+      <div ref="workspace" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-muted/60" data-layout-editor-workspace>
         <UDashboardToolbar class="bg-default px-2 sm:px-3" data-layout-command-bar>
           <template #left>
             <UButton
@@ -794,15 +810,12 @@ async function removeLayout() {
           <template #right>
             <UButton icon="i-lucide-undo-2" color="neutral" variant="ghost" aria-label="Undo" :disabled="!history?.past.length || mode === 'preview'" @click="undo" />
             <UButton icon="i-lucide-redo-2" color="neutral" variant="ghost" aria-label="Redo" :disabled="!history?.future.length || mode === 'preview'" @click="redo" />
-            <UButton v-if="mode === 'edit'" icon="i-lucide-panel-right" color="neutral" variant="ghost" aria-label="Toggle Layout editor panel" data-layout-panel-toggle @click="togglePanel" />
+            <UButton v-if="mode === 'edit'" icon="i-lucide-panel-right" color="neutral" variant="ghost" aria-label="Toggle Layout editor panel" :aria-expanded="docked ? !panelCollapsed : drawerOpen" data-layout-panel-toggle @click="togglePanel" />
           </template>
         </UDashboardToolbar>
 
-        <div
-          class="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]"
-          :class="mode === 'edit' && !panelCollapsed ? 'lg:grid-cols-[minmax(0,1fr)_18rem]' : 'lg:grid-cols-1'"
-        >
-          <main class="min-h-0 min-w-0 overflow-auto p-1.5 sm:p-4" aria-label="Layout canvas">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-nowrap">
+          <main class="min-h-0 min-w-0 flex-1 overflow-auto p-1.5 sm:p-4" aria-label="Layout canvas">
             <LayoutCanvas
               :key="workingId"
               ref="canvas"
@@ -822,8 +835,14 @@ async function removeLayout() {
             />
           </main>
 
-          <aside v-if="mode === 'edit' && !panelCollapsed" class="hidden min-h-0 border-l border-muted bg-default lg:flex lg:flex-col" aria-label="Layout editor panel">
+          <LayoutPanelHost
+            v-if="mode === 'edit'" v-model:open="drawerOpen"
+            :docked="docked" :collapsed="panelCollapsed"
+            :min-width="minPanelWidth" :max-width="maxPanelWidth"
+            @closed="handleDrawerClosed"
+          >
             <LayoutEditorPanel
+              :draggable="docked"
               v-model:active-tab="activePanel"
               :document="document"
               :descriptors="descriptors"
@@ -843,41 +862,8 @@ async function removeLayout() {
               @duplicate-element="duplicateElement"
               @remove-element="removeElement"
             />
-          </aside>
+          </LayoutPanelHost>
         </div>
-
-        <USlideover
-          v-if="mode === 'edit'"
-          v-model:open="mobilePanelOpen"
-          title="Layout editor"
-          side="right"
-          :ui="{ body: 'p-0 sm:p-0 min-h-0' }"
-          data-layout-mobile-inspector
-          @after:leave="handleMobilePanelAfterLeave"
-        >
-          <template #body>
-            <LayoutEditorPanel
-              v-model:active-tab="activePanel"
-              :document="document"
-              :descriptors="descriptors"
-              :selected-region-id="selection.regionId"
-              :selected-element-id="selection.elementId"
-              :menu-sets="menuData?.items ?? []"
-              :menu-pending="menuPending"
-              :viewport="viewport"
-              @request-add="requestElementAdd"
-              @request-intro="requestIntro"
-              @choose-image="chooseImage"
-              @palette-dragstart="startPaletteDrag"
-              @update-document="commitDocument"
-              @update-element="updateElement"
-              @select-region="selectRegion"
-              @move-element="moveElement"
-              @duplicate-element="duplicateElement"
-              @remove-element="removeElement"
-            />
-          </template>
-        </USlideover>
       </div>
 
       <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>

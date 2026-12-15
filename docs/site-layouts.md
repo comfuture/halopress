@@ -3,6 +3,9 @@
 In **Site → Layouts**, open a Layout or create one from a preset. A Layout
 surrounds each assigned Page or collection. Saving it updates every use.
 
+- Drag the left edge of the **Blocks** and **Properties** panel to resize it.
+  When space is limited, the toolbar’s panel button opens a right drawer.
+  Choose a block to insert it or press **Esc** to return to the canvas.
 - Choose **+** beside a region or drag a block from **Blocks**. Type directly
   into headings and paragraphs. Press **/** in an empty text block to replace
   it. Use the grip to move a block or use the region and move controls in
