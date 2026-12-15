@@ -6,9 +6,12 @@ import type { LayoutRenderProjection } from '~~/shared/layout-rendering'
 definePageMeta({ layout: false })
 type Collection = { schemaKey: string, title: string, activeVersion: number }
 const route = useRoute()
-const query = computed(() => Object.fromEntries(Object.entries(route.query).filter(([key]) => key.startsWith('list.'))))
+const endpoint = computed(() => {
+  const search = route.fullPath.split('#')[0]!.split('?').slice(1).join('?')
+  return '/api/delivery/home' + (search ? '?' + search : '')
+})
 const [{ data, error }, { presentation }] = await Promise.all([
-  useFetch<{ schemas: Collection[], items: HalopressItem[], layout: LayoutRenderProjection, home: PublishedHome | null }>('/api/delivery/home', { query }),
+  useFetch<{ schemas: Collection[], items: HalopressItem[], layout: LayoutRenderProjection, home: PublishedHome | null }>(endpoint),
   useSitePresentation()
 ])
 useSeoMeta({ title: () => presentation.value.general.siteName, description: () => presentation.value.general.description })

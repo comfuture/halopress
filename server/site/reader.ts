@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables, variableText, type PageVariables } from '../../shared/page-variables'
 import { and, eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { escapePortableHtml as escape } from '../../shared/portable-content'
@@ -23,9 +24,11 @@ import { builtInLayout, renderLayout } from './layout'
 
 type Route = NonNullable<Awaited<ReturnType<typeof resolvePublicRoute>>>
 
-async function publishedDocument(db: Db, route: Route, event: H3Event) {
+async function publishedDocument(db: Db, route: Route, event: H3Event, variables: PageVariables) {
   if (route.documentKind === 'page') {
     const page = await getPublishedPage(db, route.documentId)
+    page.title = page.title && variableText(page.title, variables)
+    page.content = bindPageDocument(page.content, variables)
     if (contentLists(page.content).length) event.context.listNonce = crypto.randomUUID()
     return (options: StandaloneOptions) => renderPublishedPageBody(db, page, options, new URL(event.path, options.origin))
   }
@@ -47,15 +50,16 @@ async function publishedDocument(db: Db, route: Route, event: H3Event) {
 export async function renderReader(event: H3Event, db: Db, route: Route) {
   const origin = requireTrustedRequestOrigin(event)
   const { documentKind, documentId, schemaKey, canonicalPath } = route
+  const variables = pageVariables(route.params, new URL(event.path, origin).searchParams)
   const [render, site, layout] = await Promise.all([
-    publishedDocument(db, route, event),
+    publishedDocument(db, route, event, variables),
     getPublicSitePresentation(event),
     resolvePublicLayoutRendering(event, {
       visibility: 'public', documentKind, documentId, schemaKey, schemaVersion: null, canonicalPath
-    })
+    }, undefined, variables)
   ])
   const [seo, theme] = await Promise.all([
-    resolvePublicSeo({ event, db, site, documentKind, documentId, schemaKey, canonicalPath, overrides: route.seo }),
+    resolvePublicSeo({ event, db, site, documentKind, documentId, schemaKey, canonicalPath, overrides: route.seo, variables }),
     layout.status === 'ready' ? layout.theme : getPublicSiteThemeManifest(event)
   ])
   const preference = theme.siteModeEnabled ? theme.colorMode : site.appearance.colorMode

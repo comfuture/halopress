@@ -1,3 +1,4 @@
+import { bindPageDocument, type PageVariables } from '../../shared/page-variables'
 import { createHash } from 'node:crypto'
 import type { H3Event } from 'h3'
 import { and, asc, desc, eq, isNotNull, ne, sql } from 'drizzle-orm'
@@ -75,6 +76,7 @@ async function resolvePublishedPageList(
   const conditions = [
     eq(publicRouteTable.routeKind, 'canonical'),
     eq(publicRouteTable.documentKind, 'page'),
+    sql`instr(${publicRouteTable.path}, '[') = 0`,
     ne(pageTable.status, 'deleted'),
     isNotNull(pageTable.publishedRevisionId)
   ]
@@ -356,7 +358,8 @@ function zOutline(value: LayoutOutlineEntry[] | undefined) {
 export function resolvePublicLayoutRendering(
   event: H3Event,
   context: LayoutRenderContext,
-  outline?: LayoutOutlineEntry[]
+  outline?: LayoutOutlineEntry[],
+  variables?: PageVariables
 ) {
   return resolveLayoutRendering({
     event,
@@ -371,7 +374,7 @@ export function resolvePublicLayoutRendering(
         : resolvePublishedContentLayout(event, publishedContext.documentId),
     outline,
     resolveOutline: outline === undefined
-      ? publishedContext => resolvePublicOutline(event, publishedContext)
+      ? publishedContext => resolvePublicOutline(event, publishedContext, variables)
       : undefined
   })
 }
@@ -393,12 +396,12 @@ async function resolvePublishedLayoutContext(event: H3Event, context: LayoutRend
   return layoutRenderContextSchema.parse({ ...context, schemaVersion: revision?.schemaVersion ?? null })
 }
 
-async function resolvePublicOutline(event: H3Event, context: LayoutRenderContext) {
+async function resolvePublicOutline(event: H3Event, context: LayoutRenderContext, variables?: PageVariables) {
   if (context.documentKind === 'site') return []
   const db = await getDb(event)
   if (context.documentKind === 'page') {
     const page = await getPublishedPage(db, context.documentId)
-    return extractAuthoredOutline(page.content, { allowPageBlocks: true, allowPageHero: true })
+    return extractAuthoredOutline(variables ? bindPageDocument(page.content, variables) : page.content, { allowPageBlocks: true, allowPageHero: true })
   }
   if (context.documentKind !== 'content') return []
   const owner = await db.select({ publishedRevisionId: contentTable.publishedRevisionId })

@@ -9,7 +9,7 @@ import { requireAdmin } from '../../utils/auth'
 import { badRequest, notFound } from '../../utils/http'
 import { requireExpectedRevision } from '../../cms/document-revisions'
 import { assertDraftWriteStatus } from '../../cms/publication-transitions'
-import { normalizePublicPath } from '../../../shared/public-routing'
+import { normalizePagePath } from '../../../shared/public-routing'
 import { normalizePublicSeoOverrides, parsePublicSeoJson } from '../../../shared/public-seo'
 import { layoutAssignmentHttpError, prepareLayoutAssignmentChange } from '../../utils/layout-assignments'
 
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   let publicPath = existing.publicPath
   let seo = parsePublicSeoJson(existing.seoJson)
   try {
-    if (body?.publicPath !== undefined) publicPath = body.publicPath?.trim() ? normalizePublicPath(body.publicPath) : null
+    if (body?.publicPath !== undefined) publicPath = body.publicPath?.trim() ? normalizePagePath(body.publicPath) : null
     if (body?.seo !== undefined) seo = normalizePublicSeoOverrides(body.seo)
   } catch (error) {
     throw badRequest(error instanceof Error ? error.message : 'Invalid public metadata')

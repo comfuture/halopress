@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageVariablePicker from '~/components/page-editor/PageVariablePicker.vue'
 import { contentListSchema, MAX_FEED_OFFSET, type ContentList } from '~~/shared/content-list'
 
 const props = defineProps<{ list: ContentList }>()
@@ -35,6 +36,12 @@ function addFilter(id: string) {
   if (field) draft.value.filters.push({ fieldId: id, values: [field.enumValues[0]!.value] })
 }
 
+function bindFilter(index: number, variable?: string) {
+  const current = draft.value.filters[index]!
+  const values = variable ? [] : [field(current.fieldId)?.enumValues[0]?.value ?? '']
+  draft.value.filters[index] = { fieldId: current.fieldId, values, variable }
+}
+
 function field(id: string) {
   return fields.value.find(item => item.fieldId === id)
 }
@@ -52,14 +59,22 @@ function field(id: string) {
       />
     </UFormField>
     <UFormField label="Heading">
-      <UInput v-model="draft.heading" class="w-full" placeholder="Optional" :maxlength="120" />
+      <div class="flex gap-1">
+        <UInput v-model="draft.heading" class="min-w-0 flex-1" placeholder="Optional" :maxlength="120" />
+        <PageVariablePicker label="Insert heading variable" @select="draft.heading += '{{' + $event + '}}'" />
+      </div>
     </UFormField>
     <div v-for="(filter, index) in draft.filters" :key="filter.fieldId" class="flex items-end gap-1">
       <UFormField :label="field(filter.fieldId)?.label || 'Unavailable field'" class="min-w-0 grow">
+        <UButton
+          v-if="filter.variable" class="w-full justify-between" variant="subtle" trailing-icon="i-lucide-x"
+          :label="'{{' + filter.variable + '}}'" aria-label="Use fixed values" @click="bindFilter(index)"
+        />
         <USelectMenu
-          v-model="filter.values" multiple :items="field(filter.fieldId)?.enumValues" value-key="value" class="w-full"
+          v-else v-model="filter.values" multiple :items="field(filter.fieldId)?.enumValues" value-key="value" class="w-full"
         />
       </UFormField>
+      <PageVariablePicker :label="'Bind ' + (field(filter.fieldId)?.label || 'filter')" @select="bindFilter(index, $event)" />
       <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Remove filter" @click="draft.filters.splice(index, 1)" />
     </div>
     <USelectMenu

@@ -1,3 +1,4 @@
+import { variableText, type PageVariables } from '../../shared/page-variables'
 import { and, eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 
@@ -54,6 +55,7 @@ export async function resolvePublicSeo(args: {
   canonicalPath: string
   site?: Awaited<ReturnType<typeof getPublicSitePresentation>>
   overrides: PublicSeoOverrides | null
+  variables?: PageVariables
 }): Promise<ResolvedPublicSeo> {
   const site = args.site ?? await getPublicSitePresentation(args.event)
   const origin = getTrustedRequestOrigin(args.event) || 'http://localhost'
@@ -104,8 +106,9 @@ export async function resolvePublicSeo(args: {
     }
   }
 
-  const title = cleanText(args.overrides?.title || mappedTitle || site.general.siteName, 120)
-  const description = cleanText(args.overrides?.description || mappedDescription || site.general.description, 320)
+  const display = (value: string) => args.documentKind === 'page' && args.variables ? variableText(value, args.variables) : value
+  const title = cleanText(display(args.overrides?.title || mappedTitle) || site.general.siteName, 120)
+  const description = cleanText(display(args.overrides?.description || mappedDescription) || site.general.description, 320)
   const imageUrl = absoluteUrl(
     args.overrides?.imageAssetId ? `/assets/${encodeURIComponent(args.overrides.imageAssetId)}/raw` : mappedImage || site.general.socialImageUrl,
     origin

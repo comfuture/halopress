@@ -23,7 +23,7 @@ const route = useRoute()
 const id = computed(() => String(route.params.id))
 const { data: page, error: pageError } = await useFetch<any>(
   () => `/api/preview/page/${id.value}`,
-  { query: { rendering: '0' } }
+  { query: { rendering: '0', sample: route.query.sample, search: route.query.search } }
 )
 const pageState = getPreviewDataState(page.value, pageError.value)
 if (pageState === 'ready') {

@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables } from '../shared/page-variables'
 import { readFile } from 'node:fs/promises'
 import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -95,6 +96,27 @@ beforeEach(async () => {
 afterEach(() => fixture.close())
 
 describe('published Page lists', () => {
+  it('binds repeated query values to enum fields and fails closed for missing or unavailable options', async () => {
+    const doc = { type: 'doc', content: [
+      { type: 'contentPreview', attrs: { id: 'lead', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } },
+      { type: 'contentList', attrs: { id: 'results', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } }
+    ] }
+    await validatePageLists(fixture.db, { id: 'tags', content: doc })
+    const render = (search: string) => renderPageWithLists(fixture.db, {
+      id: 'tags', content: bindPageDocument(doc, pageVariables({}, new URLSearchParams(search)))
+    }, { origin }, initial)
+    const html = await render('tag=city&tag=culture')
+    expect(html).toContain('post-22')
+    expect(html).toContain('post-21')
+    expect(html).not.toContain('post-23')
+    expect(html).toContain('/post?topic=city&amp;topic=culture')
+    for (const query of ['', 'tag=', 'tag=bad', 'tag=city&tag=bad', 'tag=city&'.repeat(11)]) {
+      const empty = await render(query)
+      expect(empty).not.toContain('halo-story')
+      expect(empty).not.toContain('halo-feed-more')
+    }
+  })
+
   it('backfills existing Desk and public thumbnails from their own revisions without replacing covers', async () => {
     const { db } = fixture
     const fields = [{ key: 'story', kind: 'richtext' }, { key: 'notes', kind: 'richtext' }]

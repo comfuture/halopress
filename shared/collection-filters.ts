@@ -1,7 +1,7 @@
 import { collectionKeywordFilterFields, collectionKeywordFilters } from './collection-keyword-search'
 import type { CollectionKeywordSearchField } from './collection-keyword-search'
 import { KEYWORD_SEARCH_MAX_FILTERS, type KeywordSearchFilter } from './keyword-search'
-import { publicPathLookupKey, publicPathToHref } from './public-routing'
+import { collectionPath, publicPathToHref } from './public-routing'
 
 const controls = new Set(['cursor', 'pageSize', 'order', 'q'])
 const isTracking = (key: string) => /^(utm_[\w]+|gclid|fbclid|msclkid)$/i.test(key)
@@ -13,7 +13,7 @@ export function collectionQueryKey(key: string) {
 export type CollectionSelections = Record<string, string[]>
 
 export function collectionHref(schemaKey: string, selections: CollectionSelections = {}, extras: Record<string, string> = {}) {
-  const path = publicPathToHref(publicPathLookupKey('/' + schemaKey, { allowReserved: true }))
+  const path = publicPathToHref(collectionPath(schemaKey))
   const query = new URLSearchParams()
   for (const key of Object.keys(selections).sort()) {
     for (const value of [...new Set(selections[key])].sort()) query.append(collectionQueryKey(key), value)

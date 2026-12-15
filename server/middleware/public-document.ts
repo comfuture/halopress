@@ -13,11 +13,11 @@ export default defineEventHandler(async (event) => {
   if (path === '/' || path.startsWith('/_')) return
   let requested: string
   try {
-    requested = publicPathFromDecodedSegments(path.split('/').filter(Boolean).map(decodeURIComponent))
+    requested = publicPathFromDecodedSegments(path.split('/').filter(Boolean).map(decodeURIComponent), true)
   } catch {
     return
   }
-  const first = requested.split('/')[1]!
+  const first = requested.split('/')[1]!.toLocaleLowerCase('en-US')
   if (first !== PUBLIC_PAGE_ROUTE_PREFIX && RESERVED_PUBLIC_PATH_SEGMENTS.has(first)) return
   if (getMissingCloudflareBindings(event).length) return
   const db = await getDb(event)

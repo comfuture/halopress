@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import type { JSONContent } from '@tiptap/vue-3'
+import { normalizePagePath, publicRoutePattern } from '~~/shared/public-routing'
+import { bindPageDocument, pageVariables, variableText } from '~~/shared/page-variables'
+import { pageVariableContext } from '~/editor/page/variables'
+import PageVariablePicker from '~/components/page-editor/PageVariablePicker.vue'
 import PagePropertiesInspector from '~/components/page-editor/PagePropertiesInspector.vue'
 import { createPageProfile } from '~/editor/profiles'
 import type { EditorProfileCustomization } from '~/editor/profiles'
@@ -23,6 +27,22 @@ const publicPath = defineModel<string>('publicPath', { default: '' })
 const description = defineModel<string>('description', { default: '' })
 const socialImageAssetId = defineModel<string>('socialImageAssetId', { default: '' })
 const layoutId = defineModel<string | null>('layoutId', { default: null })
+
+const samples = reactive<Record<string, string>>(Object.create(null))
+const search = ref('')
+const pattern = computed(() => {
+  if (!publicPath.value.trim()) return
+  try {
+    return publicRoutePattern(normalizePagePath(publicPath.value))
+  } catch { return undefined }
+})
+const names = computed(() => pattern.value?.names ?? [])
+const variables = computed(() => pageVariables(
+  Object.fromEntries(names.value.map(name => [name, samples[name] || ''])),
+  new URLSearchParams(search.value)
+))
+provide(pageVariableContext, { names, variables })
+const previewDocument = computed(() => mode.value === 'preview' ? bindPageDocument(value.value, variables.value) : null)
 
 const editorProfile = createPageProfile(props.profile)
 const extensions = interactiveExtensions(editorProfile, props.editable)
@@ -113,6 +133,19 @@ defineShortcuts({
           </template>
         </USlideover>
       </div>
+      <UPopover v-if="!isEditMode">
+        <UButton label="URL values" icon="i-lucide-braces" color="neutral" variant="ghost" size="sm" :ui="{ label: 'hidden sm:inline' }" aria-label="URL values" />
+        <template #content>
+          <div class="w-72 space-y-3 p-3">
+            <UFormField v-for="name in names" :key="name" :label="name">
+              <UInput v-model="samples[name]" class="w-full" :aria-label="'Path ' + name" :maxlength="512" />
+            </UFormField>
+            <UFormField label="Query">
+              <UInput v-model="search" aria-label="Query string" class="w-full" placeholder="?category=sports" />
+            </UFormField>
+          </div>
+        </template>
+      </UPopover>
     </UDashboardToolbar>
 
     <p v-if="pageValidationMessage" role="status" class="px-4 py-1 text-sm text-warning">{{ pageValidationMessage }}</p>
@@ -162,18 +195,20 @@ defineShortcuts({
                 :ui="{ base: 'min-h-[55vh] px-6 py-4 sm:px-16' }"
               >
                 <Teleport v-if="isEditing && toolbarHostRef" :to="toolbarHostRef">
-                  <CmsEditorTools v-model:blocks-open="blocksOpen" :editor="editor" :profile="editorProfile" :sidebar="dock" />
+                  <CmsEditorTools v-model:blocks-open="blocksOpen" :editor="editor" :profile="editorProfile" :sidebar="dock">
+                    <PageVariablePicker label="Insert variable" @select="editor.chain().focus().insertContent('{{' + $event + '}}').run()" />
+                  </CmsEditorTools>
                 </Teleport>
 
                 <UEditorSuggestionMenu v-if="isEditing" :editor="editor" :items="editorProfile.suggestionGroups" :plugin-key="editorProfile.pluginKeys.suggestion" />
                 <CmsEditorBlockHandle v-if="isEditing" :editor="editor" :profile="editorProfile" />
               </UEditor>
             </div>
-            <h1 v-show="mode === 'preview'" class="mx-auto max-w-4xl break-words px-6 pt-7 text-3xl font-semibold sm:px-8">{{ pageTitle || 'Untitled page' }}</h1>
+            <h1 v-show="mode === 'preview'" class="mx-auto max-w-4xl break-words px-6 pt-7 text-3xl font-semibold sm:px-8">{{ variableText(pageTitle, variables) || 'Untitled page' }}</h1>
             <PageDocumentRenderer
               v-show="mode === 'preview'"
               :show-live-lists="mode === 'preview'"
-              :document="value"
+              :document="previewDocument"
               class="mx-auto max-w-4xl content-start bg-default px-6 py-4 sm:px-8"
               data-page-editor-preview-surface
             />

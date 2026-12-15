@@ -692,6 +692,7 @@ async function resolvePageSource(
     )).where(and(
       eq(publicRouteTable.routeKind, 'canonical'),
       eq(publicRouteTable.documentKind, 'page'),
+      sql`instr(${publicRouteTable.path}, '[') = 0`,
       ne(pageTable.status, 'deleted'),
       isNotNull(pageTable.publishedRevisionId),
       directChildCondition(prefix)
@@ -957,6 +958,7 @@ export async function getSiteMenuSourceOptions(event: H3Event): Promise<SiteMenu
     )).where(and(
       eq(publicRouteTable.routeKind, 'canonical'),
       eq(publicRouteTable.documentKind, 'page'),
+      sql`instr(${publicRouteTable.path}, '[') = 0`,
       ne(pageTable.status, 'deleted'),
       isNotNull(pageTable.publishedRevisionId)
     )).orderBy(asc(publicRouteTable.path)))

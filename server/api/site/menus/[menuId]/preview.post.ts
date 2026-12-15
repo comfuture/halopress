@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, isNotNull, ne, sql } from 'drizzle-orm'
 import { getRouterParam, readBody } from 'h3'
 
 import { siteMenuDocumentSchema, siteMenuIdSchema, type SiteMenuPreviewResponse } from '../../../../../shared/site-menu'
@@ -50,6 +50,7 @@ export default defineEventHandler(async (event): Promise<SiteMenuPreviewResponse
         eq(pageTable.id, examplePageId),
         eq(publicRouteTable.routeKind, 'canonical'),
         eq(publicRouteTable.documentKind, 'page'),
+        sql`instr(${publicRouteTable.path}, '[') = 0`,
         ne(pageTable.status, 'deleted'),
         isNotNull(pageTable.publishedRevisionId)
       )).get()
