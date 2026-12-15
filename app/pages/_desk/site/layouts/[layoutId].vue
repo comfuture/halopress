@@ -185,7 +185,8 @@ watch(workspace, (element, _, onCleanup) => {
 watch(docked, (value) => {
   if (value) {
     drawerOpen.value = false
-    focusAfterDrawer = undefined
+    // Docking can unmount the drawer before its leave animation finishes.
+    if (focusAfterDrawer) handleDrawerClosed()
   }
 })
 
@@ -432,6 +433,7 @@ function togglePanel() {
 
 function handleDrawerClosed() {
   const focus = focusAfterDrawer
+  if (!focus && docked.value) return
   focusAfterDrawer = undefined
   afterLayoutOverlayFocusRestored(() => {
     if (drawerOpen.value || mode.value !== 'edit') return
