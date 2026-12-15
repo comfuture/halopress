@@ -1,3 +1,4 @@
+import { bindPageDocument, pageVariables, type PageVariables } from '../../shared/page-variables'
 import { createHash } from 'node:crypto'
 import { and, asc, desc, eq, gt, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -240,7 +241,7 @@ async function stories(db: Db, list: ContentList, labelId?: string, cursor?: Cur
   })
 }
 
-export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false) {
+export async function prepareLists(db: Db, root: PageBody, url: URL, preview = false, variables: PageVariables = pageVariables({}, url.searchParams)) {
   let data: Resources
   try {
     data = await resources(db, root, preview)
@@ -252,6 +253,11 @@ export async function prepareLists(db: Db, root: PageBody, url: URL, preview = f
       type: 'contentList', attrs: { ...list, placements: list.placements.filter(slot => slot.kind !== 'page') }
     }))
     data = await resources(db, { ...root, content: { type: 'doc', content } }, false)
+  }
+  // Each embedded publication is loaded once, even when multiple placements
+  // reference it. Link-only destinations have no body to bind.
+  for (const target of data.pages.values()) {
+    if (target.content) target.content = bindPageDocument(target.content, variables)
   }
   const cache = new Map<string, Promise<Story[]>>()
   async function query(list: ContentList, embedded: boolean) {

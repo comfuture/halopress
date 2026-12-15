@@ -21,6 +21,6 @@ export async function publishedHome(event: H3Event, db: Db, mode: 'system' | 'li
   url.pathname = '/'
   const vars = pageVariables({}, url.searchParams)
   page.content = bindPageDocument(page.content, vars)
-  const html = await renderPageWithLists(db, page, { origin, colorMode: mode === 'system' ? 'default' : mode }, url)
+  const html = await renderPageWithLists(db, page, { origin, colorMode: mode === 'system' ? 'default' : mode }, url, vars)
   return { design: active.design, title: variableText(page.title || '', vars), html }
 }

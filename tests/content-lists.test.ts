@@ -96,6 +96,24 @@ beforeEach(async () => {
 afterEach(() => fixture.close())
 
 describe('published Page lists', () => {
+  it('binds embedded page text and filters to the parent URL exactly once', async () => {
+    const { db } = fixture
+    const child = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'For {{username}} in {{tag}}' }] },
+      { type: 'contentPreview', attrs: { id: 'child', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } }
+    ] }
+    await db.update(publicationRevision).set({ contentJson: JSON.stringify(child) }).where(eq(publicationRevision.id, 'approved'))
+    const url = new URL('/user/Alice?tag=arts&username=Bob', origin)
+    const vars = pageVariables({ username: 'Alice' }, url.searchParams)
+    const html = await renderPageWithLists(db, body, { origin }, url, vars)
+    expect(html).toContain('For Alice in arts')
+    expect(html).toContain('/post/post-23')
+    expect(html).not.toContain('{{tag}}')
+    const empty = await renderPageWithLists(db, body, { origin }, initial)
+    expect(empty).not.toContain('/post/post-23')
+    expect(empty).not.toContain('{{tag}}')
+  })
+
   it('binds repeated query values to enum fields and fails closed for missing or unavailable options', async () => {
     const doc = { type: 'doc', content: [
       { type: 'contentPreview', attrs: { id: 'lead', schemaKey: 'post', filters: [{ fieldId: 'desk', variable: 'tag', values: [] }] } },

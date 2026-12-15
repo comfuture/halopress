@@ -30,7 +30,7 @@ async function publishedDocument(db: Db, route: Route, event: H3Event, variables
     page.title = page.title && variableText(page.title, variables)
     page.content = bindPageDocument(page.content, variables)
     if (contentLists(page.content).length) event.context.listNonce = crypto.randomUUID()
-    return (options: StandaloneOptions) => renderPublishedPageBody(db, page, options, new URL(event.path, options.origin))
+    return (options: StandaloneOptions) => renderPublishedPageBody(db, page, options, new URL(event.path, options.origin), variables)
   }
   const key = route.schemaKey
   if (!key || route.documentKind !== 'content') throw notFound('Not found')

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { setResponseHeader, setResponseStatus } from 'h3'
+import { embeddedPageSamples } from '~/editor/page/variables'
 import LayoutComposition from '~/components/layout-renderer/LayoutComposition.vue'
 
 definePageMeta({
@@ -20,10 +21,15 @@ if (import.meta.server) {
 }
 
 const route = useRoute()
+const samples = computed(() => ({
+  sample: typeof route.query.sample === 'string' ? route.query.sample : '',
+  search: typeof route.query.search === 'string' ? route.query.search : ''
+}))
+provide(embeddedPageSamples, samples)
 const id = computed(() => String(route.params.id))
 const { data: page, error: pageError } = await useFetch<any>(
   () => `/api/preview/page/${id.value}`,
-  { query: { rendering: '0', sample: route.query.sample, search: route.query.search } }
+  { query: { rendering: '0', ...samples.value } }
 )
 const pageState = getPreviewDataState(page.value, pageError.value)
 if (pageState === 'ready') {

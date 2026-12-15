@@ -2,7 +2,7 @@
 import type { JSONContent } from '@tiptap/vue-3'
 import { normalizePagePath, publicRoutePattern } from '~~/shared/public-routing'
 import { bindPageDocument, pageVariables, variableText } from '~~/shared/page-variables'
-import { pageVariableContext } from '~/editor/page/variables'
+import { embeddedPageSamples, pageVariableContext } from '~/editor/page/variables'
 import PageVariablePicker from '~/components/page-editor/PageVariablePicker.vue'
 import PagePropertiesInspector from '~/components/page-editor/PagePropertiesInspector.vue'
 import { createPageProfile } from '~/editor/profiles'
@@ -37,10 +37,11 @@ const pattern = computed(() => {
   } catch { return undefined }
 })
 const names = computed(() => pattern.value?.names ?? [])
-const variables = computed(() => pageVariables(
-  Object.fromEntries(names.value.map(name => [name, samples[name] || ''])),
-  new URLSearchParams(search.value)
-))
+const captures = computed(() => Object.fromEntries(names.value.map(name => [name, samples[name] || ''])))
+const variables = computed(() => pageVariables(captures.value, new URLSearchParams(search.value)))
+provide(embeddedPageSamples, computed(() => ({
+  sample: new URLSearchParams(captures.value).toString(), search: search.value
+})))
 provide(pageVariableContext, { names, variables })
 const previewDocument = computed(() => mode.value === 'preview' ? bindPageDocument(value.value, variables.value) : null)
 
