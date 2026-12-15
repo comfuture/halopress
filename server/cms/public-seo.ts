@@ -52,12 +52,13 @@ export async function resolvePublicSeo(args: {
   documentId: string
   schemaKey: string | null
   canonicalPath: string
+  site?: Awaited<ReturnType<typeof getPublicSitePresentation>>
   overrides: PublicSeoOverrides | null
 }): Promise<ResolvedPublicSeo> {
-  const site = await getPublicSitePresentation(args.event)
+  const site = args.site ?? await getPublicSitePresentation(args.event)
   const origin = getTrustedRequestOrigin(args.event) || 'http://localhost'
   const canonicalUrl = new URL(publicPathToHref(args.canonicalPath), origin).href
-  let mappedTitle = ''
+  let mappedTitle: string
   let mappedDescription = ''
   let mappedImage: string | undefined
   let structuredDataType: PublicSeoOverrides['structuredDataType'] = 'WebPage'

@@ -129,8 +129,8 @@ useSortable(listRef, model, {
         data-drop-indicator="before"
       />
       <div
-        class="space-y-3 rounded-lg border p-3"
-        :class="selectedId === item.id ? 'border-primary bg-primary/5' : 'border-default'"
+        class="space-y-2 border-l-2 py-2 pl-2"
+        :class="selectedId === item.id ? 'border-primary bg-primary/5' : 'border-transparent'"
         :data-validation-path="`document.items.${index}.id`"
         :aria-invalid="Boolean(immutableIdError(index))"
         tabindex="-1"

@@ -94,7 +94,6 @@ describe('portable content two-origin network contract', () => {
       }
     })
 
-    let consumerOrigin = ''
     const consumerServer = createServer((_, response) => {
       void (async () => {
         const envelopeResponse = await fetch(`${haloOrigin}/api/delivery/page/portable`)
@@ -108,7 +107,7 @@ describe('portable content two-origin network contract', () => {
 
     try {
       haloOrigin = await listen(haloServer)
-      consumerOrigin = await listen(consumerServer)
+      const consumerOrigin = await listen(consumerServer)
       expect(new URL(haloOrigin).origin).not.toBe(new URL(consumerOrigin).origin)
 
       const envelopeUrl = `${haloOrigin}/api/delivery/page/portable`

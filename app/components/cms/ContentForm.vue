@@ -2,36 +2,24 @@
 import * as z from 'zod'
 
 const props = defineProps<{
-  // Server response shape is tenant/schema dependent; keep flexible for MVP.
   schema: any
   model: Record<string, any>
   disabled?: boolean
 }>()
 
-function ensureRichtextDoc(fieldKey: string) {
-  const v = props.model[fieldKey]
-  if (v === null || v === undefined) {
-    props.model[fieldKey] = { type: 'doc', content: [{ type: 'paragraph' }] }
-    return
-  }
-
-  if (typeof v === 'object' && v?.type === 'doc' && Array.isArray(v.content) && v.content.length === 0) {
-    props.model[fieldKey] = { type: 'doc', content: [{ type: 'paragraph' }] }
-  }
-}
-
-watchEffect(() => {
-  const fields = props.schema?.registry?.fields
-  if (!Array.isArray(fields)) return
-  for (const field of fields) {
-    if (field?.kind === 'richtext') ensureRichtextDoc(field.key)
-    if (field?.kind === 'asset_list' && !Array.isArray(props.model[field.key])) props.model[field.key] = []
-  }
-})
-
 const editableFields = computed(() =>
   (props.schema?.registry?.fields ?? []).filter((field: any) => !field?.system)
 )
+
+const { blocksOpen, dock } = useEditorBlocks()
+const richFields = computed(() => editableFields.value.filter((field: any) => field.kind === 'richtext'))
+const focusedKey = ref<string>()
+const activeKey = computed(() => focusedKey.value ?? richFields.value[0]?.key)
+
+function toggleBlocks(key: string) {
+  blocksOpen.value = activeKey.value !== key || !blocksOpen.value
+  focusedKey.value = key
+}
 
 function normalizeEnumOptions(options: any[]) {
   return options
@@ -201,131 +189,151 @@ defineExpose({
 </script>
 
 <template>
-  <UForm
-    ref="formRef"
-    :schema="formSchema"
-    :state="model"
-  >
-    <fieldset :disabled="disabled" class="min-w-0 space-y-4">
-      <legend class="mb-4 text-sm font-semibold text-highlighted">
-        Content
-      </legend>
-      <UFormField
-        v-for="field in editableFields"
-        :key="field.fieldId"
-        :label="field.kind === 'asset' || field.kind === 'asset_list' || field.kind === 'reference' ? undefined : field.title || field.key"
-        :name="field.key"
-        :required="!!field.required"
-        class="w-full"
+  <div class="flex min-w-0 items-start gap-5">
+    <div class="mx-auto min-w-0 max-w-4xl flex-1 space-y-6">
+      <UForm
+        ref="formRef"
+        :schema="formSchema"
+        :state="model"
       >
-        <UInput
-          v-if="field.kind === 'string'"
-          v-model="model[field.key]"
-          :placeholder="field.ui?.placeholder"
-          class="w-full"
-        />
+        <fieldset :disabled="disabled" class="min-w-0 space-y-4">
+          <legend class="sr-only">
+            Content
+          </legend>
+          <UFormField
+            v-for="field in editableFields"
+            :key="field.fieldId"
+            :label="field.kind === 'asset' || field.kind === 'asset_list' || field.kind === 'reference' ? undefined : field.title || field.key"
+            :name="field.key"
+            :ui="field.kind === 'richtext' ? { wrapper: 'sticky top-0 z-20 bg-default', labelWrapper: 'h-9' } : undefined"
+            :required="!!field.required"
+            class="w-full"
+          >
+            <template v-if="field.kind === 'richtext' && !disabled" #hint>
+              <UButton
+                icon="i-lucide-blocks" label="Blocks" color="neutral" variant="ghost" size="sm" active-variant="soft"
+                :active="activeKey === field.key && blocksOpen"
+                :aria-expanded="activeKey === field.key && blocksOpen"
+                @click="toggleBlocks(field.key)"
+              />
+            </template>
+            <UInput
+              v-if="field.kind === 'string'"
+              v-model="model[field.key]"
+              :placeholder="field.ui?.placeholder"
+              class="w-full"
+            />
 
-        <UTextarea
-          v-else-if="field.kind === 'text'"
-          v-model="model[field.key]"
-          :rows="field.ui?.rows || 4"
-          :placeholder="field.ui?.placeholder"
-          class="w-full"
-        />
+            <UTextarea
+              v-else-if="field.kind === 'text'"
+              v-model="model[field.key]"
+              :rows="field.ui?.rows || 4"
+              :placeholder="field.ui?.placeholder"
+              class="w-full"
+            />
 
-        <USelectMenu
-          v-else-if="field.kind === 'enum'"
-          v-model="model[field.key]"
-          :items="enumOptions(field.key)"
-          value-key="value"
-          label-key="label"
-          :placeholder="field.ui?.placeholder || 'Select…'"
-          class="w-full sm:min-w-72"
-        />
+            <USelectMenu
+              v-else-if="field.kind === 'enum'"
+              v-model="model[field.key]"
+              :items="enumOptions(field.key)"
+              value-key="value"
+              label-key="label"
+              :placeholder="field.ui?.placeholder || 'Select…'"
+              class="w-full sm:min-w-72"
+            />
 
-        <UInput
-          v-else-if="field.kind === 'number'"
-          v-model="model[field.key]"
-          type="number"
-          inputmode="decimal"
-          step="any"
-          class="w-full"
-        />
+            <UInput
+              v-else-if="field.kind === 'number'"
+              v-model="model[field.key]"
+              type="number"
+              inputmode="decimal"
+              step="any"
+              class="w-full"
+            />
 
-        <UInput
-          v-else-if="field.kind === 'integer'"
-          v-model="model[field.key]"
-          type="number"
-          inputmode="numeric"
-          step="1"
-          class="w-full"
-        />
+            <UInput
+              v-else-if="field.kind === 'integer'"
+              v-model="model[field.key]"
+              type="number"
+              inputmode="numeric"
+              step="1"
+              class="w-full"
+            />
 
-        <USwitch
-          v-else-if="field.kind === 'boolean'"
-          v-model="model[field.key]"
-        />
+            <USwitch
+              v-else-if="field.kind === 'boolean'"
+              v-model="model[field.key]"
+            />
 
-        <UInput
-          v-else-if="field.kind === 'date'"
-          v-model="model[field.key]"
-          type="date"
-          class="w-full"
-        />
+            <UInput
+              v-else-if="field.kind === 'date'"
+              v-model="model[field.key]"
+              type="date"
+              class="w-full"
+            />
 
-        <UInput
-          v-else-if="field.kind === 'datetime'"
-          v-model="model[field.key]"
-          type="datetime-local"
-          class="w-full"
-        />
+            <UInput
+              v-else-if="field.kind === 'datetime'"
+              v-model="model[field.key]"
+              type="datetime-local"
+              class="w-full"
+            />
 
-        <UInput
-          v-else-if="field.kind === 'url'"
-          v-model="model[field.key]"
-          type="url"
-          :placeholder="field.ui?.placeholder || 'https://'"
-          class="w-full"
-        />
+            <UInput
+              v-else-if="field.kind === 'url'"
+              v-model="model[field.key]"
+              type="url"
+              :placeholder="field.ui?.placeholder || 'https://'"
+              class="w-full"
+            />
 
-        <CmsRichEditor
-          v-else-if="field.kind === 'richtext'"
-          v-model="model[field.key]"
-          :placeholder="field.ui?.placeholder || 'Write…'"
-          :editable="!disabled"
-          class="w-full min-h-48"
-        />
+            <div v-else-if="field.kind === 'richtext'" @focusin="focusedKey = field.key">
+              <CmsRichEditor
+                v-model="model[field.key]"
+                :placeholder="field.ui?.placeholder || 'Write…'"
+                :sidebar="dock"
+                :blocks-open="activeKey === field.key && blocksOpen"
+                @update:blocks-open="blocksOpen = $event"
+                :editor-props="{ attributes: { 'aria-label': field.title || field.key } }"
+                :editable="!disabled"
+                class="w-full min-h-48"
+              />
+            </div>
 
-        <CmsAssetPicker
-          v-else-if="field.kind === 'asset'"
-          v-model="model[field.key]"
-          :label="field.title || field.key"
-          :required="!!field.required"
-        />
+            <CmsAssetPicker
+              v-else-if="field.kind === 'asset'"
+              v-model="model[field.key]"
+              :label="field.title || field.key"
+              :required="!!field.required"
+            />
 
-        <CmsAssetListPicker
-          v-else-if="field.kind === 'asset_list'"
-          v-model="model[field.key]"
-          :label="field.title || field.key"
-          :required="!!field.required"
-          :min-items="field.assetList?.minItems"
-          :max-items="field.assetList?.maxItems"
-        />
+            <CmsAssetListPicker
+              v-else-if="field.kind === 'asset_list'"
+              v-model="model[field.key]"
+              :label="field.title || field.key"
+              :required="!!field.required"
+              :min-items="field.assetList?.minItems"
+              :max-items="field.assetList?.maxItems"
+            />
 
-        <CmsReferencePicker
-          v-else-if="field.kind === 'reference'"
-          v-model="model[field.key]"
-          :label="field.title || field.key"
-          :required="!!field.required"
-          :target-schema-key="refTargetSchemaKey(field)"
-        />
+            <CmsReferencePicker
+              v-else-if="field.kind === 'reference'"
+              v-model="model[field.key]"
+              :label="field.title || field.key"
+              :required="!!field.required"
+              :target-schema-key="refTargetSchemaKey(field)"
+            />
 
-        <UInput
-          v-else
-          v-model="model[field.key]"
-          class="w-full"
-        />
-      </UFormField>
-    </fieldset>
-  </UForm>
+            <UInput
+              v-else
+              v-model="model[field.key]"
+              class="w-full"
+            />
+          </UFormField>
+        </fieldset>
+      </UForm>
+      <slot />
+    </div>
+    <div v-if="richFields.length && !disabled" ref="sidebar" class="sticky top-0 max-h-[calc(100dvh-7rem)] shrink-0 overflow-y-auto empty:hidden" />
+  </div>
 </template>

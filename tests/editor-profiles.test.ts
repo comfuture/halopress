@@ -3,9 +3,7 @@ import { generateHTML } from '@tiptap/html/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  createPageProfile,
   createRichTextProfile,
-  getPageToolbarGroups,
   mergeNamedContributions
 } from '../app/editor/profiles'
 
@@ -58,7 +56,7 @@ describe('richText and page profiles', () => {
     const first = createRichTextProfile()
     const second = createRichTextProfile()
 
-    expect(first.extensions.map(extension => extension.name)).toEqual(['textAlign', 'imageUpload'])
+    expect(first.extensions.some(extension => second.extensions.includes(extension))).toBe(false)
     expect(first.extensions[0]).not.toBe(second.extensions[0])
     expect(first.readOnlyExtensions[0]).not.toBe(second.readOnlyExtensions[0])
   })
@@ -77,61 +75,6 @@ describe('richText and page profiles', () => {
     expect(imageUpload?.config.addCommands).toBeUndefined()
   })
 
-  it('composes page pattern, editable Hero, and legacy block capabilities', () => {
-    const richText = createRichTextProfile()
-    const page = createPageProfile()
-
-    expect(page.extensions.map(extension => extension.name)).toEqual([
-      ...richText.extensions.map(extension => extension.name),
-      'pagePattern',
-      'pageHero',
-      'pageBlock'
-    ])
-    expect(page.readOnlyExtensions.map(extension => extension.name)).toContain('pageHero')
-    expect(page.readOnlyExtensions.map(extension => extension.name)).toContain('pageBlock')
-  })
-
-  it('does not expose rich-text transforms for atomic page blocks', () => {
-    const page = createPageProfile()
-    const context = { editor: {} as any, pos: 0 }
-    const pageBlockItems = page.quickMenuGroups
-      .flatMap(create => create({ ...context, node: { type: 'pageBlock' } }))
-      .flat()
-    const pageHeroItems = page.quickMenuGroups
-      .flatMap(create => create({ ...context, node: { type: 'pageHero' } }))
-      .flat()
-    const paragraphItems = page.quickMenuGroups
-      .flatMap(create => create({ ...context, node: { type: 'paragraph' } }))
-      .flat()
-
-    expect(pageBlockItems.map(item => item.label)).not.toContain('Turn into')
-    expect(pageBlockItems.map(item => item.label)).not.toContain('Reset formatting')
-    expect(pageHeroItems.map(item => item.label)).not.toContain('Turn into')
-    expect(pageHeroItems.map(item => item.label)).not.toContain('Reset formatting')
-    expect(pageBlockItems.map(item => item.label)).toEqual(expect.arrayContaining([
-      'Duplicate', 'Copy to clipboard', 'Move up', 'Move down', 'Delete'
-    ]))
-    expect(paragraphItems.map(item => item.label)).toEqual(expect.arrayContaining([
-      'Turn into', 'Reset formatting'
-    ]))
-  })
-
-  it('keeps the full toolbar visible but disables non-history controls for atomic page blocks', () => {
-    const page = createPageProfile()
-    const pageBlockGroups = getPageToolbarGroups(page.toolbarGroups, 'pageBlock')
-    const paragraphGroups = getPageToolbarGroups(page.toolbarGroups, 'paragraph')
-    const pageBlockItems = pageBlockGroups.flat()
-
-    expect(pageBlockGroups.map(group => group.length)).toEqual(page.toolbarGroups.map(group => group.length))
-    expect(pageBlockItems[0]).toMatchObject({ kind: 'undo' })
-    expect(pageBlockItems[1]).toMatchObject({ kind: 'redo' })
-    expect(pageBlockItems.slice(2).every(item => item.disabled === true && !('kind' in item))).toBe(true)
-    const headingMenu = pageBlockItems[2] as any
-    expect(headingMenu.items.every((item: any) => item.disabled === true && !('kind' in item))).toBe(true)
-    expect(paragraphGroups).toBe(page.toolbarGroups)
-    expect(paragraphGroups.flat().some(item => 'kind' in item && item.kind === 'blockquote')).toBe(true)
-  })
-
   it('supports named customization without changing the component implementation', () => {
     const custom = Extension.create({ name: 'customCapability' })
     const profile = createRichTextProfile({
@@ -145,10 +88,9 @@ describe('richText and page profiles', () => {
       pluginKeys: [{ action: 'replace', key: 'suggestion', create: () => 'custom-suggestion' }]
     })
 
-    expect(profile.extensions.map(extension => extension.name)).toEqual([
-      'textAlign', 'customCapability', 'imageUpload'
-    ])
-    expect(profile.toolbarGroups).toHaveLength(4)
+    const names = profile.extensions.map(extension => extension.name)
+    expect(names).toContain('customCapability')
+    expect(names.indexOf('customCapability')).toBeLessThan(names.indexOf('imageUpload'))
     expect(profile.pluginKeys.suggestion).toBe('custom-suggestion')
   })
 

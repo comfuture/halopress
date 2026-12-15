@@ -32,7 +32,7 @@ const previewState = documentState === 'ready' && schema.value ? 'ready' : 'not-
 if (previewState === 'ready') {
   const { presentation: previewPresentation } = await useSitePresentation()
   useAuthenticatedPreviewSiteHead(previewPresentation)
-  const { theme: previewTheme } = useSiteTheme()
+  const { theme: previewTheme } = useDocumentTheme()
   const previewColorMode = useColorMode()
   watch(() => previewTheme.value?.colorMode, (preference) => {
     if (preference) previewColorMode.preference = preference

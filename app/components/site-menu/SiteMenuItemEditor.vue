@@ -13,6 +13,9 @@ const props = defineProps<{
   validationIssues?: SiteMenuValidationIssue[]
   autofocusLabel?: boolean
 }>()
+const { data: destinations, pending: destinationsPending, error: destinationsError } = useSiteMenuSourceOptions()
+const pageChoices = computed(() => (destinations.value?.pages ?? []).map(page => ({ label: page.title, value: page.id })))
+const collectionChoices = computed(() => (destinations.value?.schemas ?? []).map(schema => ({ label: schema.label, value: schema.schemaKey })))
 
 function errorAt(suffix: string) {
   return validationMessageForPath(props.validationIssues ?? [], `${props.pathPrefix}.${suffix}`)
@@ -102,59 +105,15 @@ const badge = computed({
       />
     </UFormField>
 
-    <UFormField
-      name="value"
-      label="Stable value"
-      description="Optional. When blank, the immutable item ID is used."
-      class="min-w-0"
-      :error="errorAt('value')"
-    >
-      <UInput
-        v-model="customValue"
-        class="w-full"
-        placeholder="about-link"
-        autocapitalize="none"
-        :data-validation-path="`${pathPrefix}.value`"
-      />
-    </UFormField>
-    <UFormField
-      name="icon"
-      label="Icon"
-      description="Only the supported Lucide catalog is stored."
-      class="min-w-0"
-      :error="errorAt('icon')"
-    >
-      <USelect
-        v-model="icon"
-        :items="iconOptions"
-        value-key="value"
-        class="w-full"
-        :data-validation-path="`${pathPrefix}.icon`"
-      />
-    </UFormField>
 
-    <UFormField
-      name="badge"
-      label="Badge"
-      description="Optional short text or number."
-      class="min-w-0 sm:col-span-2"
-      :error="errorAt('badge')"
-    >
-      <UInput
-        v-model="badge"
-        class="w-full"
-        placeholder="New"
-        maxlength="24"
-        :data-validation-path="`${pathPrefix}.badge`"
-      />
-    </UFormField>
 
-    <UFormField v-if="model.destination.type === 'page'" name="destination.pageId" label="Page ID" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.pageId')">
-      <UInput v-model="model.destination.pageId" class="w-full" placeholder="about" :data-validation-path="`${pathPrefix}.destination.pageId`" />
+    <UFormField v-if="model.destination.type === 'page'" name="destination.pageId" label="Page" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.pageId')">
+      <USelectMenu v-model="model.destination.pageId" :items="pageChoices" value-key="value" :loading="destinationsPending" :disabled="Boolean(destinationsError)" class="w-full" placeholder="Choose a page" :data-validation-path="`${pathPrefix}.destination.pageId`" />
     </UFormField>
-    <UFormField v-if="model.destination.type === 'collection'" name="destination.schemaKey" label="Schema key" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.schemaKey')">
-      <UInput v-model="model.destination.schemaKey" class="w-full" placeholder="article" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
+    <UFormField v-if="model.destination.type === 'collection'" name="destination.schemaKey" label="Collection" required class="min-w-0 sm:col-span-2" :error="errorAt('destination.schemaKey')">
+      <USelectMenu v-model="model.destination.schemaKey" :items="collectionChoices" value-key="value" :loading="destinationsPending" :disabled="Boolean(destinationsError)" class="w-full" placeholder="Choose a collection" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
     </UFormField>
+    <p v-if="destinationsError && ['page', 'collection'].includes(model.destination.type)" class="sm:col-span-2 text-sm text-error">CMS destinations could not be loaded. Reload before changing this link.</p>
     <template v-if="model.destination.type === 'content'">
       <UFormField name="destination.schemaKey" label="Schema key" required class="min-w-0" :error="errorAt('destination.schemaKey')">
         <UInput v-model="model.destination.schemaKey" class="w-full" placeholder="article" :data-validation-path="`${pathPrefix}.destination.schemaKey`" />
@@ -173,5 +132,53 @@ const badge = computed({
         class="sm:col-span-2"
       />
     </template>
+    <details class="sm:col-span-2 border-t border-default pt-3">
+      <summary class="cursor-pointer text-sm font-medium text-muted">Advanced · icon, badge & identifier</summary>
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+    <UFormField
+      name="value"
+      label="Stable value"
+      class="min-w-0"
+      :error="errorAt('value')"
+    >
+      <UInput
+        v-model="customValue"
+        class="w-full"
+        placeholder="about-link"
+        autocapitalize="none"
+        :data-validation-path="`${pathPrefix}.value`"
+      />
+    </UFormField>
+    <UFormField
+      name="icon"
+      label="Icon"
+      class="min-w-0"
+      :error="errorAt('icon')"
+    >
+      <USelect
+        v-model="icon"
+        :items="iconOptions"
+        value-key="value"
+        class="w-full"
+        :data-validation-path="`${pathPrefix}.icon`"
+      />
+    </UFormField>
+
+    <UFormField
+      name="badge"
+      label="Badge"
+      class="min-w-0 sm:col-span-2"
+      :error="errorAt('badge')"
+    >
+      <UInput
+        v-model="badge"
+        class="w-full"
+        placeholder="New"
+        maxlength="24"
+        :data-validation-path="`${pathPrefix}.badge`"
+      />
+    </UFormField>
+      </div>
+    </details>
   </div>
 </template>

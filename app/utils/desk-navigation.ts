@@ -17,7 +17,8 @@ type DeskNavigationState = {
 export function buildDeskNavigationGroups(state: DeskNavigationState): NavigationMenuItem[][] {
   const primaryWork: NavigationMenuItem[] = [
     {
-      label: 'Dashboard',
+      label: 'Overview',
+      exact: true,
       to: '/_desk',
       icon: 'i-lucide-home'
     },
@@ -63,9 +64,10 @@ export function buildDeskNavigationGroups(state: DeskNavigationState): Navigatio
   const groups = [primaryWork, administration]
   if (state.siteModeEnabled) {
     groups.push([{
-      label: 'Back to Site',
+      label: 'View site',
+      target: '_blank',
       to: '/',
-      icon: 'i-lucide-arrow-left'
+      icon: 'i-lucide-arrow-up-right'
     }])
   }
 

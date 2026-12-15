@@ -1,214 +1,55 @@
 <script setup lang="ts">
-import { isSiteMenuStaticItem } from '~~/shared/site-menu'
-import {
-  deriveLayoutAssignmentOverviewStatus,
-  deriveLayoutResourceOverviewStatus,
-  deriveThemeOverviewStatus
-} from '~/utils/site-overview-status'
-
 definePageMeta({ layout: 'desk' })
 
-const retrying = ref(false)
-const {
-  data: themeData,
-  pending: themePending,
-  error: themeError,
-  refresh: refreshTheme
-} = useSiteThemeStatus()
-const {
-  data: layoutData,
-  pending: layoutsPending,
-  error: layoutsError,
-  refresh: refreshLayouts
-} = useLayoutResourceStatus()
-const {
-  data: layoutAssignmentData,
-  pending: layoutAssignmentPending,
-  error: layoutAssignmentError,
-  refresh: refreshLayoutAssignment
-} = useSiteLayoutAssignmentSettings()
-const {
-  data: menuData,
-  pending: menusPending,
-  error: menusError,
-  refresh: refreshMenus
-} = useSiteMenusStatus()
-
-const themeOverviewStatus = computed(() => deriveThemeOverviewStatus({
-  data: themeData.value,
-  pending: themePending.value,
-  failed: Boolean(themeError.value)
-}))
-const layoutResourceOverviewStatus = computed(() => deriveLayoutResourceOverviewStatus({
-  data: layoutData.value,
-  pending: layoutsPending.value,
-  failed: Boolean(layoutsError.value)
-}))
-const layoutAssignmentOverviewStatus = computed(() => deriveLayoutAssignmentOverviewStatus({
-  data: layoutAssignmentData.value,
-  pending: layoutAssignmentPending.value,
-  failed: Boolean(layoutAssignmentError.value)
-}, layoutData.value?.items))
-
-const menuSetCount = computed(() => menuData.value?.items.length ?? 0)
-const menuLinkCount = computed(() => (menuData.value?.items ?? []).reduce((total, menu) => (
-  total + menu.document.items.reduce((count, item) => count + 1 + (isSiteMenuStaticItem(item) ? item.children.length : 0), 0)
-), 0))
-const menuOverviewStatus = computed(() => {
-  if (menusPending.value) return { state: 'loading', label: 'Loading', color: 'neutral' as const }
-  if (menusError.value || !menuData.value) return { state: 'unavailable', label: 'Unavailable', color: 'error' as const }
-  return {
-    state: 'ready',
-    label: `${menuSetCount.value} menu ${menuSetCount.value === 1 ? 'set' : 'sets'}`,
-    color: 'success' as const
+const { data: menus, error: menusError } = useSiteMenusStatus()
+const previewSelection = ref('')
+const previewRevision = ref(0)
+const selectedMenuId = ref('global-navigation')
+const navigationDirty = ref(false)
+const navigationBusy = ref(false)
+const editorOpen = ref(false)
+const preview = useTemplateRef('preview')
+const { confirm } = useConfirmDialog()
+async function selectMenu(menuId: string) {
+  if (navigationBusy.value) return
+  if (menuId !== selectedMenuId.value) {
+    if (navigationDirty.value && !await confirm({ title: 'Switch navigation?', body: 'Discard unsaved changes to this menu?', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', confirmColor: 'warning' })) return
+    navigationDirty.value = false
+    selectedMenuId.value = menuId
   }
-})
-const menuLinkSummary = computed(() => {
-  if (menusPending.value) return 'Saved links: loading'
-  if (menusError.value || !menuData.value) return 'Saved links unavailable'
-  return `${menuLinkCount.value} saved ${menuLinkCount.value === 1 ? 'link' : 'links'}`
-})
-
-const unavailableResourceLabels = computed(() => [
-  themeOverviewStatus.value.state === 'unavailable' ? 'Theme' : null,
-  layoutResourceOverviewStatus.value.state === 'unavailable' ? 'Layout resources' : null,
-  layoutAssignmentOverviewStatus.value.state === 'unavailable' ? 'default Layout' : null,
-  menuOverviewStatus.value.state === 'unavailable' ? 'Menus' : null
-].filter((label): label is string => Boolean(label)))
-const unavailableDescription = computed(() => (
-  `${unavailableResourceLabels.value.join(', ')} ${unavailableResourceLabels.value.length === 1 ? 'is' : 'are'} unavailable. Other Site status remains current.`
-))
-
-async function retryUnavailableStatus() {
-  retrying.value = true
-  try {
-    const refreshes: Array<Promise<unknown>> = []
-    if (themeOverviewStatus.value.state === 'unavailable') refreshes.push(refreshTheme())
-    if (layoutResourceOverviewStatus.value.state === 'unavailable') refreshes.push(refreshLayouts())
-    if (layoutAssignmentOverviewStatus.value.state === 'unavailable') refreshes.push(refreshLayoutAssignment())
-    if (menuOverviewStatus.value.state === 'unavailable') refreshes.push(refreshMenus())
-    await Promise.allSettled(refreshes)
-  } finally {
-    retrying.value = false
-  }
+  editorOpen.value = true
+}
+async function setEditorOpen(open: boolean) {
+  if (navigationBusy.value) return
+  if (!open && navigationDirty.value && !await confirm({ title: 'Discard navigation changes?', body: 'Your saved site will stay as it was.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing', confirmColor: 'warning' })) return
+  if (!open) navigationDirty.value = false
+  editorOpen.value = open
+}
+function navigationSaved() {
+  navigationDirty.value = false
+  previewRevision.value++
 }
 </script>
 
 <template>
-  <SiteAdminSection
-    section="overview"
-    title="Site"
-    description="Review Site status and manage Themes, Layouts, and Menus."
-  >
-    <div class="space-y-6">
-      <UAlert
-        title="Site administration is enabled"
-        description="Desk tools are available. Public pages continue to use the current presentation contract until a HaloPress Layout is explicitly created and selected."
-        color="success"
-        variant="subtle"
-        icon="i-lucide-circle-check"
-      />
-
-      <UAlert
-        v-if="unavailableResourceLabels.length > 0"
-        title="Some Site status is unavailable"
-        :description="unavailableDescription"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
-      >
-        <template #actions>
-          <UButton
-            type="button"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-rotate-cw"
-            :loading="retrying"
-            @click="retryUnavailableStatus"
-          >
-            Retry unavailable status
-          </UButton>
-        </template>
-      </UAlert>
-
-      <div class="grid gap-4 md:grid-cols-3">
-        <UPageCard
-          title="Themes"
-          description="Prepare reusable visual tokens for independently rendered content."
-          icon="i-lucide-palette"
-          to="/_desk/site/themes"
-          variant="outline"
-          data-site-overview-resource="theme"
-        >
-          <template #footer>
-            <div
-              class="flex w-full flex-col items-start gap-2"
-              :aria-busy="themePending"
-              aria-live="polite"
-            >
-              <UBadge :color="themeOverviewStatus.color" variant="soft">
-                {{ themeOverviewStatus.label }}
-              </UBadge>
-              <span class="text-xs text-muted">{{ themeOverviewStatus.detail }}</span>
-            </div>
-          </template>
-        </UPageCard>
-
-        <UPageCard
-          title="Layouts"
-          description="Define HaloPress page-layout resources for public rendering."
-          icon="i-lucide-panels-top-left"
-          to="/_desk/site/layouts"
-          variant="outline"
-          data-site-overview-resource="layouts"
-        >
-          <template #footer>
-            <div
-              class="flex w-full flex-col items-start gap-2"
-              :aria-busy="layoutsPending || layoutAssignmentPending"
-              aria-live="polite"
-            >
-              <UBadge :color="layoutResourceOverviewStatus.color" variant="soft">
-                {{ layoutResourceOverviewStatus.label }}
-              </UBadge>
-              <span
-                class="text-xs"
-                :class="layoutAssignmentOverviewStatus.color === 'error'
-                  ? 'text-error'
-                  : layoutAssignmentOverviewStatus.color === 'warning'
-                    ? 'text-warning'
-                    : 'text-muted'"
-              >
-                {{ layoutAssignmentOverviewStatus.label }}
-              </span>
-            </div>
-          </template>
-        </UPageCard>
-
-        <UPageCard
-          title="Menus"
-          description="Build reusable static and dynamic navigation sets."
-          icon="i-lucide-menu"
-          to="/_desk/site/menus"
-          variant="outline"
-          data-site-overview-resource="menus"
-        >
-          <template #footer>
-            <div
-              class="flex w-full flex-col items-start gap-2"
-              :aria-busy="menusPending"
-              aria-live="polite"
-            >
-              <UBadge :color="menuOverviewStatus.color" variant="soft">
-                {{ menuOverviewStatus.label }}
-              </UBadge>
-              <span class="text-xs text-muted">
-                {{ menuLinkSummary }}
-              </span>
-            </div>
-          </template>
-        </UPageCard>
+  <SiteAdminSection section="overview" title="Site">
+    <template #actions><UButton to="/" target="_blank" icon="i-lucide-external-link" color="neutral" variant="outline">View site</UButton></template>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-default pb-3">
+      <SiteSetupLayoutPicker @preview="previewSelection = $event" @saved="previewRevision++" />
+      <div class="flex items-center gap-1">
+        <UButton icon="i-lucide-menu" aria-label="Edit navigation" color="neutral" variant="outline" size="sm" :disabled="Boolean(menusError) || !menus" @click="selectMenu('global-navigation')"><span class="hidden sm:inline">Edit navigation</span></UButton>
+        <UDropdownMenu :items="[
+          { label: 'Manage layouts', icon: 'i-lucide-panels-top-left', to: '/_desk/site/layouts' },
+          { label: 'Advanced menus', icon: 'i-lucide-list-tree', to: '/_desk/site/menus' }
+        ]">
+          <UButton icon="i-lucide-ellipsis" aria-label="More site tools" color="neutral" variant="ghost" size="sm" />
+        </UDropdownMenu>
       </div>
     </div>
+    <p v-if="menusError" role="alert" class="text-sm text-error">Navigation is unavailable. Reload the page to try again.</p>
+    <SiteSetupPreview ref="preview" :selection="previewSelection" :revision="previewRevision" :menus="menus?.items ?? []" @edit-menu="selectMenu" />
+    <USlideover :open="editorOpen" title="Navigation" :dismissible="!navigationBusy" :close="!navigationBusy" :ui="{ content: 'w-full sm:max-w-xl' }" @update:open="setEditorOpen" @after:leave="preview?.focus()">
+      <template #body><SiteSetupNavigation v-if="editorOpen" :key="selectedMenuId" :menu-id="selectedMenuId" @dirty="navigationDirty = $event" @busy="navigationBusy = $event" @saved="navigationSaved" /></template>
+    </USlideover>
   </SiteAdminSection>
 </template>

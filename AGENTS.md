@@ -2,6 +2,14 @@
 
 - Use the nuxt-ui MCP to learn the API and implement components and code correctly.
 
+## Product UI principles
+
+- Explain relationships through layout, alignment, proximity, spacing, and typography. Keep all product UI compact and focused on the task.
+- Avoid redundant secondary labels, subtitles, instructional paragraphs, numbered section captions, and decorative cards. Use one clear label per control or group.
+- Put related actions beside the object they affect. Use columns, rows, and dividers for hierarchy instead of nesting rounded boxes.
+- Show guidance only when it changes a decision: errors, empty states, unsaved or unpublished changes, destructive consequences, or explicitly requested help for advanced controls.
+- Preserve accessible names, form labels, keyboard behavior, live status announcements, and user-authored site content when reducing visible copy.
+
 ## Public Layout resource boundary
 
 - HaloPress Site Layouts are persisted public rendering contracts. They are not Nuxt application layouts in `app/layouts/**`; never use Nuxt layouts as the resource store or registry, and never add a Vue file under `app/layouts/` for a persisted Layout.

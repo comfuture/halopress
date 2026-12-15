@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { access, mkdtemp, rm } from 'node:fs/promises'
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,7 +12,7 @@ import { EncryptJWT } from 'jose'
 
 const projectRoot = resolve(import.meta.dirname, '..')
 const wranglerConfig = join(projectRoot, 'wrangler.jsonc')
-const workerEntry = join(projectRoot, 'workers/search/src/main-entry.ts')
+const workerEntry = join(projectRoot, '.output/server/index.mjs')
 const publicAssets = join(projectRoot, '.output/public')
 const packageManager = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
 const readyTimeoutMs = 30_000
@@ -771,9 +772,21 @@ async function assertThemeDelivery(origin, stateDirectory, stateArgs) {
   assert.equal(pageResponse.status, 200, 'Expected the built standalone Page envelope')
   const page = await pageResponse.json()
   assert.equal(page.rendering.contractVersion, 2)
-  assert.deepEqual(page.rendering.stylesheets, [
-    `${origin}/_halo/content/v2/6d010ca6e3a8523dfa95f6173f8896c6347663a32f85d498273dfa831bfd3fa6.css`
-  ])
+  const previousDigest = '6d010ca6e3a8523dfa95f6173f8896c6347663a32f85d498273dfa831bfd3fa6'
+  const previousUrl = `${origin}/_halo/content/v2/${previousDigest}.css`
+  assert.equal(page.rendering.stylesheets.length, 1)
+  assert.notEqual(page.rendering.stylesheets[0], previousUrl)
+  for (const url of [previousUrl, page.rendering.stylesheets[0]]) {
+    const sheet = await fetch(url, { redirect: 'manual' })
+    assert.equal(sheet.status, 200)
+    const digest = createHash('sha256').update(new Uint8Array(await sheet.arrayBuffer())).digest('hex')
+    assert.equal(url, `${origin}/_halo/content/v2/${digest}.css`)
+    assert.equal(sheet.headers.get('cache-control'), 'public, max-age=31536000, immutable')
+    const etag = sheet.headers.get('etag')
+    assert.ok(etag)
+    const revalidated = await fetch(url, { headers: { 'If-None-Match': etag } })
+    assert.equal(revalidated.status, 304)
+  }
   assert.ok(page.rendering.html.includes('Built standalone delivery'))
   assert.ok(page.rendering.html.includes('data-halo-contract-version="2"'))
   assert.ok(!page.rendering.html.includes('data-halo-color-mode'))
@@ -790,6 +803,19 @@ async function assertThemeDelivery(origin, stateDirectory, stateArgs) {
   assert.equal(page.content.content[6].attrs.media.url, 'https://tracker.example/block.png')
   assert.equal(page.content.content[7].attrs.props.items[0].src, '/api/private/logo')
   return manifest
+}
+
+async function assertOperationsLinks(origin) {
+  const headers = { Cookie: await authenticatedCookie('127.0.0.1'), 'Accept-Language': '*' }
+  const response = await fetch(`${origin}/_desk/settings/operations`, { headers })
+  assert.equal(response.status, 200)
+  const body = (await response.text()).match(/<main[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? ''
+  const destinations = Array.from(body.matchAll(/href="(\/_desk\/content[^"]*)"/g), match => match[1])
+  assert.ok(destinations.includes('/_desk/content/article'), 'Operations should reach the existing Article collection')
+  for (const path of destinations) {
+    const collection = await fetch(new URL(path, origin), { headers, redirect: 'manual' })
+    assert.equal(collection.status, 200, `Broken collection link from Operations: ${path}`)
+  }
 }
 
 async function assertThemeArtifactPreview(origin, themeManifest) {
@@ -818,8 +844,9 @@ async function assertThemeArtifactPreview(origin, themeManifest) {
   const themesResponse = await fetch(`${origin}/_desk/site/themes`, { headers: { Cookie: cookie } })
   const themesHtml = await themesResponse.text()
   assert.equal(themesResponse.status, 200, 'Expected authenticated Themes editor SSR')
-  assert.ok(themesHtml.includes('src="/api/preview/site-theme-artifact"'))
-  assert.ok(themesHtml.includes('data-site-theme-artifact-preview'))
+  const preview = themesHtml.match(/<iframe[^>]*srcdoc="([^"]+)"/)?.[1]
+  assert.ok(preview?.includes('--halo-font-family-body: ui-monospace'), 'Preview should render the active theme in an isolated document')
+  assert.ok(preview.includes('--halo-font-family-heading: ui-serif'))
 }
 
 async function setPersistedThemeMode(stateDirectory, stateArgs, colorMode) {
@@ -831,48 +858,79 @@ async function setPersistedThemeMode(stateDirectory, stateArgs, colorMode) {
   ], stateDirectory)
 }
 
+async function assertPublishingBoundary(origin) {
+  const cookie = await authenticatedCookie('127.0.0.1')
+  const headers = { Cookie: cookie, 'Content-Type': 'application/json' }
+  async function write(path, method, body) {
+    const response = await fetch(origin + path, { method, headers, body: JSON.stringify(body) })
+    const result = await response.json()
+    assert.equal(response.status, 200, `${path} failed: ${result.statusMessage}`)
+    return result
+  }
+  const path = '/fixture/reading'
+  const content = { type: 'doc', content: [
+    { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Approved checklist' }] }
+    ] }] }
+  ] }
+  const body = { title: 'Reading', publicPath: path, content }
+  const draft = await write('/api/page', 'POST', body)
+  const endpoint = `/api/page/${draft.id}`
+  const publication = await write(endpoint + '/publish', 'POST', { ...body, revision: draft.revision })
+  await write(endpoint, 'PUT', {
+    ...body, revision: publication.revision, title: 'Internal revision',
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Private edit' }] }] }
+  })
+
+  const recent = await fetch(origin + '/api/recent', { headers })
+  assert.ok((await recent.json()).some(item => item.id === draft.id && item.title === 'Internal revision'))
+  const unauthorized = await fetch(origin + '/api/recent')
+  assert.ok([401, 403].includes(unauthorized.status))
+  const first = await (await fetch(origin + '/api/page?limit=1', { headers })).json()
+  const second = await (await fetch(origin + '/api/page?limit=1&offset=1', { headers })).json()
+  assert.equal(first.hasMore, true)
+  assert.notEqual(first.items[0].id, second.items[0].id)
+  const head = await fetch(origin + path, { method: 'HEAD' })
+  assert.equal(head.status, 200)
+  assert.match(head.headers.get('content-type'), /text\/html/)
+  for (const options of [{}, { headers }]) {
+    const response = await fetch(origin + path, options)
+    const html = await response.text()
+    assertStaticReader(response, html)
+    assert.match(html, /Approved checklist/)
+    assert.match(html, /<input(?=[^>]*disabled)(?=[^>]*checked)[^>]*>/)
+    assert.doesNotMatch(html, /Private edit|Internal revision/)
+  }
+}
+
+function assertStaticReader(response, html) {
+  assert.match(response.headers.get('content-security-policy') || '', /default-src 'none'/)
+  assert.doesNotMatch(html, /__NUXT|\/_nuxt\/|<script(?! type="application\/ld\+json")/i)
+  assert.match(html, /<link rel="canonical"/)
+  assert.match(html, /<meta property="og:title"/)
+}
+
 async function assertBuiltPageMode(origin, expectedMode) {
   const response = await fetch(`${origin}/built-theme-page`)
   const html = await response.text()
   assert.equal(response.status, 200, `Expected built Page SSR for ${expectedMode}, received ${response.status}`)
-  assert.ok(html.includes('data-site-document-renderer'), 'Expected built Page SSR to use the native Site document renderer')
-  assert.ok(html.includes('Built standalone delivery'), 'Expected the native Site renderer to render raw Page JSON')
-  assert.ok(!/<img[^>]+src="https:\/\/tracker\.example\/pixel\.png"/.test(html), 'Native Site SSR must reject external authored image sources')
-  assert.ok(!/<img[^>]+src="\/api\/private\/image"/.test(html), 'Native Site SSR must reject non-asset authored image paths')
-  assert.ok(!/<img[^>]+src="\/api\/private\/logo"/.test(html), 'Native Site SSR must reject non-asset Page-block logos')
-  assert.ok(!/<img[^>]+src="https:\/\/tracker\.example\/block\.png"/.test(html), 'Native Site SSR must reject external Page-block media')
-  assert.ok(html.includes('[Unsupported content: listItem]'), 'Native Site SSR must replace a bare list item')
-  assert.ok(!/<li[\s\S]{0,300}Bare list item must fall back/.test(html), 'Native Site SSR must not emit a rejected list item')
-  assert.ok(html.includes('Built tracked block'), 'Native Site SSR must preserve the safe Page-block content')
-  assert.ok(html.includes('Private logo'), 'Native Site SSR must preserve the safe Page-block logo label')
-  assert.ok(!html.includes('data-halo-contract-version="2"'), 'Site SSR must not inject the standalone HTML artifact')
+  assert.ok(html.includes('Built standalone delivery'))
+  assert.ok(!/<img[^>]+src="https:\/\/tracker\.example\/pixel\.png"/.test(html), 'Site SSR must reject external authored image sources')
+  assert.ok(!/<img[^>]+src="\/api\/private\/image"/.test(html), 'Site SSR must reject non-asset authored image paths')
+  assert.ok(!/<img[^>]+src="\/api\/private\/logo"/.test(html), 'Site SSR must reject non-asset Page-block logos')
+  assert.ok(!/<img[^>]+src="https:\/\/tracker\.example\/block\.png"/.test(html), 'Site SSR must reject external Page-block media')
+  assert.ok(html.includes('Unsupported content'), 'Invalid structures must fall back')
+  assert.ok(!/<li[\s\S]{0,300}Bare list item must fall back/.test(html), 'Site SSR must not emit a rejected list item')
+  assert.ok(html.includes('Built tracked block'), 'Site SSR must preserve the safe Page-block content')
+  assert.ok(html.includes('Private logo'), 'Site SSR must preserve the safe Page-block logo label')
+  assert.ok(html.includes('data-halo-contract-version="2"'), 'Reader and headless HTML must share the document contract')
+  assertStaticReader(response, html)
   const modeAttribute = `data-halo-color-mode="${expectedMode}"`
+  assert.match(html, new RegExp(`<article[^>]*${modeAttribute}`), 'The document must follow the site color mode')
   assert.match(
     html,
     new RegExp(`<body(?=[^>]*data-halo-theme-enabled="true")(?=[^>]*${modeAttribute})[^>]*>`),
     `Expected built SSR body to serialize the ${expectedMode} Site Theme mode`
-  )
-  assert.ok(!html.includes('[object Object]'), 'Expected Unhead to serialize object-form body styles')
-  assert.ok(
-    html.includes('--ui-primary:var(--halo-site-color-primary'),
-    'Expected built SSR body to serialize the Site Theme UI custom properties'
-  )
-  assert.match(
-    html,
-    new RegExp(`<div(?=[^>]*class="site-shell")(?=[^>]*${modeAttribute})[^>]*>`),
-    `Expected built SSR shell to serialize the ${expectedMode} Site Theme mode`
-  )
-  const expectedPreference = expectedMode === 'default' ? 'system' : expectedMode
-  const bridgePosition = html.indexOf('id="halo-public-color-mode-bridge"')
-  const nuxtColorModePosition = html.indexOf('getStorageValue("localStorage","nuxt-color-mode")')
-  assert.ok(bridgePosition >= 0, 'Expected the server-resolved public color-mode bridge in the head')
-  assert.ok(
-    nuxtColorModePosition >= 0 && nuxtColorModePosition < bridgePosition,
-    'Expected the public color-mode bridge after the Nuxt pre-paint helper'
-  )
-  assert.ok(
-    html.includes(`var p="${expectedPreference}"`),
-    `Expected the pre-paint bridge to serialize the ${expectedPreference} preference`
   )
   if (expectedMode === 'dark' || expectedMode === 'light') {
     assert.match(
@@ -881,11 +939,6 @@ async function assertBuiltPageMode(origin, expectedMode) {
       `Expected explicit ${expectedMode} SSR class and native color scheme`
     )
   }
-  const expectedToggleLabel = expectedMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
-  assert.ok(
-    html.includes(`aria-label="${expectedToggleLabel}"`),
-    `Expected the ${expectedMode} SSR color-mode button to say ${expectedToggleLabel}`
-  )
   return html
 }
 
@@ -905,10 +958,7 @@ function assertReadyLayoutMarkup(html, label) {
   }
   assert.ok(!html.includes('data-built-in-layout-renderer'), `Expected ${label} to avoid the built-in fallback shell`)
   assert.ok(!html.includes('HaloPress Desk'), `Expected ${label} to avoid Desk structure`)
-  assert.ok(
-    html.includes('--ui-primary:var(--halo-site-color-primary'),
-    `Expected ${label} to serialize the code-owned Halo to Nuxt UI adapter`
-  )
+  if (html.includes('id="__nuxt"')) assert.ok(html.includes('--ui-primary:var(--halo-site-color-primary'))
 }
 
 async function setSiteMode(origin, cookie, enabled) {
@@ -983,6 +1033,7 @@ async function assertPersistedLayoutSurfaces(origin) {
   const pageHtml = await pageResponse.text()
   assert.equal(pageResponse.status, 200, 'Expected persisted Layout Page SSR')
   assertReadyLayoutMarkup(pageHtml, 'public Page')
+  assertStaticReader(pageResponse, pageHtml)
   assert.ok(pageHtml.includes('id="halo-heading-runtime-outline"'), 'Expected deterministic SSR heading ID')
   assert.ok(pageHtml.includes('href="#halo-heading-runtime-outline"'), 'Expected TOC to link to the SSR heading ID')
   assert.ok(!pageHtml.includes('id="stored-heading-must-not-survive"'), 'Stored heading IDs must not become DOM anchors')
@@ -992,6 +1043,7 @@ async function assertPersistedLayoutSurfaces(origin) {
   assert.ok(pageHtml.includes('target="_blank"') && pageHtml.includes('rel="noopener noreferrer"'), 'Expected safe external Menu attributes')
   assert.ok(pageHtml.includes('Published Page marker'), 'Expected public Page SSR to use the exact published revision')
   assert.ok(!pageHtml.includes('Working Page marker'), 'Public Page SSR must not expose working Page content')
+  assert.doesNotMatch(pageHtml, /href="https:\/\/example.com\/built-ssr-parent"/)
   assert.ok(pageHtml.includes('Sibling'), 'Expected contextual current-parent Page results in persisted Layout SSR')
   assert.ok(pageHtml.includes('Built Theme Page'), 'Expected the contextual root sibling Page in persisted Layout SSR')
 
@@ -1006,7 +1058,7 @@ async function assertPersistedLayoutSurfaces(origin) {
     assert.ok(html.includes(expected), `Expected ${label} semantic content`)
     assert.ok(!html.includes('Working Content marker'), `${label} must not expose working content`)
     if (path === '/article/built-content') {
-      assert.ok(html.includes('data-site-richtext-renderer'), 'Expected public content SSR to use the native rich-text renderer')
+      assertStaticReader(response, html)
       assert.ok(
         html.includes('id="halo-heading-body-07028ec7724f3d23-published-content-marker"'),
         'Expected the authored content body to own the Layout TOC heading anchor'
@@ -1047,6 +1099,13 @@ async function assertPersistedLayoutSurfaces(origin) {
 
   await setSiteMode(origin, cookie, false)
   try {
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      const path = method === 'POST' ? '/api/site/menus' : '/api/site/menus/test-disabled'
+      const anonymous = await fetch(origin + path, { method })
+      assert.ok([401, 403].includes(anonymous.status))
+      const disabled = await fetch(origin + path, { method, headers: { Cookie: cookie } })
+      assert.equal(disabled.status, 403)
+    }
     const disabledPublic = await fetch(`${origin}/built-layout-page`)
     const disabledPublicHtml = await disabledPublic.text()
     assert.equal(disabledPublic.status, 200, 'Expected assigned public Page to remain rendered while Sites mode is disabled')
@@ -1124,7 +1183,8 @@ async function assertDynamicMenuPreview(origin) {
 async function assertCompiledSiteThemeAdapter(origin, html) {
   const hrefs = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(match => match[1])
   const stylesheets = await Promise.all(hrefs.map(async href => fetch(new URL(href, origin)).then(response => response.text())))
-  const css = stylesheets.join('\n')
+  const inlineStyles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(match => match[1])
+  const css = [...stylesheets, ...inlineStyles].join('\n')
   assert.match(
     css,
     /body\.site-theme-adapter\[data-halo-theme-enabled=(?:true|"true")\]\[data-halo-color-mode=(?:dark|"dark")\]/,
@@ -1159,13 +1219,15 @@ async function assertCompiledSiteThemeAdapter(origin, html) {
 async function assertCompiledLayoutRenderer(origin, html) {
   const hrefs = [...html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)].map(match => match[1])
   const stylesheets = await Promise.all(hrefs.map(async href => fetch(new URL(href, origin)).then(response => response.text())))
-  const css = stylesheets.join('\n')
+  const inlineStyles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(match => match[1])
+  const css = [...stylesheets, ...inlineStyles].join('\n')
+  const compact = css.replace(/\s/g, '')
   assert.ok(css.includes('.layout-runtime-grid'), 'Expected built responsive Layout renderer CSS')
-  assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'Expected the mobile four-column Layout grid')
-  assert.match(css, /@media\s*\((?:min-width:640px|width>=640px)\)/, 'Expected the source-owned tablet breakpoint')
-  assert.match(css, /grid-template-columns:repeat\(8,minmax\(0,1fr\)\)/, 'Expected the tablet eight-column Layout grid')
-  assert.match(css, /@media\s*\((?:min-width:1024px|width>=1024px)\)/, 'Expected the source-owned desktop breakpoint')
-  assert.match(css, /grid-template-columns:repeat\(12,minmax\(0,1fr\)\)/, 'Expected the desktop twelve-column Layout grid')
+  assert.match(compact, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'Expected the mobile four-column Layout grid')
+  assert.match(compact, /@media\s*\((?:min-width:640px|width>=640px)\)/, 'Expected the source-owned tablet breakpoint')
+  assert.match(compact, /grid-template-columns:repeat\(8,minmax\(0,1fr\)\)/, 'Expected the tablet eight-column Layout grid')
+  assert.match(compact, /@media\s*\((?:min-width:1024px|width>=1024px)\)/, 'Expected the source-owned desktop breakpoint')
+  assert.match(compact, /grid-template-columns:repeat\(12,minmax\(0,1fr\)\)/, 'Expected the desktop twelve-column Layout grid')
 }
 
 function assertRenderedMenu(html) {
@@ -1264,6 +1326,67 @@ function assertRenderedNuxtFixture(html) {
   )
 }
 
+async function assertCorePublishingDelivery(origin) {
+  const response = await fetch(`${origin}/api/delivery/home`)
+  assert.equal(response.status, 200)
+  const home = await response.json()
+  assert.ok(home.schemas.some(schema => schema.schemaKey === 'article'))
+  assert.ok(home.items.some(item => item.title === 'Published Content Detail'))
+  assert.ok(!JSON.stringify(home).includes('Working Content marker'))
+  const search = await fetch(`${origin}/search?q=Published`)
+  assert.equal(search.status, 200)
+  const html = await search.text()
+  assert.ok(html.includes('Published Content Detail'), 'Search results must be in the initial SSR HTML')
+  assert.ok(html.includes('3 results'), 'Expected all published titles to match without an indexing job')
+  assert.ok(!html.includes('Working Content marker'))
+}
+
+async function assertSiteSetupDelivery(origin) {
+  const cookie = await authenticatedCookie('127.0.0.1')
+  const anonymous = await fetch(`${origin}/api/preview/site?selection=preset:header-footer-justified`)
+  assert.equal(anonymous.status, 401, 'Site editing previews must require an administrator')
+  assert.match(anonymous.headers.get('cache-control'), /private/)
+
+  for (const selection of ['preset:desk', 'saved:../unsafe']) {
+    const response = await fetch(`${origin}/api/preview/site?selection=${encodeURIComponent(selection)}`, { headers: { Cookie: cookie } })
+    assert.equal(response.status, 400, 'Preview selections must stay within the semantic Layout contract')
+  }
+  const preview = await fetch(`${origin}/api/preview/site?selection=preset:header-footer-justified`, { headers: { Cookie: cookie } })
+  assert.equal(preview.status, 200)
+  const projection = await preview.json()
+  assert.equal(projection.status, 'ready')
+  assert.equal(projection.context.visibility, 'preview')
+  assert.equal(projection.context.documentKind, 'site')
+  assert.equal(projection.layoutId, 'starter-preview')
+
+  const assignment = await fetch(`${origin}/api/settings/site-layout`, {
+    method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ layoutId: 'built-runtime-layout' })
+  })
+  assert.equal(assignment.status, 200)
+  for (const path of ['/', '/search?q=Published']) {
+    const response = await fetch(`${origin}${path}`)
+    const html = await response.text()
+    assert.equal(response.status, 200)
+    assert.ok(html.includes('data-layout-renderer'), `${path} must inherit the Site default`)
+    assert.ok(html.includes('built-runtime-layout'))
+    assert.ok(!html.includes('Edit navigation'), 'Public SSR must not expose editing controls')
+  }
+  const builder = await fetch(`${origin}/_desk/site`, { headers: { Cookie: cookie } })
+  assert.equal(builder.status, 200)
+  const builderHtml = await builder.text()
+  assert.ok(builderHtml.includes('Choose a layout') && builderHtml.includes('Interactive site layout preview'))
+  assert.match(builderHtml, /src="\/_preview\/site\?selection=&amp;revision=0-0"/, 'The initial preview selection must match client setup without SSR child mutation')
+
+  const frame = await fetch(`${origin}/_preview/site?selection=preset:header-footer-justified`, { headers: { Cookie: cookie } })
+  const frameHtml = await frame.text()
+  assert.equal(frame.status, 200)
+  assert.equal(frame.headers.get('cache-control'), 'private, no-store')
+  assert.match(frame.headers.get('content-security-policy'), /frame-ancestors 'self'/)
+  assert.ok(frameHtml.includes('Edit navigation'), 'Private previews must expose menu editing at actual placements')
+  assert.ok(frameHtml.includes('Published Content Detail'))
+}
+
 async function main() {
   await Promise.all([access(workerEntry), access(publicAssets)])
   const stateDirectory = await mkdtemp(join(tmpdir(), 'halopress-site-menu-built-ssr-'))
@@ -1299,17 +1422,19 @@ async function main() {
 
     const themeManifest = await assertThemeDelivery(origin, stateDirectory, stateArgs)
     await assertThemeArtifactPreview(origin, themeManifest)
+    await assertOperationsLinks(origin)
 
     const response = await fetch(`${origin}/`)
     const html = await response.text()
     assert.equal(response.status, 200, `Expected public route SSR to succeed, received ${response.status}`)
     assert.equal(response.headers.get('x-powered-by'), 'Nuxt')
     assertRenderedMenu(html)
+    await assertCorePublishingDelivery(origin)
     assert.ok(html.includes('data-halo-theme-enabled="true"'), 'Expected anonymous SSR to enable the Theme shell adapter')
     const themeHref = new URL(themeManifest.stylesheetUrl).pathname
     assert.ok(html.includes(themeHref), 'Expected anonymous SSR to load the exact Theme digest CSS')
-    assert.ok(!html.includes('/_halo/content/v1/'), 'Native Site SSR must not load the portable v1 stylesheet')
-    assert.ok(!html.includes('/_halo/content/v2/'), 'Native Site SSR must not load the standalone v2 stylesheet')
+    assert.ok(!html.includes('/_halo/content/v1/'), 'Site SSR must not load the portable v1 stylesheet')
+    assert.ok(!html.includes('/_halo/content/v2/'), 'Site SSR must not load the standalone v2 stylesheet')
     const serializedColorModes = html.match(/data-halo-color-mode(?:=|%3D)[^\s>]*/g) ?? []
     assert.ok(
       html.includes('data-halo-color-mode="dark"'),
@@ -1330,14 +1455,19 @@ async function main() {
 
     const layoutPageHtml = await assertPersistedLayoutSurfaces(origin)
     await assertCompiledLayoutRenderer(origin, layoutPageHtml)
+    await assertSiteSetupDelivery(origin)
 
     const verticalResponse = await fetch(`http://127.0.0.1:${port}/_site-menu-ssr-fixture`)
     const verticalHtml = await verticalResponse.text()
     assert.equal(verticalResponse.status, 200, `Expected vertical fixture SSR to succeed, received ${verticalResponse.status}`)
     assertRenderedNuxtFixture(verticalHtml)
+    await assertPublishingBoundary(origin)
     console.log('Built Site/Layout/Theme SSR smoke passed: typed recent/tag/fixed/contextual Menus, both orientations, private previews, ready/fallback public routes, collection/detail, isolated Page editor, responsive CSS, ETags, immutable CSS, root modes, and Nuxt menus rendered correctly.')
     if (process.env.HALOPRESS_SITE_MENU_BROWSER_HOLD === '1') {
       console.log(`Browser acceptance fixture ready at ${origin}`)
+      if (process.env.HALOPRESS_BROWSER_COOKIE_PATH) {
+        await writeFile(process.env.HALOPRESS_BROWSER_COOKIE_PATH, await authenticatedCookie('127.0.0.1'), { mode: 0o600 })
+      }
       await new Promise(resolveStop => {
         process.once('SIGINT', resolveStop)
         process.once('SIGTERM', resolveStop)

@@ -69,7 +69,6 @@ async function submit() {
         <div class="space-y-1">
           <AppLogo class="mb-4 h-8 w-auto" />
           <h1 class="text-xl font-semibold text-highlighted">Create an account</h1>
-          <p class="text-sm text-muted">Join this HaloPress site as a public member.</p>
         </div>
       </template>
 

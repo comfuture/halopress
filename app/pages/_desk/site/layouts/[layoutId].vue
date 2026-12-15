@@ -607,7 +607,6 @@ async function removeLayout() {
   <SiteAdminSection
     section="layouts"
     title="Edit Layout"
-    description="Arrange semantic public elements in validated regions and inspect typed properties."
   >
     <UButton to="/_desk/site/layouts" icon="i-lucide-arrow-left" color="neutral" variant="ghost">
       Back to Layouts
@@ -646,7 +645,7 @@ async function removeLayout() {
         variant="subtle"
         icon="i-lucide-shield-alert"
       />
-      <div class="rounded-lg border border-default p-4">
+      <div class="border-b border-default pb-4">
         <h2 class="font-semibold text-highlighted">{{ repairResource.name }}</h2>
         <p class="mt-1 text-sm text-muted">Revision {{ repairResource.revision }} · {{ repairResource.repair.issues.length }} validation issues</p>
         <p class="mt-1 break-all text-xs text-dimmed">Stable ID: {{ repairResource.id }}</p>
@@ -675,7 +674,7 @@ async function removeLayout() {
     </section>
 
     <section v-else-if="document && currentResourceReady" class="space-y-4" :data-layout-editor-id="workingId">
-      <div class="sticky top-2 z-30 rounded-lg border border-default bg-default/95 p-3 shadow-sm backdrop-blur" data-layout-command-bar>
+      <div class="sticky top-0 z-30 border-b border-default bg-default/95 py-2 backdrop-blur" data-layout-command-bar>
         <div class="flex flex-wrap items-end gap-3">
           <UFormField label="Layout name" required class="min-w-56 flex-1">
             <UInput v-model="workingName" maxlength="80" class="w-full" data-layout-name-input />
@@ -718,7 +717,6 @@ async function removeLayout() {
         <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
           <UBadge color="neutral" variant="soft">Revision {{ workingRevision }}</UBadge>
           <span :class="isDirty ? 'text-warning' : 'text-muted'">{{ isDirty ? 'Unsaved changes' : 'All changes saved' }}</span>
-          <span class="break-all">Stable ID: {{ workingId }}</span>
           <span v-if="workingUsage.length">Used by {{ workingUsage.map(item => item.label).join(', ') }}</span>
         </div>
       </div>
@@ -760,7 +758,7 @@ async function removeLayout() {
         </template>
       </UAlert>
 
-      <div class="flex min-h-[42rem] flex-col overflow-hidden rounded-lg border border-default bg-muted/30" data-layout-editor-workspace>
+      <div class="flex min-h-[42rem] flex-col overflow-hidden border-t border-default bg-muted/30" data-layout-editor-workspace>
         <UDashboardToolbar>
           <template #left>
             <UButton
@@ -873,7 +871,6 @@ async function removeLayout() {
       v-if="pickerWide && pickerDescriptor && document"
       :open="elementPickerOpen"
       :title="`Add ${pickerDescriptor.label}`"
-      description="Choose the validated target and any required resource reference."
       :ui="{ content: 'max-w-2xl', footer: 'justify-end' }"
       data-layout-element-modal
       @update:open="handleElementPickerOpenChange"
@@ -905,7 +902,6 @@ async function removeLayout() {
       v-else-if="pickerDescriptor && document"
       :open="elementPickerOpen"
       :title="`Add ${pickerDescriptor.label}`"
-      description="Choose the validated target and any required resource reference."
       side="right"
       :ui="{ content: 'w-full max-w-none', footer: 'justify-end' }"
       data-layout-element-slideover

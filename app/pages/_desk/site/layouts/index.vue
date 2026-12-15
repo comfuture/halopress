@@ -131,11 +131,10 @@ function handleCreateAfterLeave() {
   <SiteAdminSection
     section="layouts"
     title="Layouts"
-    description="Build validated public Layout resources without exposing runtime or Nuxt application details."
   >
     <UDashboardToolbar :ui="{ right: 'ml-auto' }" data-layout-list-toolbar>
       <template #left>
-        <p class="text-sm text-muted">{{ data?.items.length ?? 0 }} saved {{ data?.items.length === 1 ? 'Layout' : 'Layouts' }}</p>
+        <UButton to="/_desk/site" icon="i-lucide-arrow-left" color="neutral" variant="ghost">Site</UButton>
       </template>
       <template #right>
         <UButton
@@ -153,7 +152,6 @@ function handleCreateAfterLeave() {
       v-if="wideCreateOverlay"
       :open="createOpen"
       title="New layout"
-      description="Name the Layout and choose one of the eight validated presets."
       :dismissible="!creating"
       :close="creating ? false : true"
       :ui="{ content: 'max-w-3xl', footer: 'justify-end' }"
@@ -189,7 +187,6 @@ function handleCreateAfterLeave() {
       v-else
       :open="createOpen"
       title="New layout"
-      description="Name the Layout and choose one of the eight validated presets."
       side="right"
       :dismissible="!creating"
       :close="creating ? false : true"
@@ -252,7 +249,7 @@ function handleCreateAfterLeave() {
       <li
         v-for="layout in data.items"
         :key="layout.id"
-        class="rounded-lg border border-default bg-default p-4"
+        class="border-b border-default py-3"
         :data-layout-row="layout.id"
       >
         <div class="flex flex-wrap items-center justify-between gap-4">

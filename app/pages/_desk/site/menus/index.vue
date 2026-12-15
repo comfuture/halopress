@@ -173,12 +173,11 @@ async function removeMenu(resource: SiteMenuAdminResource) {
   <SiteAdminSection
     section="menus"
     title="Menus"
-    description="Manage named navigation sets, then open one to arrange and edit its links."
   >
     <div class="space-y-6">
       <UDashboardToolbar :ui="{ right: 'ml-auto' }" data-menu-list-toolbar>
         <template #left>
-          <p class="text-sm text-muted">{{ data?.items.length ?? 0 }} saved {{ data?.items.length === 1 ? 'menu' : 'menus' }}</p>
+          <UButton to="/_desk/site" icon="i-lucide-arrow-left" color="neutral" variant="ghost">Site</UButton>
         </template>
         <template #right>
           <UButton
@@ -196,7 +195,6 @@ async function removeMenu(resource: SiteMenuAdminResource) {
         v-if="wideCreateOverlay"
         :open="createOpen"
         title="Add menu set"
-        description="Create a named menu set that Site layouts can reference by its stable ID."
         :dismissible="!creating"
         :close="creating ? false : true"
         :ui="{ footer: 'justify-end' }"
@@ -230,7 +228,6 @@ async function removeMenu(resource: SiteMenuAdminResource) {
         v-else
         :open="createOpen"
         title="Add menu set"
-        description="Create a named menu set that Site layouts can reference by its stable ID."
         side="right"
         :dismissible="!creating"
         :close="creating ? false : true"
@@ -300,11 +297,11 @@ async function removeMenu(resource: SiteMenuAdminResource) {
             icon="i-lucide-info"
           />
 
-          <ul v-else class="grid gap-3" aria-label="Menu sets">
+          <ul v-else class="divide-y divide-default" aria-label="Menu sets">
             <li
               v-for="menu in data.items"
               :key="menu.id"
-              class="rounded-lg border border-default bg-default p-4"
+              class="border-b border-default py-3"
               :data-menu-set-row="menu.id"
             >
               <div class="flex flex-wrap items-center justify-between gap-3">
@@ -323,7 +320,7 @@ async function removeMenu(resource: SiteMenuAdminResource) {
                     · {{ menu.document.items.reduce((count, item) => count + (isSiteMenuStaticItem(item) ? item.children.length : 0), 0) }} child items
                     · {{ countSiteMenuDynamicSources(menu.document.items) }} dynamic sources
                   </p>
-                  <p class="break-all text-xs text-dimmed">Stable ID: {{ menu.id }}</p>
+                  <details class="text-xs text-dimmed"><summary class="cursor-pointer">Technical details</summary><p class="mt-1 break-all">Stable ID: {{ menu.id }}</p></details>
                 </div>
 
                 <div class="flex items-center gap-2">

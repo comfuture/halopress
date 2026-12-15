@@ -5,7 +5,12 @@ import { buildSiteAdminNavigation } from '~~/shared/site-admin-sections'
 import { buildDeskNavigationGroups } from '~/utils/desk-navigation'
 
 const route = useRoute()
-useDeskColorMode()
+const { preference } = useDeskColorMode()
+const modes = [
+  { label: 'System', value: 'system', icon: 'i-lucide-monitor' },
+  { label: 'Light', value: 'light', icon: 'i-lucide-sun' },
+  { label: 'Dark', value: 'dark', icon: 'i-lucide-moon' }
+]
 useHaloPressBrandHead()
 useHead({
   titleTemplate: title => title ? `${title} · HaloPress Desk` : 'HaloPress Desk'
@@ -13,23 +18,14 @@ useHead({
 
 const { data, signOut } = useAuth()
 const { enabled: siteModeEnabled } = useSiteMode()
-const { data: schemaList } = await useFetch<{ items: any[] }>('/api/schema/list')
+const { collections, pending, error, refresh } = useDeskCollections()
 const openNavItems = ref<string[]>(['content'])
 
-function setNavigationOpen(value: string, open: boolean) {
-  const next = new Set(openNavItems.value)
-  if (open) next.add(value)
-  else next.delete(value)
-  openNavItems.value = [...next]
-}
-
-watch(siteModeEnabled, enabled => {
-  const siteRoute = route.path === '/_desk/site' || route.path.startsWith('/_desk/site/')
-  setNavigationOpen('site', enabled || siteRoute)
-}, { immediate: true })
-watch(() => route.path, path => {
-  if (path === '/_desk/site' || path.startsWith('/_desk/site/')) setNavigationOpen('site', true)
-  if (path === '/_desk/settings' || path.startsWith('/_desk/settings/')) setNavigationOpen('settings', true)
+watch(() => route.path, (path) => {
+  const section = path.split('/')[2]
+  if (section && ['site', 'content'].includes(section) && !openNavItems.value.includes(section)) {
+    openNavItems.value = [...openNavItems.value, section]
+  }
 }, { immediate: true })
 
 const activeContentBase = computed(() => {
@@ -47,8 +43,9 @@ const isAssetsRoute = computed(() => route.path === '/_desk/assets' || route.pat
 const isPagesRoute = computed(() => route.path === '/_desk/pages' || route.path.startsWith('/_desk/pages/'))
 
 const contentChildren = computed(() => {
-  const items = schemaList.value?.items ?? []
-  return items.map((s: any) => ({
+  if (pending.value) return [{ label: 'Loading…', disabled: true }]
+  if (error.value) return [{ label: 'Retry collections', onSelect: () => refresh() }]
+  return collections.value.map(s => ({
     label: s.title ?? s.schemaKey,
     to: `/_desk/content/${s.schemaKey}`,
     icon: 'i-lucide-file-text',
@@ -80,7 +77,7 @@ async function logout() {
 
 <template>
   <UDashboardGroup>
-    <UDashboardSidebar class="min-h-dvh" resizable collapsible :min-size="12" :max-size="25" :default-size="15">
+    <UDashboardSidebar class="min-h-dvh bg-muted/40" resizable collapsible :min-size="12" :max-size="25" :default-size="15">
       <template #header="{ collapsed }">
         <div class="flex items-center justify-between gap-2">
           <NuxtLink to="/_desk" aria-label="HaloPress Desk">
@@ -99,23 +96,36 @@ async function logout() {
           :collapsed="collapsed"
           :tooltip="collapsed"
           :popover="collapsed"
-          :ui="{ linkLabel: collapsed ? '!block sr-only' : undefined }"
+          :ui="{ childList: 'ms-2', linkLabel: collapsed ? '!block sr-only' : undefined }"
         />
       </template>
 
-      <template #footer>
-        <div class="flex items-center justify-between gap-2">
-          <ClientOnly>
-            <span class="text-xs text-muted truncate">{{ data?.user?.email || 'Guest' }}</span>
-            <template #fallback>
-              <span class="text-xs text-muted truncate">Guest</span>
-            </template>
-          </ClientOnly>
-          <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" @click="logout" />
-        </div>
+      <template #footer="{ collapsed }">
+        <UPopover :content="{ side: 'top', align: 'start' }">
+          <UButton
+            aria-label="Account menu" icon="i-lucide-circle-user-round" color="neutral" variant="ghost"
+            :trailing-icon="collapsed ? undefined : 'i-lucide-chevrons-up-down'"
+            class="w-full min-w-0" :class="{ 'justify-center': collapsed }"
+          >
+            <span v-if="!collapsed" class="flex-1 truncate text-left text-xs">
+              <ClientOnly>{{ data?.user?.email }}</ClientOnly>
+            </span>
+          </UButton>
+          <template #content>
+            <div class="w-72 max-w-[90vw] space-y-3 p-3">
+              <p class="truncate text-sm font-medium">{{ data?.user?.email }}</p>
+              <UFormField label="Desk color mode" size="sm">
+                <UTabs v-model="preference" :items="modes" :content="false" size="sm" aria-label="Desk color mode" />
+              </UFormField>
+              <div class="border-t border-default pt-2">
+                <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" class="w-full" @click="logout">Sign out</UButton>
+              </div>
+            </div>
+          </template>
+        </UPopover>
       </template>
     </UDashboardSidebar>
 
-    <NuxtPage />
+    <slot />
   </UDashboardGroup>
 </template>

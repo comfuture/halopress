@@ -27,10 +27,9 @@ defineProps<{
           Edit {{ siteMenuAuthoredItemLabel(model) || 'menu item' }}
         </h3>
         <UBadge color="neutral" variant="soft">
-          {{ isSiteMenuDynamicItem(model) ? 'Dynamic source' : isParent ? 'Top-level link' : 'Child link' }}
+          {{ isSiteMenuDynamicItem(model) ? 'Advanced · automatic links' : isParent ? 'Top-level link' : 'Child link' }}
         </UBadge>
       </div>
-      <p class="text-xs text-muted">Stable item ID: {{ model.id }}</p>
     </div>
 
     <UAlert

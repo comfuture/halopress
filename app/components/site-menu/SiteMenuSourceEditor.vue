@@ -51,12 +51,12 @@ const labelItems = computed(() => [
   ...labelFields.value.map(field => ({ label: field.label, value: `field:${field.fieldId}` }))
 ])
 const directionItems = [
-  { label: 'Descending', value: 'desc' },
-  { label: 'Ascending', value: 'asc' }
+  { label: 'Newest / highest first', value: 'desc' },
+  { label: 'Oldest / lowest first', value: 'asc' }
 ]
 const pageScopeItems = [
-  { label: 'Fixed path prefix', value: 'fixed' },
-  { label: 'Current Page parent', value: 'currentParent' }
+  { label: 'A section I choose', value: 'fixed' },
+  { label: 'The page being read and its siblings', value: 'currentParent' }
 ]
 const pageSortItems = [
   { label: 'Published title', value: 'title' },
@@ -280,10 +280,15 @@ const pageSort = computed({
 
 <template>
   <div class="space-y-5" data-menu-source-editor>
+    <details class="text-sm leading-relaxed">
+      <summary class="cursor-pointer font-medium text-muted">How automatic links work</summary>
+      <p class="mt-1 text-muted">{{ model.source.type === 'schemaQuery' ? 'For example, show the five newest news stories. Their titles become links, and the list updates whenever you publish. A collection link instead opens the full collection.' : 'For example, list the pages directly inside /about/. New published pages appear automatically. A single page link always points to one page.' }}</p>
+      <p class="mt-2 text-xs text-muted">Choose a source → set the order and number of links → check the resolved menu preview before saving.</p>
+    </details>
     <UAlert
       v-if="optionsError"
-      title="Source choices are unavailable"
-      description="Static links remain editable. Refresh the page before configuring a dynamic source."
+      title="Collections and pages could not be loaded"
+      description="You can still edit single links. Reload the page before configuring an automatic list."
       color="warning"
       variant="subtle"
       icon="i-lucide-triangle-alert"
@@ -293,8 +298,7 @@ const pageSort = computed({
       <div class="grid min-w-0 gap-3 sm:grid-cols-2">
         <UFormField
           name="source.schemaKey"
-          label="Schema"
-          description="Only active Schemas with anonymous read access are available."
+          label="Collection"
           required
           class="min-w-0 sm:col-span-2"
           :error="errorAt('source.schemaKey')"
@@ -305,7 +309,7 @@ const pageSort = computed({
             value-key="value"
             class="w-full"
             :loading="optionsPending"
-            placeholder="Choose a Schema"
+            placeholder="Choose a collection"
             :autofocus="autofocus"
             :data-menu-item-create-focus="autofocus ? '' : undefined"
             :data-validation-path="`${pathPrefix}.source.schemaKey`"
@@ -333,11 +337,13 @@ const pageSort = computed({
         </UFormField>
       </div>
 
-      <section class="space-y-3 rounded-lg border border-muted p-3" aria-labelledby="menu-source-filters-heading">
+      <details class="space-y-3 border-t border-default pt-3" :open="schemaFilters.length > 0">
+        <summary class="cursor-pointer text-sm font-medium text-muted">Narrow the results (optional)</summary>
+        <section class="space-y-3" aria-labelledby="menu-source-filters-heading">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h4 id="menu-source-filters-heading" class="font-medium text-highlighted">Filters</h4>
-            <p class="text-xs text-muted">Use configured exact fields only. Each field can appear once.</p>
+            <p class="text-xs text-muted">For example, include only stories whose category is News. Leave this empty to include the whole collection.</p>
           </div>
           <UButton
             type="button"
@@ -364,7 +370,7 @@ const pageSort = computed({
         <div
           v-for="(filter, filterIndex) in schemaFilters"
           :key="`${filter.fieldId}:${filterIndex}`"
-          class="space-y-3 rounded-md border border-default p-3"
+          class="space-y-3 border-t border-default pt-3"
           :data-menu-source-filter="filterIndex"
         >
           <div class="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
@@ -481,7 +487,8 @@ const pageSort = computed({
             </UButton>
           </div>
         </div>
-      </section>
+        </section>
+      </details>
     </template>
 
     <template v-else>
@@ -500,8 +507,8 @@ const pageSort = computed({
         <UFormField
           v-if="model.source.scope.type === 'fixed'"
           name="source.scope.prefix"
-          label="Canonical path prefix"
-          description="Returns canonical published Pages that are direct children of this path."
+          label="Section path"
+          description="Use / for top-level pages, or /about/ to list pages directly inside About. Only published pages appear."
           required
           class="min-w-0 sm:col-span-2"
           :error="errorAt('source.scope.prefix')"
@@ -510,8 +517,8 @@ const pageSort = computed({
         </UFormField>
         <UAlert
           v-else
-          title="Uses the current Page parent"
-          description="For /foo/bar this lists direct children of /foo, including the current Page. Root-level Pages use the Site root. Non-Page previews return an empty result."
+          title="Follows the page being read"
+          description="On /guides/start this shows pages inside /guides, including Start. This needs a page to be open; the homepage and collection views show no links. Choose an example page in the preview to check the result."
           class="sm:col-span-2"
           color="info"
           variant="subtle"
@@ -532,13 +539,16 @@ const pageSort = computed({
       </div>
     </template>
 
-    <div class="grid min-w-0 gap-3 sm:grid-cols-2">
-      <UFormField name="source.icon" label="Result icon" description="Optional allowlisted Lucide icon." class="min-w-0" :error="errorAt('source.icon')">
+    <details class="border-t border-default pt-3">
+      <summary class="cursor-pointer text-sm font-medium text-muted">Decorate the links (optional)</summary>
+    <div class="mt-3 grid min-w-0 gap-3 sm:grid-cols-2">
+      <UFormField name="source.icon" label="Link icon" class="min-w-0" :error="errorAt('source.icon')">
         <USelect v-model="sourceIcon" :items="iconItems" value-key="value" class="w-full" :data-validation-path="`${pathPrefix}.source.icon`" />
       </UFormField>
-      <UFormField name="source.badge" label="Result badge" description="Optional bounded text shared by expanded results." class="min-w-0" :error="errorAt('source.badge')">
+      <UFormField name="source.badge" label="Link badge" class="min-w-0" :error="errorAt('source.badge')">
         <UInput v-model="sourceBadge" class="w-full" maxlength="24" placeholder="New" :data-validation-path="`${pathPrefix}.source.badge`" />
       </UFormField>
     </div>
+    </details>
   </div>
 </template>

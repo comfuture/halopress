@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
+@import "../../../server/assets/composition.css";
 
 @theme static {
   --font-sans: 'Public Sans', sans-serif;
@@ -315,3 +316,50 @@ body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-warning) {
 body.site-theme-adapter[data-halo-theme-enabled="true"] :where(.bg-error) {
   --ui-text-inverted: var(--halo-site-color-on-error);
 }
+
+.hp-editor .tableWrapper, .site-document .halo-table { overflow-x: auto; margin-block: 1rem; }
+:is(.hp-editor, .site-document) table { width: 100%; border-collapse: collapse; }
+:is(.hp-editor, .site-document) :is(td, th) { min-width: 5rem; padding: .5rem .75rem; border: 1px solid var(--ui-border-accented); vertical-align: top; text-align: start; }
+:is(.hp-editor, .site-document) th { background: var(--ui-bg-muted); }
+.hp-editor .selectedCell { background: color-mix(in srgb, var(--ui-primary) 14%, transparent); }
+:is(.hp-editor [data-type="taskList"], .site-document .halo-tasks) { list-style: none; padding: 0; }
+:is(.hp-editor [data-type="taskList"], .site-document .halo-tasks) > li { display: flex; align-items: baseline; gap: .6rem; }
+:is(.hp-editor [data-type="taskList"], .site-document .halo-tasks) > li > div { flex: 1; min-width: 0; }
+:is(.hp-editor, .site-document) :is(td, th, [data-type="taskItem"], .halo-tasks) p { margin: 0; }
+.hp-editor input[type="checkbox"] { accent-color: var(--ui-primary); }
+
+:is(.hp-editor, .site-document) .halo-box :is(h1, h2, h3, h4) { color: inherit; }
+.hp-editor [contenteditable="true"] .halo-column {
+  outline: 1px dashed var(--ui-border-accented);
+  outline-offset: 4px;
+  min-height: 2rem;
+}
+:is(.hp-editor, .site-document) :is(segment.halo-box, .halo-column, .halo-callout) > * + *,
+.site-document article.halo-box > * + :not(.halo-card-link) { margin-top: .6rem; }
+.hp-editor .halo-summary { position: relative; font-weight: 600; margin-bottom: .75rem; }
+.hp-editor .halo-summary::before { content: "▾"; margin-right: .5rem; }
+.hp-editor .halo-summary:has(> br:only-child)::after,
+.hp-editor .halo-disclosure > p:nth-child(2):has(> br:only-child)::before,
+.hp-editor .halo-callout > p:only-child:has(> br:only-child)::before {
+  color: var(--ui-text-dimmed);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+.hp-editor .halo-summary:has(> br:only-child)::after { content: "Question"; float: none; position: absolute; inset: 0 auto auto 1rem; }
+.hp-editor .halo-disclosure > p:nth-child(2):has(> br:only-child)::before { content: "Answer"; }
+.hp-editor .halo-callout > p:only-child:has(> br:only-child)::before { content: "Callout"; }
+.hp-editor .ProseMirror-selectednode:is(.halo-box, .halo-columns, .halo-disclosure, .halo-callout) {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
+}
+.hp-editor .halo-card-body > * + * { margin-top: .6rem; }
+.hp-editor .halo-card-body h3:has(> br:only-child)::before,
+.hp-editor .halo-card-body h3 + p:has(> br:only-child)::before {
+  float: left;
+  height: 0;
+  color: color-mix(in srgb, currentColor 45%, transparent);
+  pointer-events: none;
+}
+.hp-editor .halo-card-body h3:has(> br:only-child)::before { content: "Title"; }
+.hp-editor .halo-card-body h3 + p:has(> br:only-child)::before { content: "Description"; }

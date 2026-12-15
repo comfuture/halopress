@@ -10,17 +10,11 @@ import { replaceBase64ImagesInContent } from '../utils/asset-data-url'
 import { conflict, notFound } from '../utils/http'
 import { newId } from '../utils/ids'
 import { getTrustedRequestOrigin } from '../utils/request-origin'
-import { queueFullTextReconcile } from '../utils/full-text-queue'
 import { parseContentJson } from './content-json'
 import { deleteContentProjections, syncContentProjections } from './content-projections'
 import { mutateWithDocumentRevision } from './document-revisions'
 import { getPublicationRevision, publicationMetadata, publicationRevisionValues } from './publication'
 import { assertEditorialTransition } from './publication-transitions'
-import {
-  bumpFullTextQueryEpoch,
-  enqueueContentFullTextRemoval,
-  enqueuePublishedContentFullText
-} from './full-text-jobs'
 import { contentCanonicalPath, getCanonicalPublicRoute, publishCanonicalRoute } from './public-routes'
 import { getSchemaVersion } from './repo'
 import type { SchemaRegistry } from './types'
@@ -226,20 +220,8 @@ export async function publishContentWorking(args: {
         seo: args.seo ?? null,
         now
       })
-      await enqueuePublishedContentFullText({
-        db: tx,
-        statements,
-        documentId: args.existing.id,
-        schemaKey: args.schemaKey,
-        schemaVersion: args.active.version,
-        revisionId,
-        registry: args.active.registry,
-        now
-      })
-      await bumpFullTextQueryEpoch({ db: tx, statements, now })
     }
   })
-  queueFullTextReconcile(args.event)
   return mutationMetadata(args.existing, args.expectedRevision, {
     status: 'published',
     publicPath,
@@ -391,19 +373,8 @@ export async function unpublishContent(args: {
         projectionScope: 'published',
         statements
       })
-      await enqueueContentFullTextRemoval({
-        db: tx,
-        statements,
-        documentId: args.existing.id,
-        schemaKey: args.existing.schemaKey,
-        sourceRevision: nextRevision,
-        targetRevisionId: args.existing.publishedRevisionId,
-        now
-      })
-      await bumpFullTextQueryEpoch({ db: tx, statements, now })
     }
   })
-  queueFullTextReconcile(args.event)
   return mutationMetadata(args.existing, args.expectedRevision, {
     status: 'archived',
     publishedRevisionId: null,
@@ -460,19 +431,8 @@ export async function deleteContent(args: {
         eq(contentListingTable.projectionScope, 'working')
       )), statements)
       await deleteContentProjections({ db: tx, contentId: args.existing.id, projectionScope: 'published', statements })
-      await enqueueContentFullTextRemoval({
-        db: tx,
-        statements,
-        documentId: args.existing.id,
-        schemaKey: args.existing.schemaKey,
-        sourceRevision: nextRevision,
-        targetRevisionId: args.existing.publishedRevisionId,
-        now
-      })
-      await bumpFullTextQueryEpoch({ db: tx, statements, now })
     }
   })
-  queueFullTextReconcile(args.event)
   return mutationMetadata(args.existing, args.expectedRevision, {
     status: 'deleted',
     publishedRevisionId: null,

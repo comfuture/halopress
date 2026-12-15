@@ -1,3 +1,4 @@
+import { stableStringify } from '../utils/stableStringify'
 import type { MaybeRefOrGetter } from 'vue'
 
 type SchemaDraftResponse = {
@@ -16,14 +17,6 @@ type PublishedSchemaResponse = {
 
 function clone<T>(value: T): T {
   return value == null ? value : JSON.parse(JSON.stringify(value))
-}
-
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`).join(',')}}`
-  }
-  return JSON.stringify(value)
 }
 
 function isConflict(error: any) {

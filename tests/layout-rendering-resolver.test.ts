@@ -174,6 +174,19 @@ afterAll(() => {
 })
 
 describe('Layout rendering resolver', () => {
+  it('renders the site default on the homepage without requiring a published page record', async () => {
+    await setSiteMode(true)
+    await seedLayout('homepage-layout', 'Homepage')
+    const { updateSiteLayoutAssignment } = await import('../server/utils/layout-assignments')
+    await updateSiteLayoutAssignment(event, { layoutId: 'homepage-layout' }, null)
+    const { resolvePublicLayoutRendering } = await import('../server/utils/layout-rendering')
+    const context = { visibility: 'public' as const, documentKind: 'site' as const, documentId: 'home', canonicalPath: '/', schemaKey: null, schemaVersion: null }
+    const projection = await resolvePublicLayoutRendering(event, context)
+    expect(projection).toMatchObject({ status: 'ready', source: 'site', name: 'Homepage', context })
+    await updateSiteLayoutAssignment(event, { layoutId: null }, null)
+    expect(await resolvePublicLayoutRendering(event, context)).toMatchObject({ status: 'built-in-fallback', reason: 'unassigned' })
+  })
+
   it('short-circuits to the fixed shell while Sites mode is disabled', async () => {
     const resolveAssignment = vi.fn(async () => readyAssignment(
       createLayoutDocumentFromPreset('blank', 'stored-layout', 'Stored Layout')

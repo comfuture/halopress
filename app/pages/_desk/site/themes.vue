@@ -1,377 +1,184 @@
 <script setup lang="ts">
-import type { FormErrorEvent } from '@nuxt/ui'
 import {
-  SITE_THEME_FONT_OPTIONS,
-  defaultSiteTheme,
-  siteThemeAccessibilityWarnings,
-  siteThemeSchema,
-  type SiteTheme,
-  type SiteThemeColorMode
+  SITE_THEME_FONT_OPTIONS, adaptLegacyAppearanceToSiteTheme, defaultSiteTheme, siteThemeAccessibilityWarnings,
+  siteThemeSchema, type SiteTheme, type SiteThemeColorMode
 } from '~~/shared/site-theme'
+import { SITE_THEME_PRESETS, siteThemePresetTokens, type SiteThemePreset } from '~~/shared/site-presentation'
 
 definePageMeta({ layout: 'desk' })
 
 const toast = useToast()
+const { confirm } = useConfirmDialog()
+const { data, pending, error, refresh, saving, saveTheme } = await useSiteThemeSettings()
+const working = ref<SiteTheme>(defaultSiteTheme())
+const baseline = ref(stableStringify(working.value))
+const revision = ref('')
+const mode = ref<SiteThemeColorMode>('light')
+const tab = ref('colors')
+const conflict = ref(false)
 const previewOpen = ref(false)
-const saveStatus = ref('')
-const {
-  data,
-  pending,
-  error,
-  refresh,
-  saving,
-  saveTheme
-} = await useSiteThemeSettings()
+const isDirty = computed(() => stableStringify(working.value) !== baseline.value)
+const repair = computed(() => data.value?.malformedStoredValue || data.value?.legacyAppearanceMalformed)
+const parsed = computed(() => siteThemeSchema.safeParse(working.value))
+const preview = computed<SiteTheme>(previous => parsed.value.success
+  ? parsed.value.data
+  : previous ?? defaultSiteTheme())
+const warnings = computed(() => siteThemeAccessibilityWarnings(preview.value))
+const colors = computed(() => working.value.colors[mode.value])
+const disabled = computed(() => saving.value || pending.value || !!error.value || !data.value)
+useUnsavedNavigationGuard(isDirty)
 
-const working = ref<SiteTheme>(structuredClone(data.value?.value ?? defaultSiteTheme()))
-const baseline = ref(JSON.stringify(working.value))
-const expectedRevision = ref(data.value?.revision ?? '')
-const isDirty = computed(() => JSON.stringify(working.value) !== baseline.value)
-const workingValidation = computed(() => siteThemeSchema.safeParse(working.value))
-const lastValidWarnings = ref(data.value?.warnings ?? [])
-const workingWarnings = computed(() => workingValidation.value.success
-  ? siteThemeAccessibilityWarnings(workingValidation.value.data)
-  : lastValidWarnings.value)
-const structuralValidationMessage = computed(() => workingValidation.value.success
-  ? ''
-  : (workingValidation.value.error.issues[0]?.message || 'The draft contains an invalid value.'))
-useUnsavedNavigationGuard(isDirty, 'You have unsaved Theme changes. Leave and discard them?')
-
-watch(working, (value) => {
-  const parsed = siteThemeSchema.safeParse(value)
-  if (parsed.success) lastValidWarnings.value = siteThemeAccessibilityWarnings(parsed.data)
-  if (isDirty.value) saveStatus.value = ''
-}, { deep: true })
-
-function loadResponse(response: NonNullable<typeof data.value>) {
-  working.value = structuredClone(response.value)
-  baseline.value = JSON.stringify(response.value)
-  expectedRevision.value = response.revision
+function reset() {
+  if (!data.value) return
+  working.value = structuredClone(toRaw(data.value.value))
+  baseline.value = stableStringify(working.value)
+  revision.value = data.value.revision
+  mode.value = working.value.colorMode === 'dark' ? 'dark' : 'light'
+  conflict.value = false
 }
-
-watch(data, (response) => {
-  if (!response || isDirty.value) return
-  loadResponse(response)
-}, { immediate: true })
-
-const colorFields = [
-  { key: 'primary', label: 'Primary', description: 'Primary actions, links, and focus.' },
-  { key: 'secondary', label: 'Secondary', description: 'Secondary actions and accents.' },
-  { key: 'neutral', label: 'Neutral', description: 'Neutral emphasis and supporting controls.' },
-  { key: 'background', label: 'Background', description: 'The base content background.' },
-  { key: 'text', label: 'Text', description: 'Default readable text.' },
-  { key: 'success', label: 'Success', description: 'Positive states and confirmations.' },
-  { key: 'info', label: 'Info', description: 'Informational states.' },
-  { key: 'warning', label: 'Warning', description: 'Caution and attention states.' },
-  { key: 'error', label: 'Error', description: 'Destructive and invalid states.' }
-] as const
-
-const colorModes: Array<{ key: SiteThemeColorMode, label: string }> = [
-  { key: 'light', label: 'Light colors' },
-  { key: 'dark', label: 'Dark colors' }
-]
-const fontOptions = [...SITE_THEME_FONT_OPTIONS]
-
-function openPreview() {
-  previewOpen.value = true
-}
-
-async function save() {
-  saveStatus.value = 'Validating Theme…'
-  try {
-    const theme = siteThemeSchema.parse(working.value)
-    const response = await saveTheme(theme, expectedRevision.value)
-    loadResponse(response)
-    saveStatus.value = `Published revision ${response.revision.slice(0, 12)}.`
-    toast.add({ title: 'Theme published', color: 'success', icon: 'i-lucide-check' })
-  } catch (saveError: any) {
-    saveStatus.value = saveError?.statusCode === 409
-      ? 'The Theme changed elsewhere. Refresh before saving again.'
-      : 'Theme validation or publishing failed.'
-    toast.add({
-      title: saveError?.statusCode === 409 ? 'Theme changed elsewhere' : 'Could not publish Theme',
-      description: saveError?.data?.statusMessage || saveError?.statusMessage || 'Check the values and try again.',
-      color: 'error'
-    })
-  }
-}
-
-function focusFirstError(event: FormErrorEvent) {
-  saveStatus.value = 'Theme validation failed. Correct the highlighted field before publishing.'
-  const id = event.errors[0]?.id
-  if (!id || typeof document === 'undefined') return
-  document.getElementById(id)?.focus()
-}
-
-async function discardAndReload() {
-  if (isDirty.value && typeof window !== 'undefined'
-    && !window.confirm('Discard the unsaved Theme changes and reload the published Theme?')) return
+reset()
+async function reload() {
+  if (isDirty.value && !await confirm({
+    title: 'Load the published theme?', body: 'Your unsaved changes will be lost.', confirmLabel: 'Discard changes', confirmColor: 'warning'
+  })) return
   await refresh()
-  if (error.value || !data.value) {
-    saveStatus.value = 'The published Theme could not be reloaded. Your draft was preserved.'
-    return
+  if (!error.value) reset()
+}
+async function publish() {
+  if (disabled.value || !parsed.value.success || conflict.value) return
+  try {
+    await saveTheme(parsed.value.data, revision.value)
+    const selectedMode = mode.value
+    reset()
+    mode.value = selectedMode
+    toast.add({ title: 'Theme published', color: 'success' })
+  } catch (err: any) {
+    conflict.value = err?.statusCode === 409 || err?.status === 409
+    if (!conflict.value) toast.add({ title: 'Could not publish theme', description: err?.data?.statusMessage, color: 'error' })
   }
-  loadResponse(data.value)
-  saveStatus.value = 'Reloaded the published Theme.'
+}
+
+const modes = [{ label: 'Light', value: 'light', icon: 'i-lucide-sun' }, { label: 'Dark', value: 'dark', icon: 'i-lucide-moon' }]
+const visitorModes = [{ label: 'System', value: 'system', icon: 'i-lucide-monitor' }, ...modes]
+const tabs = [
+  { label: 'Colors', value: 'colors' },
+  { label: 'Typography', value: 'type' },
+  { label: 'Layout', value: 'layout' }
+]
+const fields = [
+  { key: 'primary', label: 'Primary' }, { key: 'secondary', label: 'Secondary' },
+  { key: 'background', label: 'Background' }, { key: 'text', label: 'Text' },
+  { key: 'neutral', label: 'Neutral' }, { key: 'success', label: 'Success' },
+  { key: 'info', label: 'Info' }, { key: 'warning', label: 'Warning' }, { key: 'error', label: 'Error' }
+] as const
+const extraColors = ref(false)
+const fonts = [...SITE_THEME_FONT_OPTIONS]
+const presets = computed(() => (Object.keys(SITE_THEME_PRESETS) as SiteThemePreset[]).map(key => {
+  const theme = adaptLegacyAppearanceToSiteTheme({ ...siteThemePresetTokens(key), colorMode: working.value.colorMode })
+  const palette = theme.colors[mode.value]
+  return { key, label: SITE_THEME_PRESETS[key].label, theme, swatches: [palette.primary, palette.secondary, palette.neutral, palette.text] }
+}))
+function applyPreset(theme: SiteTheme) {
+  working.value = structuredClone(toRaw(theme))
+}
+function setVisitorMode(value: string) {
+  if (value !== 'system' && value !== 'light' && value !== 'dark') return
+  working.value.colorMode = value
+  if (value !== 'system') mode.value = value
 }
 </script>
 
 <template>
-  <SiteAdminSection
-    section="themes"
-    title="Themes"
-    description="Edit and publish the one active, portable HaloPress Theme."
-  >
+  <SiteAdminSection section="themes" title="Appearance">
     <template #actions>
-      <UButton
-        class="lg:hidden"
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-eye"
-        @click="openPreview"
-      >
-        Preview published Theme
+      <UButton v-if="isDirty" aria-label="Discard changes" icon="i-lucide-undo-2" color="neutral" variant="ghost" :disabled="disabled" @click="reset">
+        <span class="hidden sm:inline">Discard</span>
       </UButton>
+      <UButton class="lg:hidden" icon="i-lucide-eye" aria-label="Preview theme" color="neutral" variant="ghost" :disabled="disabled" @click="previewOpen = true" />
+      <UButton :disabled="disabled || (!isDirty && !repair) || !parsed.success || conflict" :loading="saving" @click="publish">Publish</UButton>
     </template>
-
-    <div v-if="pending" class="space-y-4" aria-busy="true" aria-label="Loading active Theme">
-      <USkeleton class="h-24 w-full" />
-      <USkeleton class="h-96 w-full" />
-    </div>
-
-    <div v-else class="space-y-6">
-      <UAlert
-        v-if="error"
-        title="The active Theme could not be loaded"
-        :description="error.statusMessage || 'Refresh before editing or publishing.'"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-shield-alert"
-      >
-        <template #actions>
-          <UButton color="neutral" variant="outline" icon="i-lucide-rotate-cw" @click="refresh()">
-            Refresh
-          </UButton>
-        </template>
+    <UAlert v-if="error" title="Could not load the theme" color="error" variant="subtle">
+      <template #actions><UButton :loading="pending" @click="reload">Retry</UButton></template>
+    </UAlert>
+    <USkeleton v-else-if="!data" class="h-64" />
+    <template v-else>
+      <UAlert v-if="repair" title="Stored theme data is invalid. Publishing will replace it with the current preview." color="warning" variant="subtle" />
+      <UAlert v-if="conflict" title="Someone else published a theme. Your changes are still here." color="warning" variant="subtle">
+        <template #actions><UButton :loading="pending" @click="reload">Load published theme</UButton></template>
       </UAlert>
-
-      <UAlert
-        v-if="data?.malformedStoredValue || data?.legacyAppearanceMalformed"
-        title="Stored Theme data needs repair"
-        description="HaloPress recovered with safe built-in defaults. Review every field and publish to replace the malformed value."
-        color="warning"
-        variant="subtle"
-        icon="i-lucide-triangle-alert"
-      />
-
-      <UAlert
-        v-else-if="data?.source === 'legacy-appearance'"
-        title="Adapted from Appearance settings"
-        description="These values are a deterministic, read-only adaptation of the existing presentation. Publishing creates the canonical active Theme without changing its initial look."
-        color="info"
-        variant="subtle"
-        icon="i-lucide-copy-check"
-      />
-
-      <UPageCard
-        title="Active theme"
-        :description="`Contract v${data?.contractVersion ?? 1} · revision ${data?.revision?.slice(0, 12) ?? 'unavailable'}`"
-        icon="i-lucide-palette"
-        variant="outline"
-      >
-        <div class="space-y-2 text-sm">
-          <p class="font-medium text-highlighted">Published stylesheet</p>
-          <a
-            v-if="data?.stylesheetUrl"
-            :href="data.stylesheetUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="break-all text-primary underline underline-offset-2"
-          >
-            {{ data.stylesheetUrl }}
-          </a>
-          <p class="text-muted">Revisioned CSS is immutable; the current manifest revalidates when this Theme is published.</p>
-        </div>
-      </UPageCard>
-
-      <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,0.72fr)]">
-        <UForm
-          :schema="siteThemeSchema"
-          :state="working"
-          class="space-y-8"
-          :disabled="Boolean(error) || saving"
-          @submit="save"
-          @error="focusFirstError"
-        >
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Color preference</legend>
-            <UFormField
-              name="colorMode"
-              label="Default color mode"
-              description="System follows the consumer's preferred color scheme; explicit light and dark always win."
-              required
+      <div class="mx-auto grid max-w-5xl items-start gap-10 lg:grid-cols-2 xl:gap-16">
+        <fieldset :disabled="disabled" class="min-w-0 space-y-5">
+          <legend class="mb-3 font-semibold text-highlighted">Presets</legend>
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              v-for="preset in presets" :key="preset.key" type="button"
+              class="flex flex-col items-center gap-2 rounded-lg border border-default py-3 text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"
+              :aria-pressed="stableStringify(working) === stableStringify(preset.theme)" @click="applyPreset(preset.theme)"
             >
-              <USelect
-                v-model="working.colorMode"
-                :items="[
-                  { label: 'System', value: 'system' },
-                  { label: 'Light', value: 'light' },
-                  { label: 'Dark', value: 'dark' }
-                ]"
-                value-key="value"
-                class="w-full"
-              />
-            </UFormField>
-          </fieldset>
-
-          <fieldset
-            v-for="mode in colorModes"
-            :key="mode.key"
-            class="space-y-4 rounded-lg border border-muted p-4 sm:p-5"
-          >
-            <legend class="px-2 text-base font-semibold text-highlighted">{{ mode.label }}</legend>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField
-                v-for="field in colorFields"
-                :key="field.key"
-                :name="`colors.${mode.key}.${field.key}`"
-                :label="field.label"
-                :description="field.description"
-                required
-              >
-                <div class="flex items-center gap-2">
-                  <span
-                    class="size-8 shrink-0 rounded-md border border-muted"
-                    :style="{ backgroundColor: working.colors[mode.key][field.key] }"
-                    aria-hidden="true"
-                  />
-                  <UInput
-                    v-model="working.colors[mode.key][field.key]"
-                    :name="`colors.${mode.key}.${field.key}`"
-                    pattern="#[0-9A-Fa-f]{6}"
-                    placeholder="#ad46ff"
-                    autocomplete="off"
-                    class="w-full font-mono"
-                  />
-                </div>
-              </UFormField>
-            </div>
-          </fieldset>
-
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Typography</legend>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField name="typography.bodyFontFamily" label="Body font family" description="Predefined local and system stacks never load a remote font." required>
-                <USelect v-model="working.typography.bodyFontFamily" :items="fontOptions" value-key="value" class="w-full" />
-              </UFormField>
-              <UFormField name="typography.headingFontFamily" label="Heading font family" description="Headings use a separate safe local or system stack." required>
-                <USelect v-model="working.typography.headingFontFamily" :items="fontOptions" value-key="value" class="w-full" />
-              </UFormField>
-              <UFormField name="typography.fontSizeBase" label="Base size (rem / 1em)" description="Defines the root size used by portable content." required>
-                <UInputNumber v-model="working.typography.fontSizeBase" :min="0.875" :max="1.25" :step="0.0625" class="w-full" />
-              </UFormField>
-              <UFormField name="typography.lineHeightBody" label="Body line height" required>
-                <UInputNumber v-model="working.typography.lineHeightBody" :min="1.2" :max="2" :step="0.05" class="w-full" />
-              </UFormField>
-              <UFormField name="typography.lineHeightHeading" label="Heading line height" required>
-                <UInputNumber v-model="working.typography.lineHeightHeading" :min="1" :max="1.6" :step="0.05" class="w-full" />
-              </UFormField>
-            </div>
-          </fieldset>
-
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Radius scale</legend>
-            <p class="text-sm text-muted">Values are rem units and must remain ordered from control through large.</p>
-            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <UFormField v-for="key in (['control', 'sm', 'md', 'lg'] as const)" :key="key" :name="`radii.${key}`" :label="key === 'control' ? 'Control' : key.toUpperCase()" required>
-                <UInputNumber v-model="working.radii[key]" :min="0" :max="2" :step="0.0625" class="w-full" />
-              </UFormField>
-            </div>
-          </fieldset>
-
-          <fieldset class="space-y-4 rounded-lg border border-muted p-4 sm:p-5">
-            <legend class="px-2 text-base font-semibold text-highlighted">Portable layout tokens</legend>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UFormField name="spacing.block" label="Block gap (rem)" required>
-                <UInputNumber v-model="working.spacing.block" :min="0.25" :max="4" :step="0.0625" class="w-full" />
-              </UFormField>
-              <UFormField name="spacing.inline" label="Inline gap (rem)" required>
-                <UInputNumber v-model="working.spacing.inline" :min="0.25" :max="4" :step="0.0625" class="w-full" />
-              </UFormField>
-              <UFormField name="content.maxWidth" label="Content width (rem)" required>
-                <UInputNumber v-model="working.content.maxWidth" :min="32" :max="120" :step="1" class="w-full" />
-              </UFormField>
-              <UFormField name="content.textWidth" label="Text width (rem)" required>
-                <UInputNumber v-model="working.content.textWidth" :min="24" :max="80" :step="1" class="w-full" />
-              </UFormField>
-            </div>
-          </fieldset>
-
-          <div
-            v-if="workingWarnings.length || structuralValidationMessage"
-            class="space-y-3"
-            aria-label="Theme accessibility warnings"
-            aria-live="polite"
-          >
-            <UAlert
-              v-if="structuralValidationMessage"
-              title="Draft validation required"
-              :description="structuralValidationMessage"
-              color="error"
-              variant="subtle"
-              icon="i-lucide-circle-alert"
-            />
-            <UAlert
-              v-for="warning in workingWarnings"
-              :key="warning"
-              title="Accessibility warning"
-              :description="warning"
-              color="warning"
-              variant="subtle"
-              icon="i-lucide-scan-eye"
-            />
+              <span class="flex -space-x-1">
+                <span v-for="(color, i) in preset.swatches" :key="i" class="size-5 rounded-full ring-2 ring-default" :style="{ backgroundColor: color }" />
+              </span>
+              {{ preset.label }}
+            </button>
           </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-muted pt-5">
-            <div class="space-y-1 text-sm" aria-live="polite">
-              <p v-if="saveStatus" :class="saveStatus.includes('failed') || saveStatus.includes('changed elsewhere') ? 'text-error' : 'text-muted'">
-                {{ saveStatus }}
-              </p>
-              <p class="text-muted">
-                {{ isDirty ? 'Unsaved custom token changes.' : 'Published Theme is up to date.' }}
-              </p>
+          <UFormField label="Default for visitors" class="flex flex-wrap items-center justify-between gap-2" :ui="{ container: 'mt-0' }">
+            <USelect :model-value="working.colorMode" :items="visitorModes" class="w-36" @update:model-value="setVisitorMode" />
+          </UFormField>
+          <UTabs v-model="tab" :items="tabs" variant="link" :content="false" aria-label="Theme settings" />
+          <UAlert v-if="!parsed.success" :title="parsed.error.issues[0]?.message" description="Preview shows the last valid style." color="error" variant="subtle" />
+          <section v-if="tab === 'colors'" class="space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="font-medium text-highlighted">Palette</h2>
+              <UTabs v-model="mode" :items="modes" size="sm" :content="false" aria-label="Edit palette" />
             </div>
-            <div class="flex gap-2">
-              <UButton color="neutral" variant="outline" :disabled="saving" @click="discardAndReload">
-                {{ isDirty ? 'Discard and reload' : 'Reload published' }}
-              </UButton>
-              <UButton type="submit" icon="i-lucide-save" :loading="saving" :disabled="!isDirty || Boolean(error)">
-                Publish active Theme
-              </UButton>
+            <div class="grid grid-cols-2 gap-4">
+              <UFormField v-for="field in fields.slice(0, extraColors ? fields.length : 4)" :key="field.key" :label="field.label">
+                <UInput v-model="colors[field.key]" maxlength="7" class="w-full font-mono" :ui="{ leading: 'pointer-events-auto' }">
+                  <template #leading>
+                    <input
+                      :value="preview.colors[mode][field.key]" type="color" :aria-label="`Pick ${field.label}`"
+                      class="size-5 cursor-pointer overflow-hidden rounded ring ring-default [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:border-0"
+                      @input="colors[field.key] = ($event.target as HTMLInputElement).value"
+                    >
+                  </template>
+                </UInput>
+              </UFormField>
             </div>
-          </div>
-        </UForm>
-
-        <aside class="sticky top-4 hidden space-y-3 lg:block" aria-label="Published Theme preview">
-          <div>
-            <h2 class="font-semibold text-highlighted">Published portable preview</h2>
-            <p class="text-sm text-muted">This isolated frame loads the current digest artifact, not unsaved local CSS.</p>
-          </div>
-          <SiteThemeArtifactPreview />
+            <UButton :aria-expanded="extraColors" color="neutral" variant="link" class="px-0" :trailing-icon="extraColors ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="extraColors = !extraColors">
+              Neutral and status colors
+            </UButton>
+          </section>
+          <section v-else-if="tab === 'type'" class="grid grid-cols-2 gap-4">
+            <UFormField label="Heading font"><USelect v-model="working.typography.headingFontFamily" :items="fonts" class="w-full" /></UFormField>
+            <UFormField label="Body font"><USelect v-model="working.typography.bodyFontFamily" :items="fonts" class="w-full" /></UFormField>
+            <SiteThemeMeasure v-model="working.typography.lineHeightHeading" label="Heading line height" :min="1" :max="1.6" :step="0.05" />
+            <SiteThemeMeasure v-model="working.typography.lineHeightBody" label="Body line height" :min="1.2" :max="2" :step="0.05" />
+            <SiteThemeMeasure v-model="working.typography.fontSizeBase" label="Base size" :min="14" :max="20" unit="px" />
+          </section>
+          <section v-else class="grid grid-cols-2 gap-4">
+            <SiteThemeMeasure v-model="working.content.maxWidth" label="Page width" :min="32" :max="120" unit="rem" />
+            <SiteThemeMeasure v-model="working.content.textWidth" label="Text width" :min="24" :max="80" unit="rem" />
+            <SiteThemeMeasure v-model="working.spacing.block" label="Block spacing" :min="4" :max="64" unit="px" />
+            <SiteThemeMeasure v-model="working.spacing.inline" label="Inline spacing" :min="4" :max="64" unit="px" />
+            <h2 class="col-span-2 font-medium text-highlighted">Corner radius</h2>
+            <SiteThemeMeasure v-model="working.radii.control" label="Controls" :min="0" :max="32" unit="px" />
+            <SiteThemeMeasure v-model="working.radii.sm" label="Small" :min="0" :max="32" unit="px" />
+            <SiteThemeMeasure v-model="working.radii.md" label="Medium" :min="0" :max="32" unit="px" />
+            <SiteThemeMeasure v-model="working.radii.lg" label="Large" :min="0" :max="32" unit="px" />
+          </section>
+          <details v-if="warnings.length" class="border-t border-default pt-4 text-sm text-muted">
+            <summary class="cursor-pointer">Readability suggestions ({{ warnings.length }})</summary>
+            <ul class="mt-3 list-disc space-y-1 pl-4"><li v-for="warning in warnings" :key="warning">{{ warning }}</li></ul>
+          </details>
+        </fieldset>
+        <aside class="sticky top-0 hidden min-w-0 space-y-3 lg:block">
+          <h2 class="font-semibold text-highlighted">Preview</h2>
+          <SiteThemeArtifactPreview :theme="preview" :mode="mode" />
         </aside>
       </div>
-    </div>
-
-    <USlideover
-      v-model:open="previewOpen"
-      title="Published Theme preview"
-      description="The isolated portable Page renderer uses the current digest artifact."
-      side="right"
-      :ui="{ body: 'p-4 sm:p-6' }"
-    >
-      <template #body>
-        <SiteThemeArtifactPreview />
-      </template>
-    </USlideover>
+      <UModal v-model:open="previewOpen" title="Preview">
+        <template #body><SiteThemeArtifactPreview :theme="preview" :mode="mode" /></template>
+      </UModal>
+    </template>
   </SiteAdminSection>
 </template>

@@ -51,7 +51,7 @@ export function normalizeConfiguredCanonicalOrigin(value: unknown) {
     return parsed.origin
   } catch (error) {
     if (error instanceof TypeError && error.message.startsWith('canonicalOrigin')) throw error
-    throw new TypeError('canonicalOrigin must be an absolute HTTP(S) origin')
+    throw new TypeError('canonicalOrigin must be an absolute HTTP(S) origin', { cause: error })
   }
 }
 

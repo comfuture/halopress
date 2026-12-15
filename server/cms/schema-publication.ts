@@ -18,7 +18,6 @@ import { revisionConflict } from './document-revisions'
 import { publishSchemaCollectionRoute } from './public-routes'
 import type { SchemaRegistry } from './types'
 import { syncSearchConfig } from './search-config'
-import { bumpFullTextQueryEpoch, enqueueSchemaFullTextSync } from './full-text-jobs'
 
 function errorMessages(error: unknown) {
   const messages: string[] = []
@@ -129,14 +128,6 @@ export async function commitSchemaPublication(args: {
         registry: args.registry,
         statements
       })
-      await enqueueSchemaFullTextSync({
-        db: tx,
-        statements,
-        schemaKey: args.schemaKey,
-        schemaVersion: args.version,
-        now: args.now
-      })
-      await bumpFullTextQueryEpoch({ db: tx, statements, now: args.now })
 
       await publishSchemaCollectionRoute({
         db: tx,

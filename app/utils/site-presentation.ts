@@ -54,6 +54,7 @@ function navigationLeaf(item: ResolvedSiteMenuLeaf, currentPath: string): Naviga
   return {
     label: item.label,
     to: item.to,
+    external: true,
     active: internal && (currentPath === item.to || (item.to !== '/' && currentPath.startsWith(item.to))),
     target: item.target,
     rel: item.rel,
@@ -100,6 +101,7 @@ export function siteFooterLinks(presentation: PublicSitePresentation, currentPat
     return {
       label: item.label,
       to: item.to,
+      external: true,
       active: item.to.startsWith('/')
         && (currentPath === item.to || (item.to !== '/' && currentPath.startsWith(item.to))),
       value: item.id,

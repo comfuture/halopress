@@ -6,6 +6,7 @@ definePageMeta({
 const route = useRoute()
 const router = useRouter()
 const locale = useDisplayLocale()
+const timeZone = useDisplayTimeZone()
 
 const assetId = computed(() => route.params.assetId as string)
 
@@ -21,7 +22,7 @@ const { data: listData, refresh: refreshList } = await useFetch<{ items: Array<{
 const asset = computed(() => data.value?.asset)
 const isImage = computed(() => asset.value?.kind === 'image')
 const previewUrl = computed(() => asset.value ? `/assets/${asset.value.id}/raw` : '')
-const formatCreatedAt = (value: string) => formatDateTime(value, locale.value)
+const formatCreatedAt = (value: string) => formatDateTime(value, locale.value, { timeZone: timeZone.value })
 
 function formatBytes(bytes?: number) {
   if (!Number.isFinite(bytes)) return ''
@@ -49,7 +50,7 @@ function handleDeleted() {
 <template>
   <UDashboardPanel id="desk-asset-detail">
     <template #header>
-      <DeskNavbar title="Asset" description="Preview and manage this file.">
+      <DeskNavbar title="Asset">
         <template #actions>
           <UButton color="neutral" variant="outline" icon="i-lucide-arrow-left" to="/_desk/assets">
             Back

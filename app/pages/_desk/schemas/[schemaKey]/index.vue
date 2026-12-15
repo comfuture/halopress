@@ -74,20 +74,6 @@ type SchemaAst = {
   }
 }
 
-function stableStringify(value: any): string {
-  const seen = new WeakSet()
-  const normalize = (v: any): any => {
-    if (v === null || typeof v !== 'object') return v
-    if (seen.has(v)) return null
-    seen.add(v)
-    if (Array.isArray(v)) return v.map(normalize)
-    const out: Record<string, any> = {}
-    for (const k of Object.keys(v).sort()) out[k] = normalize(v[k])
-    return out
-  }
-  return JSON.stringify(normalize(value))
-}
-
 const route = useRoute()
 const toast = useToast()
 const { confirm } = useConfirmDialog()
@@ -112,8 +98,7 @@ const toolbarItems = computed<NavigationMenuItem[]>(() => ([
 ]))
 
 const schemaMetaFormRef = ref<any>(null)
-const addFieldFormRef = ref<any>(null)
-const editFieldFormRef = ref<any>(null)
+const fieldFormRef = ref<any>(null)
 
 const schemaKeyPattern = /^[a-z0-9][a-z0-9_]*$/
 const fieldKeyPattern = /^[a-zA-Z][a-zA-Z0-9_]*$/
@@ -279,8 +264,7 @@ const breadcrumbItems = computed<BreadcrumbItem[]>(() => ([
 
 const fieldsRef = toRef(state, 'fields')
 
-const addFieldModalOpen = ref(false)
-const editFieldModalOpen = ref(false)
+const fieldModalOpen = ref(false)
 const publishConfirmOpen = ref(false)
 const publishMigrate = ref(false)
 const editingIndex = ref<number | null>(null)
@@ -342,12 +326,12 @@ const sortable = useSortable('.hp-sort-list', fieldsRef, {
 onMounted(() => {
   nextTick(() => {
     sortable.start()
-    sortable.option('disabled', addFieldModalOpen.value || editFieldModalOpen.value)
+    sortable.option('disabled', fieldModalOpen.value)
   })
 })
 
-watch([addFieldModalOpen, editFieldModalOpen], ([addOpen, editOpen]) => {
-  sortable.option('disabled', addOpen || editOpen)
+watch(fieldModalOpen, (open) => {
+  sortable.option('disabled', open)
 })
 
 const { data: activeSchemas } = await useFetch<{ items: Array<{ schemaKey: string; title?: string }> }>('/api/schema/list')
@@ -441,32 +425,16 @@ const fieldDraft = reactive<any>({
   system: false
 })
 
-const editDraft = reactive<any>({
-  id: '',
-  key: '',
-  kind: 'string',
-  title: '',
-  description: '',
-  required: false,
-  enumValues: [] as any[],
-  search: { mode: 'off', filterable: false, sortable: false, fullText: false },
-  relTarget: 'system:User',
-  relCardinality: 'one',
-  minItems: 0,
-  maxItems: undefined as number | undefined,
-  system: false
-})
-
 const editKindSnapshot = ref<string | null>(null)
 const skipKindConfirm = ref(false)
 
-watch(editFieldModalOpen, (open) => {
+watch(fieldModalOpen, (open) => {
   if (!open) {
     editingIndex.value = null
     editKindSnapshot.value = null
     return
   }
-  editKindSnapshot.value = editDraft.kind
+  editKindSnapshot.value = fieldDraft.kind
 })
 
 watch(publishConfirmOpen, (open) => {
@@ -474,9 +442,9 @@ watch(publishConfirmOpen, (open) => {
 })
 
 watch(
-  () => editDraft.kind,
+  () => fieldDraft.kind,
   async (next) => {
-    if (!editFieldModalOpen.value) return
+    if (!fieldModalOpen.value || editingIndex.value === null) return
     if (skipKindConfirm.value) {
       skipKindConfirm.value = false
       return
@@ -494,7 +462,7 @@ watch(
     })
     if (!ok) {
       skipKindConfirm.value = true
-      editDraft.kind = editKindSnapshot.value
+      fieldDraft.kind = editKindSnapshot.value
       return
     }
     editKindSnapshot.value = next
@@ -675,13 +643,13 @@ function openNewField() {
     system: false
   })
   normalizeSearchDraft(fieldDraft)
-  addFieldModalOpen.value = true
+  fieldModalOpen.value = true
 }
 
 function startEditField(index: number) {
   const f = state.fields[index]!
   const cloned = JSON.parse(JSON.stringify(f))
-  Object.assign(editDraft, {
+  Object.assign(fieldDraft, {
     id: cloned.id,
     key: cloned.key,
     kind: cloned.kind,
@@ -696,18 +664,18 @@ function startEditField(index: number) {
     maxItems: cloned.assetList?.maxItems,
     system: !!cloned.system
   })
-  normalizeSearchDraft(editDraft)
+  normalizeSearchDraft(fieldDraft)
   editingIndex.value = index
-  editFieldModalOpen.value = true
+  fieldModalOpen.value = true
 }
 
-function closeEditModal() {
-  editFieldModalOpen.value = false
+function closeFieldModal() {
+  fieldModalOpen.value = false
   editingIndex.value = null
 }
 
 function removeField(index: number) {
-  if (editingIndex.value === index) closeEditModal()
+  if (editingIndex.value === index) closeFieldModal()
   if (editingIndex.value !== null && editingIndex.value > index) editingIndex.value -= 1
   if (state.fields[index]?.system) return
   state.fields.splice(index, 1)
@@ -797,21 +765,11 @@ function normalizeFieldDraft(draft: any) {
 }
 
 watch(() => fieldDraft.kind, () => normalizeSearchDraft(fieldDraft))
-watch(() => editDraft.kind, () => normalizeSearchDraft(editDraft))
-
 watch(() => fieldDraft.search?.mode, (mode) => {
   if (!fieldDraft.search) return
   if (mode === 'off') {
     fieldDraft.search.filterable = false
     fieldDraft.search.sortable = false
-  }
-})
-
-watch(() => editDraft.search?.mode, (mode) => {
-  if (!editDraft.search) return
-  if (mode === 'off') {
-    editDraft.search.filterable = false
-    editDraft.search.sortable = false
   }
 })
 
@@ -825,31 +783,13 @@ watch(() => fieldDraft.search?.sortable, (val) => {
   if (val && fieldDraft.search.mode === 'off') fieldDraft.search.mode = defaultSearchModeForFieldKind(fieldDraft.kind)
 })
 
-watch(() => editDraft.search?.filterable, (val) => {
-  if (!editDraft.search) return
-  if (val && editDraft.search.mode === 'off') editDraft.search.mode = defaultSearchModeForFieldKind(editDraft.kind)
-})
-
-watch(() => editDraft.search?.sortable, (val) => {
-  if (!editDraft.search) return
-  if (val && editDraft.search.mode === 'off') editDraft.search.mode = defaultSearchModeForFieldKind(editDraft.kind)
-})
-
-async function addField() {
-  if (!(await validateForm(addFieldFormRef.value))) return
+async function saveField() {
+  if (!(await validateForm(fieldFormRef.value))) return
   const next = normalizeFieldDraft(fieldDraft)
   if (!next) return
-  state.fields.push(next)
-  addFieldModalOpen.value = false
-}
-
-async function saveEdit() {
-  if (!(await validateForm(editFieldFormRef.value))) return
-  if (editingIndex.value === null) return
-  const next = normalizeFieldDraft(editDraft)
-  if (!next) return
-  state.fields.splice(editingIndex.value, 1, next)
-  closeEditModal()
+  if (editingIndex.value === null) state.fields.push(next)
+  else state.fields.splice(editingIndex.value, 1, next)
+  closeFieldModal()
 }
 
 const saving = ref(false)
@@ -979,10 +919,7 @@ async function confirmPublish() {
         :title="isNew ? 'New Schema' : `Schema: ${state.schemaKey}`"
       >
         <template #title>
-          <div class="flex flex-col min-w-0">
-            <UBreadcrumb :items="breadcrumbItems" />
-            <span class="text-xs text-muted truncate">Set up the fields editors will use, then publish your changes.</span>
-          </div>
+          <UBreadcrumb :items="breadcrumbItems" />
         </template>
 
         <template #actions>
@@ -1069,8 +1006,8 @@ async function confirmPublish() {
         @submit.prevent="saveDraft"
       >
         <fieldset class="min-w-0 space-y-4">
-          <legend class="mb-4 text-sm font-semibold text-highlighted">
-            Basic information
+          <legend class="sr-only">
+            Schema
           </legend>
           <UFormField v-if="isNew" name="schemaKey" label="Schema Key" help="lowercase, URL-friendly" required>
             <UInput
@@ -1092,7 +1029,7 @@ async function confirmPublish() {
           </UFormField>
 
           <UFormField label="Description">
-            <UInput v-model="state.description" placeholder="Optional" class="w-full" />
+            <UInput v-model="state.description" class="w-full" />
           </UFormField>
         </fieldset>
       </UForm>
@@ -1172,27 +1109,10 @@ async function confirmPublish() {
         </UPageList>
       </section>
 
-      <UAlert
-        v-if="!isNew"
-        title="Public presentation is configured in Settings"
-        description="Choose collection and detail behavior, field roles, Layout inheritance, URLs, and discovery metadata without leaving the shared Schema draft."
-        icon="i-lucide-panels-top-left"
-        variant="subtle"
-      >
-        <template #actions>
-          <UButton :to="`/_desk/schemas/${routeKey}/settings`" color="neutral" variant="outline">
-            Open presentation Settings
-          </UButton>
-        </template>
-      </UAlert>
-
       <fieldset class="min-w-0 space-y-4">
         <legend class="text-sm font-semibold text-highlighted">
-          Listing Fields
+          Listing fields
         </legend>
-        <p class="text-sm text-muted">
-          Choose the fields used for each content row. Common field names are selected automatically.
-        </p>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
           <UFormField label="Title field">
@@ -1236,7 +1156,6 @@ async function confirmPublish() {
         <div class="overflow-hidden rounded-lg border border-default" aria-label="Listing row preview">
           <div class="flex items-center justify-between gap-3 border-b border-default bg-elevated/40 px-3 py-2">
             <span class="text-xs font-medium text-highlighted">Row preview</span>
-            <span class="text-xs text-muted">Created is always shown</span>
           </div>
           <div class="flex items-center gap-3 px-3 py-3">
             <div class="size-10 shrink-0" aria-hidden="true">
@@ -1259,33 +1178,43 @@ async function confirmPublish() {
             </div>
             <div class="shrink-0 text-right">
               <p class="text-xs font-medium text-muted">Created</p>
-              <p class="text-xs text-dimmed">Local date and time</p>
             </div>
           </div>
         </div>
       </fieldset>
+      <CmsRevisionHistorySlideover
+        v-if="!isNew"
+        v-model:open="historyOpen"
+        :history-url="`/api/schema/${routeKey}/draft/history`"
+        :current-revision="currentRevision"
+        can-restore
+        title="Schema draft history"
+        @restored="handleHistoryRestored"
+        @conflict="recordConflict"
+      />
+
       <UModal
-        v-model:open="addFieldModalOpen"
-        title="New Field"
-        description="Add a field to this schema."
+        v-model:open="fieldModalOpen"
+        :title="editingIndex === null ? 'Add field' : 'Edit field'"
       >
         <template #body>
           <UForm
-            id="desk-add-field-form"
-            ref="addFieldFormRef"
+            id="desk-field-form"
+            ref="fieldFormRef"
             :schema="fieldDraftSchema"
             :state="fieldDraft"
             class="space-y-4"
-            @submit.prevent="addField"
+            @submit.prevent="saveField"
           >
             <fieldset class="min-w-0 space-y-4">
-              <legend class="mb-4 text-sm font-medium text-highlighted">
-                Basic information
+              <legend class="sr-only">
+                Field
               </legend>
-              <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <UFormField name="key" label="Key" help="JSON key (a-zA-Z0-9_)" required>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <UFormField name="key" label="Key" required>
                   <UInput
                     v-model="fieldDraft.key"
+                    class="w-full"
                     name="key"
                     required
                     pattern="[a-zA-Z][a-zA-Z0-9_]*"
@@ -1294,16 +1223,17 @@ async function confirmPublish() {
                     autocapitalize="none"
                     autocomplete="off"
                     spellcheck="false"
+                    :disabled="fieldDraft.system"
                   />
                 </UFormField>
-                <UFormField name="kind" label="Kind" class="md:col-span-2" required>
-                  <USelect v-model="fieldDraft.kind" :items="fieldKindOptions" class="w-full" />
+                <UFormField name="kind" label="Kind" required>
+                  <USelect v-model="fieldDraft.kind" :items="fieldKindOptions" class="w-full" :disabled="fieldDraft.system" />
                 </UFormField>
               </div>
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <UFormField label="Title">
-                  <UInput v-model="fieldDraft.title" placeholder="Body" />
+                  <UInput v-model="fieldDraft.title" class="w-full" placeholder="Body" :disabled="fieldDraft.system" />
                 </UFormField>
                 <UFormField label="Required">
                   <USwitch v-model="fieldDraft.required" />
@@ -1313,7 +1243,7 @@ async function confirmPublish() {
 
             <fieldset class="min-w-0 space-y-2">
               <legend class="mb-2 text-sm font-medium text-highlighted">
-                Search / Filter / Sort
+                Indexing
               </legend>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <UFormField label="Search mode">
@@ -1331,16 +1261,10 @@ async function confirmPublish() {
                     :disabled="!sortableKinds.has(fieldDraft.kind) || fieldDraft.search.mode === 'off'"
                   />
                 </UFormField>
-                <UFormField label="Full-text" help="Lazy Korean keyword indexing for published content.">
-                  <USwitch
-                    v-model="fieldDraft.search.fullText"
-                    :disabled="!fullTextKinds.has(fieldDraft.kind)"
-                  />
-                </UFormField>
               </div>
             </fieldset>
 
-            <fieldset v-if="fieldDraft.kind === 'enum'" class="min-w-0 space-y-2">
+            <fieldset v-if="fieldDraft.kind === 'enum' && !fieldDraft.system" class="min-w-0 space-y-2">
               <legend class="text-sm font-medium text-highlighted">
                 Enum values
               </legend>
@@ -1361,7 +1285,7 @@ async function confirmPublish() {
               </div>
             </fieldset>
 
-            <fieldset v-if="fieldDraft.kind === 'asset_list'" class="min-w-0 space-y-3">
+            <fieldset v-if="fieldDraft.kind === 'asset_list' && !fieldDraft.system" class="min-w-0 space-y-3">
               <legend class="text-sm font-medium text-highlighted">Asset list constraints</legend>
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <UFormField label="Minimum items"><UInput v-model.number="fieldDraft.minItems" type="number" min="0" step="1" class="w-full" /></UFormField>
@@ -1369,7 +1293,7 @@ async function confirmPublish() {
               </div>
             </fieldset>
 
-            <fieldset v-if="fieldDraft.kind === 'reference'" class="min-w-0 space-y-3">
+            <fieldset v-if="fieldDraft.kind === 'reference' && !fieldDraft.system" class="min-w-0 space-y-3">
               <legend class="mb-3 text-sm font-medium text-highlighted">
                 Reference
               </legend>
@@ -1405,175 +1329,12 @@ async function confirmPublish() {
         </template>
 
         <template #footer="{ close }">
-          <div class="flex justify-end gap-2">
-            <UButton color="neutral" variant="outline" @click="close()">
+          <div class="flex w-full justify-end gap-2">
+            <UButton color="neutral" variant="outline" @click="close">
               Cancel
             </UButton>
-            <UButton icon="i-lucide-check" type="submit" form="desk-add-field-form">
-              Add
-            </UButton>
-          </div>
-        </template>
-      </UModal>
-      <CmsRevisionHistorySlideover
-        v-if="!isNew"
-        v-model:open="historyOpen"
-        :history-url="`/api/schema/${routeKey}/draft/history`"
-        :current-revision="currentRevision"
-        can-restore
-        title="Schema draft history"
-        @restored="handleHistoryRestored"
-        @conflict="recordConflict"
-      />
-
-      <UModal
-        v-model:open="editFieldModalOpen"
-        title="Edit Field"
-        description="Update field properties."
-      >
-        <template #body>
-          <UForm
-            id="desk-edit-field-form"
-            ref="editFieldFormRef"
-            :schema="fieldDraftSchema"
-            :state="editDraft"
-            class="space-y-4"
-            @submit.prevent="saveEdit"
-          >
-            <fieldset class="min-w-0 space-y-4">
-              <legend class="mb-4 text-sm font-medium text-highlighted">
-                Basic information
-              </legend>
-              <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <UFormField name="key" label="Key" help="JSON key (a-zA-Z0-9_)" required>
-                  <UInput
-                    v-model="editDraft.key"
-                    name="key"
-                    required
-                    pattern="[a-zA-Z][a-zA-Z0-9_]*"
-                    title="Use letters, numbers, and underscores. Must start with a letter."
-                    placeholder="body"
-                    autocapitalize="none"
-                    autocomplete="off"
-                    spellcheck="false"
-                    :disabled="editDraft.system"
-                  />
-                </UFormField>
-                <UFormField name="kind" label="Kind" class="md:col-span-2" required>
-                  <USelect v-model="editDraft.kind" :items="fieldKindOptions" class="w-full" :disabled="editDraft.system" />
-                </UFormField>
-              </div>
-
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <UFormField label="Title">
-                  <UInput v-model="editDraft.title" placeholder="Body" :disabled="editDraft.system" />
-                </UFormField>
-                <UFormField label="Required">
-                  <USwitch v-model="editDraft.required" />
-                </UFormField>
-              </div>
-            </fieldset>
-
-            <fieldset class="min-w-0 space-y-2">
-              <legend class="mb-2 text-sm font-medium text-highlighted">
-                Search / Filter / Sort
-              </legend>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <UFormField label="Search mode">
-                  <USelect v-model="editDraft.search.mode" :items="getSearchModeOptions(editDraft.kind)" class="w-full" />
-                </UFormField>
-                <UFormField label="Filterable">
-                  <USwitch
-                    v-model="editDraft.search.filterable"
-                    :disabled="!filterableKinds.has(editDraft.kind) || editDraft.search.mode === 'off'"
-                  />
-                </UFormField>
-                <UFormField label="Sortable">
-                  <USwitch
-                    v-model="editDraft.search.sortable"
-                    :disabled="!sortableKinds.has(editDraft.kind) || editDraft.search.mode === 'off'"
-                  />
-                </UFormField>
-                <UFormField label="Full-text" help="Lazy Korean keyword indexing for published content.">
-                  <USwitch
-                    v-model="editDraft.search.fullText"
-                    :disabled="!fullTextKinds.has(editDraft.kind)"
-                  />
-                </UFormField>
-              </div>
-            </fieldset>
-
-            <fieldset v-if="editDraft.kind === 'enum' && !editDraft.system" class="min-w-0 space-y-2">
-              <legend class="text-sm font-medium text-highlighted">
-                Enum values
-              </legend>
-              <div class="flex justify-end">
-                <UButton
-                  size="xs"
-                  color="neutral"
-                  variant="outline"
-                  icon="i-lucide-plus"
-                  @click="editDraft.enumValues.push({ label: '', value: '' })"
-                >
-                  Add
-                </UButton>
-              </div>
-              <div v-for="(ev, i) in editDraft.enumValues" :key="i" class="grid grid-cols-2 gap-2">
-                <UInput v-model="ev.label" placeholder="Label" />
-                <UInput v-model="ev.value" placeholder="value" />
-              </div>
-            </fieldset>
-
-            <fieldset v-if="editDraft.kind === 'asset_list' && !editDraft.system" class="min-w-0 space-y-3">
-              <legend class="text-sm font-medium text-highlighted">Asset list constraints</legend>
-              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <UFormField label="Minimum items"><UInput v-model.number="editDraft.minItems" type="number" min="0" step="1" class="w-full" /></UFormField>
-                <UFormField label="Maximum items"><UInput v-model.number="editDraft.maxItems" type="number" min="1" step="1" placeholder="Unlimited" class="w-full" /></UFormField>
-              </div>
-            </fieldset>
-
-            <fieldset v-if="editDraft.kind === 'reference' && !editDraft.system" class="min-w-0 space-y-3">
-              <legend class="mb-3 text-sm font-medium text-highlighted">
-                Reference
-              </legend>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <UFormField label="Target">
-                  <USelect
-                    v-model="editDraft.relTarget"
-                    :items="[
-                      { label: 'system:User', value: 'system:User' },
-                      { label: 'system:Asset', value: 'system:Asset' },
-                      ...contentSchemaOptions.map((o: any) => ({ label: `content:${o.value}`, value: `content:${o.value}` }))
-                    ]"
-                  />
-                </UFormField>
-                <UFormField label="Cardinality">
-                  <USelect
-                    v-model="editDraft.relCardinality"
-                    :items="[
-                      { label: 'one', value: 'one' },
-                      { label: 'many', value: 'many' }
-                    ]"
-                  />
-                </UFormField>
-              </div>
-              <UAlert
-                title="MVP limitation"
-                description="Only top-level reference fields are supported."
-                icon="i-lucide-info"
-                variant="subtle"
-              />
-            </fieldset>
-          </UForm>
-        </template>
-
-        <template #footer="{ close }">
-          <div class="flex justify-end gap-2">
-            <UButton color="neutral" variant="outline" @click="closeEditModal(); close()">
-              Cancel
-            </UButton>
-            <UButton icon="i-lucide-check" type="submit" form="desk-edit-field-form">
-              Save
+            <UButton icon="i-lucide-check" type="submit" form="desk-field-form">
+              {{ editingIndex === null ? 'Add' : 'Save' }}
             </UButton>
           </div>
         </template>

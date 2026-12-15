@@ -35,7 +35,7 @@ watch(() => props.editor, (editor, _, onCleanup) => {
 }, { immediate: true })
 
 watch(active, (isActive) => {
-  if (isActive && props.autoOpen && !disabled.value) {
+  if (isActive && props.autoOpen && !disabled.value && !props.editor.isActive('cardActions')) {
     open.value = true
   }
 })
@@ -43,17 +43,7 @@ watch(active, (isActive) => {
 function setLink() {
   if (!url.value) return
 
-  const { selection } = props.editor.state
-  const isEmpty = selection.empty
-
-  let chain = props.editor.chain().focus()
-  chain = chain.extendMarkRange('link').setLink({ href: url.value })
-
-  if (isEmpty) {
-    chain = chain.insertContent({ type: 'text', text: url.value })
-  }
-
-  chain.run()
+  props.editor.chain().focus().extendMarkRange('link').setLink({ href: url.value }).run()
   open.value = false
 }
 
@@ -91,6 +81,7 @@ function handleKeyDown(event: KeyboardEvent) {
     <UTooltip text="Link">
       <UButton
         icon="i-lucide-link"
+        aria-label="Link"
         color="neutral"
         active-color="primary"
         variant="ghost"
@@ -106,6 +97,7 @@ function handleKeyDown(event: KeyboardEvent) {
         v-model="url"
         autofocus
         name="url"
+        aria-label="Link URL"
         type="url"
         variant="none"
         placeholder="Paste a link..."

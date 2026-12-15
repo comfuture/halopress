@@ -1,10 +1,7 @@
 <script setup lang="ts">
-withDefaults(defineProps<{
+defineProps<{
   title: string
-  description?: string
-}>(), {
-  description: undefined
-})
+}>()
 
 defineSlots<{
   actions?: () => any
@@ -15,19 +12,14 @@ defineSlots<{
 
 <template>
   <UDashboardNavbar>
-    <template #leading>
+    <template #left>
       <slot name="leading">
         <UDashboardSidebarCollapse />
       </slot>
-    </template>
-
-    <template #title>
-      <slot name="title">
-        <div class="flex flex-col min-w-0">
-          <span class="truncate">{{ title }}</span>
-          <span v-if="description" class="text-xs text-muted truncate">{{ description }}</span>
-        </div>
-      </slot>
+      <h1 :class="$slots.title ? 'sr-only' : 'truncate font-semibold text-highlighted'">{{ title }}</h1>
+      <div v-if="$slots.title" class="min-w-0">
+        <slot name="title" />
+      </div>
     </template>
 
     <template #right>

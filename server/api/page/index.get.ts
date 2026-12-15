@@ -1,3 +1,4 @@
+import { listWindow } from '../../utils/list-window'
 import { desc, eq, ne } from 'drizzle-orm'
 import { getQuery } from 'h3'
 
@@ -9,7 +10,7 @@ import { publicationMetadata } from '../../cms/publication'
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
   const q = getQuery(event)
-  const limit = Math.min(Number(q.limit ?? 50) || 50, 200)
+  const { limit, offset } = listWindow(q, 50, 200)
   const status = typeof q.status === 'string' && q.status.length ? q.status : null
 
   const db = await getDb(event)
@@ -27,8 +28,8 @@ export default defineEventHandler(async (event) => {
       updatedAt: pageTable.updatedAt
     })
     .from(pageTable)
-    .orderBy(desc(pageTable.updatedAt))
-    .limit(limit)
+    .orderBy(desc(pageTable.updatedAt), desc(pageTable.id))
+    .limit(limit + 1).offset(offset)
 
   if (status) {
     query = query.where(eq(pageTable.status, status))
@@ -46,5 +47,5 @@ export default defineEventHandler(async (event) => {
     } = row
     return { ...safeRow, revision: currentRevision, ...publicationMetadata(row) }
   })
-  return { items }
+  return { items: items.slice(0, limit), hasMore: items.length > limit }
 })

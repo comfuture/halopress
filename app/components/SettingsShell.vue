@@ -1,26 +1,18 @@
 <script setup lang="ts">
-import type { SettingsSectionId } from '~~/shared/settings-sections'
-
-defineProps<{
-  section: SettingsSectionId
-  title: string
-  description: string
-}>()
-
+defineProps<{ title?: string }>()
 </script>
 
 <template>
-  <UDashboardPanel :id="`desk-settings-${section}`">
+  <UDashboardPanel id="desk-settings">
     <template #header>
-      <DeskNavbar :title="title" :description="description">
-        <template v-if="$slots.actions" #actions>
-          <slot name="actions" />
+      <DeskNavbar :title="title || 'Settings'">
+        <template v-if="title" #title>
+          <UBreadcrumb :items="[{ label: 'Settings', to: '/_desk/settings' }, { label: title }]" />
         </template>
       </DeskNavbar>
     </template>
-
     <template #body>
-      <main class="mx-auto w-full max-w-6xl pb-10">
+      <main class="mx-auto w-full max-w-3xl space-y-6 pb-10">
         <slot />
       </main>
     </template>

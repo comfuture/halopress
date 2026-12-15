@@ -7,7 +7,8 @@ import type { LayoutElement } from '~~/shared/site-layout'
 type ReadyProjection = Extract<LayoutRenderProjection, { status: 'ready' }>
 type ElementView = { element: ResolvedLayoutElement }
 
-const props = defineProps<{ projection: ReadyProjection }>()
+const props = defineProps<{ projection: ReadyProjection, editableMenus?: boolean }>()
+const emit = defineEmits<{ editMenu: [menuId: string] }>()
 const route = useRoute()
 const colorMode = useColorMode()
 
@@ -81,6 +82,7 @@ useHead(() => ({
     style: themeAdapterStyle.value
   },
   link: [
+    { rel: 'stylesheet', href: '/branding/layout.css' },
     { key: 'halo-layout-favicon', rel: 'icon' as const, href: props.projection.site.faviconUrl },
     { key: 'halo-layout-apple-touch-icon', rel: 'apple-touch-icon' as const, href: props.projection.site.faviconUrl },
     ...themeStylesheets.value.map(href => ({ key: `halo-stylesheet-${href}`, rel: 'stylesheet' as const, href }))
@@ -164,6 +166,18 @@ useHead(() => ({
             data-layout-element="menu"
             :aria-label="view.element.props.menu.status === 'ready' ? view.element.props.menu.name : 'Site navigation'"
           >
+            <UButton
+              v-if="editableMenus"
+              color="primary"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-pencil"
+              class="mb-2"
+              :aria-label="`Edit ${view.element.props.menu.status === 'ready' ? view.element.props.menu.name : 'navigation'} here`"
+              @click="emit('editMenu', view.element.props.menuSetId)"
+            >
+              {{ menuItems(view.element).length ? 'Edit navigation' : 'Add navigation here' }}
+            </UButton>
             <UNavigationMenu
               v-if="menuItems(view.element).length"
               :items="menuItems(view.element)"
@@ -180,7 +194,7 @@ useHead(() => ({
           >
             <ul>
               <li v-for="item in view.element.props.items" :key="item.id">
-                <NuxtLink :to="item.path" :aria-current="route.path === item.path ? 'page' : undefined">{{ item.title }}</NuxtLink>
+                <NuxtLink external :to="item.path" :aria-current="route.path === item.path ? 'page' : undefined">{{ item.title }}</NuxtLink>
               </li>
             </ul>
           </nav>
@@ -217,81 +231,3 @@ useHead(() => ({
     </div>
   </div>
 </template>
-
-<style scoped>
-.layout-runtime {
-  min-height: 100dvh;
-  color: var(--halo-site-color-text);
-  background: var(--halo-site-color-background);
-}
-
-.layout-runtime-grid {
-  display: grid;
-  width: min(100%, 80rem);
-  min-width: 0;
-  min-height: 100dvh;
-  margin-inline: auto;
-  padding: 1rem;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.5rem;
-}
-
-.layout-runtime[data-layout-max-width="content"] .layout-runtime-grid { width: min(100%, 64rem); }
-.layout-runtime[data-layout-max-width="full"] .layout-runtime-grid { width: 100%; }
-.layout-runtime[data-layout-gap="none"] .layout-runtime-grid { gap: 0; }
-.layout-runtime[data-layout-gap="compact"] .layout-runtime-grid { gap: 0.75rem; }
-.layout-runtime[data-layout-gap="spacious"] .layout-runtime-grid { gap: 2.5rem; }
-
-.layout-runtime-region {
-  display: flex;
-  min-width: 0;
-  grid-row: var(--layout-mobile-row);
-  grid-column: var(--layout-mobile-column) / span var(--layout-mobile-span);
-  align-items: flex-start;
-  gap: 1rem;
-  flex-wrap: wrap;
-  overflow-wrap: anywhere;
-}
-
-.layout-runtime-region[data-mobile-visible="false"] { display: none; }
-.layout-runtime-region[data-layout-flow="center"] { justify-content: center; }
-.layout-runtime-region[data-layout-flow="end"] { justify-content: flex-end; }
-.layout-runtime-region[data-layout-flow="space-between"] { justify-content: space-between; }
-.layout-runtime-region[data-layout-region="left-sidebar"],
-.layout-runtime-region[data-layout-region="right-sidebar"],
-.layout-runtime-region[data-layout-region="content"] { flex-direction: column; }
-
-.layout-runtime-region > *, .layout-page-content { min-width: 0; max-width: 100%; }
-.layout-page-content { width: 100%; }
-.layout-site-logo img { display: block; width: auto; max-width: min(100%, 14rem); object-fit: contain; }
-.layout-site-logo[data-logo-size="small"] img { height: 1.75rem; }
-.layout-site-logo[data-logo-size="medium"] img { height: 2.5rem; }
-.layout-site-logo[data-logo-size="large"] img { height: 3.5rem; }
-.layout-site-title { max-width: 100%; font-size: 1.25rem; }
-.layout-site-title[data-emphasis="strong"] { font-weight: 700; }
-.layout-menu { max-width: 100%; overflow-x: auto; }
-.layout-page-list ul, .layout-table-of-contents ul, .layout-table-of-contents ol { display: grid; gap: 0.5rem; margin: 0; padding-inline-start: 1.25rem; }
-.layout-table-of-contents li[data-heading-level="3"] { margin-inline-start: 0.75rem; }
-.layout-table-of-contents li[data-heading-level="4"] { margin-inline-start: 1.5rem; }
-.layout-copyright { color: var(--halo-site-color-text-muted); }
-
-@media (min-width: 640px) {
-  .layout-runtime-grid { padding: 1.5rem; grid-template-columns: repeat(8, minmax(0, 1fr)); }
-  .layout-runtime-region {
-    grid-row: var(--layout-tablet-row);
-    grid-column: var(--layout-tablet-column) / span var(--layout-tablet-span);
-  }
-  .layout-runtime-region[data-mobile-visible="false"] { display: flex; }
-  .layout-runtime-region[data-tablet-visible="false"] { display: none; }
-}
-
-@media (min-width: 1024px) {
-  .layout-runtime-grid { padding: 2rem; grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .layout-runtime-region {
-    grid-row: var(--layout-desktop-row);
-    grid-column: var(--layout-desktop-column) / span var(--layout-desktop-span);
-  }
-  .layout-runtime-region[data-tablet-visible="false"] { display: flex; }
-  .layout-runtime-region[data-desktop-visible="false"] { display: none; }
-}
-</style>

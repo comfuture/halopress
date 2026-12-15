@@ -8,8 +8,6 @@ const imageProvider = process.env.NUXT_IMAGE_PROVIDER
   || (isCloudflareBuild ? 'cloudflare' : 'ipx')
 const cloudflareBaseURL = process.env.NUXT_IMAGE_CLOUDFLARE_BASE_URL
 const ipxAssetsAlias = process.env.NUXT_IPX_ALIAS_ASSETS || 'http://localhost:3000/assets'
-const garuNodeEntry = fileURLToPath(import.meta.resolve('garu-ko'))
-const garuModelAsset = fileURLToPath(import.meta.resolve('garu-ko/worker/model'))
 
 export default defineNuxtConfig({
   modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/image', '@sidebase/nuxt-auth'],
@@ -60,12 +58,7 @@ export default defineNuxtConfig({
 
   nitro: {
     preset: 'cloudflare-module',
-    errorHandler: '~~/server/error-handler.ts',
-    externals: {
-      // The Node analyzer thread imports this package from an eval worker.
-      // Trace it explicitly so a copied node-server output stays self-contained.
-      traceInclude: [garuNodeEntry, garuModelAsset]
-    }
+    errorHandler: '~~/server/error-handler.ts'
   },
 
   hooks: {
@@ -90,7 +83,6 @@ export default defineNuxtConfig({
 
   vite: {
     optimizeDeps: {
-      exclude: ['garu-ko/browser'],
       include: [
         '@nuxt/ui > prosemirror-state',
         '@nuxt/ui > prosemirror-transform',
@@ -114,10 +106,7 @@ export default defineNuxtConfig({
     oauthGoogleEnabled: '',
     oauthGoogleClientId: '',
     oauthGoogleClientSecret: '',
-    public: {
-      keywordSearchMode: 'browser',
-      keywordSearchBrowserFallback: true
-    }
+    public: {}
   },
 
   auth: {

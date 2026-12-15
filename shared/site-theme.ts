@@ -359,7 +359,7 @@ export function siteThemeContrastRatio(first: string, second: string) {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-function contrastText(background: string) {
+export function contrastText(background: string) {
   return siteThemeContrastRatio(background, '#ffffff') >= siteThemeContrastRatio(background, '#18181b')
     ? '#ffffff'
     : '#18181b'

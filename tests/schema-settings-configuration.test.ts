@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   defaultSearchModeForFieldKind,
@@ -19,12 +17,6 @@ import {
   schemaPresentationForEditor,
   schemaPresentationPresetReplacements
 } from '../app/utils/schema-presentation-settings'
-
-const projectRoot = join(import.meta.dirname, '..')
-
-async function source(path: string) {
-  return await readFile(join(projectRoot, path), 'utf8')
-}
 
 describe('Schema Settings configuration contracts', () => {
   it('shares field eligibility and default search modes without runtime search dependencies', () => {
@@ -205,44 +197,5 @@ describe('Schema Settings configuration contracts', () => {
     const cleared = { ...mapped, slots: {} }
     expect(schemaPresentationFromEditor(cleared, mapped)).toBe(cleared)
     expect(cleared).toHaveProperty('slots', {})
-  })
-
-  it('uses one revision-aware AST for presentation and search while keeping Permissions immediate', async () => {
-    const [settings, context, inventory, schemaEditor, shared] = await Promise.all([
-      source('app/pages/_desk/schemas/[schemaKey]/settings.vue'),
-      source('app/composables/useSchemaSettingsDraft.ts'),
-      source('app/pages/_desk/schemas/index.vue'),
-      source('app/pages/_desk/schemas/[schemaKey]/index.vue'),
-      source('shared/search-field-capabilities.ts')
-    ])
-
-    expect(settings).toContain('await useSchemaSettingsDraft(schemaKey')
-    expect(settings).toContain('<CmsSchemaPresentationEditor')
-    expect(settings).toContain('<CmsSchemaSearchConfigurationEditor')
-    expect(settings).toContain('Permissions apply immediately and are not included in the Schema draft save state above.')
-    expect(settings).not.toContain('/lifecycle')
-    expect(settings).not.toContain('Schema lifecycle')
-
-    expect(context).toContain('revision: revision.value')
-    expect(context).toContain('ast: localAst')
-    expect(context).toContain('conflict.value')
-    expect(context).toContain('await Promise.all([draftRequest, publishedRequest])')
-    expect(context).not.toMatch(/\.\.\.draftRequest/)
-    expect(context).not.toContain('then:')
-    expect(context).not.toContain('catch:')
-    expect(context).not.toContain('finally:')
-
-    expect(inventory.indexOf('openLifecycleAction')).toBeLessThan(inventory.indexOf('/lifecycle`'))
-    expect(inventory).toContain('await $fetch<LifecycleImpact>(`/api/schema/${schema.schemaKey}/lifecycle`)')
-    expect(inventory).toContain(':aria-label="`Lifecycle actions for ${schema.title || schema.schemaKey}`"')
-    expect(inventory).toMatch(/<\/UPageCard>\s*[\s\S]*<UDropdownMenu/)
-
-    expect(schemaEditor).not.toContain('<CmsSchemaPresentationEditor')
-    expect(schemaEditor).toContain('Public presentation is configured in Settings')
-    expect(schemaEditor).toContain('useUnsavedNavigationGuard(isDirty')
-    expect(schemaEditor).toContain('for (const key of Object.keys(state.presentation)) delete')
-    expect(shared).not.toContain('analyzer')
-    expect(shared).not.toContain('indexer')
-    expect(shared).not.toContain('FTS')
   })
 })

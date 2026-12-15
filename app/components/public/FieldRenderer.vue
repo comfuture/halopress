@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SiteRichTextRenderer from '~/components/site-document/SiteRichTextRenderer.vue'
-import { formatPresentationDate, safePresentationLink } from '~/utils/schema-presentation'
+import { formatPresentationDate, safePresentationLink } from '~~/shared/schema-presentation'
 
 const props = defineProps<{
   field: any

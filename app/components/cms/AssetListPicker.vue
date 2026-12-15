@@ -140,7 +140,7 @@ function remove(index: number) {
     <UAlert v-else title="No assets selected" description="Upload an image or choose one from the asset library." icon="i-lucide-images" variant="subtle" />
 
     <div class="grid gap-3 sm:grid-cols-2">
-      <UFileUpload v-model="file" accept="image/*" :disabled="uploading || atMaximum" :interactive="!uploading && !atMaximum" label="Upload image" description="Drag & drop or click to select." class="min-h-28" />
+      <UFileUpload v-model="file" accept="image/*" :disabled="uploading || atMaximum" :interactive="!uploading && !atMaximum" label="Upload image" class="min-h-28" />
       <div class="flex min-h-28 items-center justify-center rounded-lg border border-dashed border-default bg-elevated/30 p-4">
         <UModal v-model:open="paletteOpen" title="Select existing asset" :ui="{ content: 'bg-default flex flex-col focus:outline-none w-[min(720px,96vw)]', body: 'p-0 sm:p-0', footer: 'justify-end' }">
           <UButton color="neutral" variant="outline" icon="i-lucide-images" :disabled="atMaximum">Select existing</UButton>

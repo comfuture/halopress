@@ -1,3 +1,6 @@
+import { boxStyle, cardLink, isBox } from './box'
+import { calloutTone, columnRatio, compositionClass, compositionTags, isComposition, narrowColumns, validComposition, type CompositionNode } from './composition'
+import { acceptsChild, cellSpan, isStructuredNode, validStructure, type StructuredNode } from './document-structure'
 import {
   hasUnsafePortableUrlCharacters,
   isPortablePageAssetPath,
@@ -493,7 +496,7 @@ function writeRichTextMarks(
   for (const closing of closings) writer.push(closing)
 }
 
-type PortableNodeContext = 'block' | 'inline' | 'list' | 'code'
+type PortableNodeContext = 'block' | 'inline' | 'list' | 'code' | StructuredNode | CompositionNode
 
 type RichTextWriteOptions = {
   standaloneV2: boolean
@@ -565,6 +568,58 @@ function writeRichTextNode(
     }
   }
 
+  if (isComposition(type)) {
+    if (!options.standaloneV2 || !validComposition(type, node.content, options.context)) {
+      writeRichTextFallback(writer, options.context)
+      return
+    }
+    const tag = compositionTags[type]
+    writer.push(`<${tag}`)
+    writer.attribute('class', compositionClass(type))
+    if (isBox(type)) writer.attribute('style', boxStyle(type, node.attrs?.appearance))
+    if (type === 'columns') {
+      writer.attribute('data-ratio', columnRatio(node.attrs?.ratio))
+      writer.attribute('data-narrow', narrowColumns(node.attrs?.narrow, node.content.length) ?? undefined)
+    }
+    if (type === 'callout') writer.attribute('data-tone', calloutTone(node.attrs?.tone))
+    writer.push('>')
+    writeRichTextChildren(writer, node, origin, depth, options, type === 'disclosureTitle' || type === 'cardActions' ? 'inline' : type)
+    const link = type === 'card' && cardLink(node.attrs?.href, node.content)
+    if (link) {
+      writer.push('<a class="halo-card-link"')
+      writer.attribute('href', resolvePortableLinkUrl(link.href, origin) ?? undefined)
+      writer.attribute('aria-label', link.label)
+      writer.push('></a>')
+    }
+    writer.push(`</${tag}>`)
+    return
+  }
+  if (isStructuredNode(type)) {
+    if (!options.standaloneV2 || !acceptsChild(options.context, type)
+      || ((type === 'table' || type === 'taskList') && !validStructure(type, node.content))) {
+      writeRichTextFallback(writer, options.context)
+      return
+    }
+    const tag = { table: 'table', tableRow: 'tr', tableHeader: 'th', tableCell: 'td', taskList: 'ul', taskItem: 'li' }[type]
+    if (type === 'table') writer.push('<div class="halo-table">')
+    writer.push(`<${tag}`)
+    if (type === 'tableHeader' || type === 'tableCell') {
+      writer.attribute('colspan', cellSpan(node.attrs?.colspan))
+      writer.attribute('rowspan', cellSpan(node.attrs?.rowspan))
+    }
+    if (type === 'taskList') writer.attribute('class', 'halo-tasks')
+    writer.push('>')
+    if (type === 'table') writer.push('<tbody>')
+    if (type === 'taskItem') writer.push(node.attrs?.checked === true
+      ? '<input type="checkbox" disabled checked><div>'
+      : '<input type="checkbox" disabled><div>')
+    writeRichTextChildren(writer, node, origin, depth, options, type)
+    if (type === 'taskItem') writer.push('</div>')
+    if (type === 'table') writer.push('</tbody>')
+    writer.push(`</${tag}>`)
+    if (type === 'table') writer.push('</div>')
+    return
+  }
   if (type === 'text') {
     const text = typeof node.text === 'string' ? node.text : ''
     if (options.standaloneV2 && options.context === 'code') writer.escaped(text)
@@ -1011,9 +1066,11 @@ function writeRichTextDocumentContent(
   }
 }
 
+type DocumentRenderOptions = PortableRenderOptions & { colorMode?: 'default' | 'light' | 'dark' }
+
 function renderWithFallback(
-  options: PortableRenderOptions,
-  root: { className: string, contentKind: string },
+  options: DocumentRenderOptions,
+  root: { className: string, contentKind: string, standaloneV2?: boolean },
   render: (writer: PortableWriter, origin: string) => void,
   sharedBudget?: PortableBudget,
   headingPrefix = normalizedHeadingPrefix(options.headingIdPrefix)
@@ -1024,7 +1081,9 @@ function renderWithFallback(
   const colorMode = theme?.colorMode === 'light' || theme?.colorMode === 'dark'
     ? theme.colorMode
     : 'default'
-  const rootStart = `<article class="halo-content ${root.className}" data-halo-contract-version="1" data-halo-content="${root.contentKind}" data-halo-color-mode="${colorMode}">`
+  const mode = root.standaloneV2 ? options.colorMode : colorMode
+  const modeAttribute = mode ? ` data-halo-color-mode="${escapePortableHtml(mode)}"` : ''
+  const rootStart = `<article class="halo-content ${root.className}" data-halo-contract-version="${root.standaloneV2 ? 2 : 1}" data-halo-content="${root.contentKind}"${modeAttribute}>`
   const rootEnd = '</article>'
   const fallback = `${rootStart}<p class="halo-content-fallback" role="status">Content exceeds portable rendering limits</p>${rootEnd}`
   const budget = sharedBudget ?? new PortableBudget(limits)
@@ -1082,9 +1141,9 @@ export function createPortablePageRendering(
  */
 export function createPortablePageRenderingForStandaloneV2(
   document: unknown,
-  options: PortableRenderOptions
+  options: DocumentRenderOptions
 ): PortableDocumentRendering {
-  const rendered = renderWithFallback(options, { className: 'halo-page', contentKind: 'page' }, (writer, origin) => {
+  const rendered = renderWithFallback(options, { className: 'halo-page', contentKind: 'page', standaloneV2: true }, (writer, origin) => {
     writeRichTextDocumentContent(writer, document, origin, {
       allowPageBlocks: true,
       allowPageHero: true,
@@ -1160,7 +1219,7 @@ function createPortableStructuredContentRenderingInternal(
         ].join('-').slice(0, 48)
     const rendered = renderWithFallback(
       options,
-      { className: 'halo-richtext', contentKind: 'richtext' },
+      { className: 'halo-richtext', contentKind: 'richtext', standaloneV2 },
       (writer, origin) => writeRichTextDocumentContent(writer, content[fieldKey], origin, {
         allowPageBlocks: false,
         standaloneV2
@@ -1203,7 +1262,7 @@ export function createPortableStructuredContentRendering(
 export function createPortableStructuredContentRenderingForStandaloneV2(
   content: Record<string, unknown>,
   schemaFields: PortableSchemaField[],
-  options: PortableRenderOptions
+  options: DocumentRenderOptions
 ): PortableStructuredContentRendering {
   return createPortableStructuredContentRenderingInternal(content, schemaFields, options, true)
 }

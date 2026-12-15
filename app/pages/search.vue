@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import type { LayoutRenderProjection } from '~~/shared/layout-rendering'
+
+definePageMeta({ layout: false })
+const { data: siteLayout } = await useFetch<LayoutRenderProjection>('/api/delivery/site-layout')
 const route = useRoute()
 const requestUrl = useRequestURL()
 const { applyPublic } = usePublicPageDeliveryHeaders()
@@ -34,6 +38,7 @@ async function updateQuery(query: string) {
 </script>
 
 <template>
+  <SitePublicFrame :projection="siteLayout">
   <UContainer class="py-10 sm:py-14">
     <UPage>
       <UPageBody>
@@ -46,4 +51,5 @@ async function updateQuery(query: string) {
       </UPageBody>
     </UPage>
   </UContainer>
+  </SitePublicFrame>
 </template>

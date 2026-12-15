@@ -799,7 +799,7 @@ export type InstallPhase =
   | 'resume_required'
   | 'complete'
 
-export async function getInstallStatus(db: any, now = new Date()) {
+async function missingInstallationTables(db: any) {
   const requiredTables = [...REQUIRED_INSTALL_TABLES]
   const rows = await db.values(
     sql.raw(
@@ -809,8 +809,19 @@ export async function getInstallStatus(db: any, now = new Date()) {
     )
   )
   const existingTables = new Set((rows ?? []).map((row: any[]) => row?.[0]).filter(Boolean))
-  const missingTables = requiredTables.filter(name => !existingTables.has(name))
+  return requiredTables.filter(name => !existingTables.has(name))
+}
 
+// Public document requests need no installation diagnostics or row counts.
+export async function isInstallationReady(db: any) {
+  if ((await missingInstallationTables(db)).length) return false
+  const row = await db.select({ state: installation.state }).from(installation)
+    .where(eq(installation.key, INSTALLATION_KEY)).get()
+  return row?.state === 'complete'
+}
+
+export async function getInstallStatus(db: any, now = new Date()) {
+  const missingTables = await missingInstallationTables(db)
   if (missingTables.length) {
     return {
       ready: false,

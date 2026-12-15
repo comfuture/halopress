@@ -12,6 +12,7 @@ const layoutClass = computed(() => props.template === 'list'
     <NuxtLink
       v-for="item in items"
       :key="item.id"
+      external
       :to="item.publicPath || `/${schemaKey}/${item.id}`"
       class="group block overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :class="template === 'list' ? 'flex items-center gap-4 p-4' : 'rounded-xl border border-default bg-default'"
@@ -23,7 +24,6 @@ const layoutClass = computed(() => props.template === 'list'
       <div class="min-w-0 p-4" :class="template === 'list' ? 'p-0' : ''">
         <h2 class="text-lg font-semibold text-highlighted group-hover:text-primary">{{ item.title || 'Untitled' }}</h2>
         <p v-if="item.description" class="mt-1 line-clamp-3 text-sm text-muted">{{ item.description }}</p>
-        <p v-else class="mt-1 text-sm text-dimmed">Open published entry</p>
       </div>
     </NuxtLink>
   </div>

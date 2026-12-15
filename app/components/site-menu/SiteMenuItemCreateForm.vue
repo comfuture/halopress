@@ -25,11 +25,11 @@ const emit = defineEmits<{
 }>()
 
 const kindItems = computed(() => [
-  { label: 'Static link', value: 'static' },
+  { label: 'A single link', value: 'static' },
   ...(props.allowDynamic
     ? [
-        { label: 'Content query', value: 'schemaQuery' },
-        { label: 'Page list', value: 'pagePrefix' }
+        { label: 'Recent stories from a collection', value: 'schemaQuery' },
+        { label: 'Pages in a section', value: 'pagePrefix' }
       ]
     : [])
 ])
@@ -45,11 +45,10 @@ const kindItems = computed(() => [
     @submit="emit('submit', $event)"
     @error="emit('error', $event)"
   >
-    <UFormField
-      label="Item type"
-      description="Choose a typed source. Menu items never store query expressions or executable text."
-      required
-    >
+    <details :open="itemKind !== 'static'" class="border-t border-default pt-3">
+      <summary class="cursor-pointer text-sm font-medium text-muted">Advanced · automatic links</summary>
+      <p class="mt-3 mb-4 text-sm text-muted">Links update automatically as you publish.</p>
+      <UFormField label="What should readers see?" required>
       <USelect
         :model-value="itemKind"
         :items="kindItems"
@@ -58,12 +57,12 @@ const kindItems = computed(() => [
         data-menu-item-kind
         @update:model-value="emit('selectKind', $event as SiteMenuCreateItemKind)"
       />
-    </UFormField>
+      </UFormField>
 
     <UAlert
       v-if="!allowDynamic"
-      title="Dynamic source limit reached"
-      description="This Menu already contains the maximum number of dynamic sources. Static links can still be added."
+      title="Automatic list limit reached"
+      description="This menu has reached its automatic list limit. You can still add single links."
       color="warning"
       variant="subtle"
       icon="i-lucide-info"
@@ -79,8 +78,9 @@ const kindItems = computed(() => [
       autofocus
       @update:model-value="emit('updateDraft', $event)"
     />
+    </details>
     <SiteMenuItemEditor
-      v-else
+      v-if="!isSiteMenuDynamicItem(draft)"
       :model-value="draft"
       path-prefix="create"
       autofocus-label

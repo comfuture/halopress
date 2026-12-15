@@ -1,6 +1,5 @@
 import { computed, unref } from 'vue'
 import type { MaybeRef } from 'vue'
-import { convertJsonSchemaToZod } from 'zod-from-json-schema'
 import type { HalopressItem } from './useHalopressQuery'
 import type { StandaloneStructuredContentRendering } from '~~/shared/standalone-document'
 
@@ -19,6 +18,7 @@ export type HalopressContentOptions = {
   id?: MaybeRef<string | number>
   order?: MaybeRef<'asc' | 'desc'>
   status?: MaybeRef<string>
+  includeSurroundings?: MaybeRef<boolean>
   includeRendering?: MaybeRef<boolean>
   respectStandalonePageClaim?: MaybeRef<boolean>
 }
@@ -49,7 +49,7 @@ export async function useHalopressContent(schemaOrPath: MaybeRef<string>, option
     status: unref(options.status) ?? undefined,
     rendering: unref(options.includeRendering) === false ? '0' : undefined,
     routeScope: unref(options.respectStandalonePageClaim) ? 'public-page' : undefined,
-    surroundings: '1',
+    surroundings: unref(options.includeSurroundings) === false ? undefined : '1',
     includeSchema: '1'
   }))
 
@@ -59,41 +59,13 @@ export async function useHalopressContent(schemaOrPath: MaybeRef<string>, option
   )
   const schema = computed(() => data.value?.schema ?? null)
 
-  const schemaZod = computed(() => {
-    if (!schema.value?.jsonSchema) return null
-    try {
-      return convertJsonSchemaToZod(schema.value.jsonSchema)
-    } catch (err) {
-      if (import.meta.dev) {
-        console.warn(`[halopress] Failed to convert jsonSchema for ${schemaKey.value}`, err)
-      }
-      return null
-    }
-  })
-
+  // Delivery already validates against the exact immutable schema version.
+  // Public readers do not need a second schema compiler in their browser.
   const content = computed(() => {
     if (!data.value) return null
     const { surroundings: _surroundings, schema: _schema, ...base } = data.value
-    if (!base) return null
-    const rawContent = (base as any).content ?? (base as any).extra ?? {}
-    const zodSchema = schemaZod.value
-    if (!zodSchema) return base
-    const result = zodSchema.safeParse(rawContent)
-    if (result.success) {
-      return {
-        ...base,
-        content: result.data,
-        extra: result.data
-      }
-    }
-    if (import.meta.dev) {
-      console.warn(`[halopress] Content payload failed schema validation for ${schemaKey.value}/${contentId.value}`, result.error)
-    }
-    return {
-      ...base,
-      content: rawContent,
-      extra: rawContent
-    }
+    const content = (base as any).content ?? (base as any).extra ?? {}
+    return { ...base, content, extra: content }
   })
 
   const surroundings = computed(() => data.value?.surroundings ?? { prev: null, next: null })
@@ -102,7 +74,6 @@ export async function useHalopressContent(schemaOrPath: MaybeRef<string>, option
     content,
     surroundings,
     schema,
-    schemaZod,
     reload: refresh,
     pending,
     error

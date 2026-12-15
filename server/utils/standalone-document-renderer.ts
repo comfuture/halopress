@@ -13,25 +13,21 @@ import {
 import type { H3Event } from 'h3'
 import { requireTrustedRequestOrigin } from './request-origin'
 
+export type StandaloneOptions = { origin: string, colorMode?: 'default' | 'dark' | 'light' }
+
 function standaloneStylesheetUrl(origin: string) {
   return new URL(STANDALONE_DOCUMENT_STYLESHEET_PATH, normalizePortableOrigin(origin)).href
 }
 
-function standaloneFragment(html: string) {
-  return html
-    .replace('data-halo-contract-version="1"', 'data-halo-contract-version="2"')
-    .replace(/ data-halo-color-mode="(?:default|light|dark)"/, '')
-}
-
 export function createStandalonePageRendering(
   document: unknown,
-  options: { origin: string }
+  options: StandaloneOptions
 ): StandaloneDocumentRendering {
-  const rendering = createPortablePageRenderingForStandaloneV2(document, { origin: options.origin })
+  const rendering = createPortablePageRenderingForStandaloneV2(document, options)
   return {
     contractVersion: STANDALONE_DOCUMENT_CONTRACT_VERSION,
     stylesheets: [standaloneStylesheetUrl(options.origin)],
-    html: standaloneFragment(rendering.html),
+    html: rendering.html,
     outline: rendering.outline
   }
 }
@@ -39,16 +35,13 @@ export function createStandalonePageRendering(
 export function createStandaloneStructuredContentRendering(
   content: Record<string, unknown>,
   fields: StandaloneSchemaField[],
-  options: { origin: string }
+  options: StandaloneOptions
 ): StandaloneStructuredContentRendering {
-  const rendering = createPortableStructuredContentRenderingForStandaloneV2(content, fields, { origin: options.origin })
+  const rendering = createPortableStructuredContentRenderingForStandaloneV2(content, fields, options)
   return {
     contractVersion: STANDALONE_DOCUMENT_CONTRACT_VERSION,
     stylesheets: [standaloneStylesheetUrl(options.origin)],
-    fields: Object.fromEntries(Object.entries(rendering.fields).map(([key, field]) => [key, {
-      ...field,
-      html: standaloneFragment(field.html)
-    }])),
+    fields: rendering.fields,
     outline: rendering.outline,
     ...(rendering.truncated ? { truncated: true as const } : {})
   }

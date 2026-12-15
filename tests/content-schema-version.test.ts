@@ -49,6 +49,8 @@ describe('useHalopressContent schema version', () => {
       query: {
         order: undefined,
         status: undefined,
+        rendering: undefined,
+        routeScope: undefined,
         surroundings: '1',
         includeSchema: '1'
       }

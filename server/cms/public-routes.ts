@@ -293,7 +293,7 @@ export async function resolvePublicRoute(db: Db, requestedPath: string) {
         eq(publicRouteTable.documentId, claim.documentId),
         eq(publicRouteTable.routeKind, 'canonical')
       )).get()
-  if (!canonical || !await isPubliclyReadable(db, canonical)) return null
+  if (!canonical || (claim !== canonical && !await isPubliclyReadable(db, canonical))) return null
   return {
     path,
     canonicalPath: canonical.path,

@@ -2,11 +2,17 @@
 
 HaloPress settings are feature-owned contracts, not a public or administrator-facing key/value editor.
 
-Desk navigation follows the same ownership boundary. `/_desk/settings/**` contains only HaloPress administrator behavior: browser-local Desk preferences and the combined authentication-and-membership workflow. Everything that affects the public website belongs to `/_desk/site/**`, including Site enablement, identity, branding, the default HaloPress Layout, Themes, Menus, and preserved built-in-renderer compatibility values. The main Desk sidebar is the only Settings navigation surface; empty speculative destinations are not registered.
+The sidebar account menu switches Desk between system, light and dark modes. `/_desk/settings` controls registration, member roles and invitations. Advanced links to Google authentication and Operations. Operations opens individual collections, their schemas, Pages and public search. Public site settings live under `/_desk/site/**`.
 
 Desk color mode is stored as a browser cookie and applied through Nuxt color mode when the Desk layout mounts. It never reads or writes `site.presentation`, Theme documents, Layouts, Menus, or portable rendering artifacts. Public Site color-mode ownership remains with the active Theme or preserved built-in presentation contract.
 
-The shared section registry in `shared/settings-sections.ts` owns only implemented Desk routes. Each implemented server section must:
+The Site landing page is the builder. Choose a ready-made Classic, Editorial, or Library Layout (or a saved Layout), inspect the real public content in a private preview, and click a navigation placement to edit its menu in a side panel. Starter selection creates and assigns a Layout in one action, reusing unchanged starters without replacing customized documents. The homepage and search inherit the same Site default as content routes; explicit Page/Schema assignments retain priority.
+
+The Site sidebar opens the builder, Appearance and Settings. Appearance previews draft palettes, type and spacing using the same CSS compiler as the published theme. Visitors see the change after publication. Site settings previews the browser tab, header and shared links while editing identity and images. Built-in layout and footer controls expand on demand.
+
+Navigation editing uses published Page and public Collection pickers rather than internal IDs. Labels, destinations, ordering, removal, and optional external links can be changed directly. Saved nested/automatic items survive quick editing. Automatic-link creation is hidden under **Advanced**, with examples for recent stories and section pages, a source/order/preview guide, and optional filters and decorations. The advanced menu editor previews unsaved results and explains why page-context lists can be empty on the homepage.
+
+Each implemented server section must:
 
 1. define a strict, versioned schema and safe defaults in `shared/`;
 2. expose an administrator endpoint that calls `requireAdmin` before reading a body or database state;
@@ -132,4 +138,4 @@ See [Layout resource contract](./site-layouts.md) for the complete document, pre
 
 Membership uses the same typed-section pattern with one atomic `auth.membership.policy` JSON value. It controls disabled, open, invitation-only, and approval-required admission separately from provider credentials. Invitation codes are email-bound, expiring, single-use values whose hashes are stored in the database. See [Public membership and authentication](./AUTH_MEMBERSHIP.md) for canonical-email migration behavior, stable Google identity linking, rate limits, session enforcement, and recovery limitations.
 
-Future Publishing, Integrations, and Operations features may add a Settings child only after a typed, actionable administrator UI exists. They must not reserve empty user-facing routes or add fields to the site-presentation document unless those fields are part of the public shell contract.
+Add new destinations only when administrators can use them. Keep settings outside the site-presentation document unless they are part of the public shell contract.

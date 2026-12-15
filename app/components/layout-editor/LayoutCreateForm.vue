@@ -40,7 +40,6 @@ const presetItems = computed<RadioGroupItem[]>(() => props.presets.map(preset =>
     <UFormField
       name="name"
       label="Layout name"
-      description="Names are unique regardless of case and become part of the public Layout contract."
       required
       :error="nameError"
     >

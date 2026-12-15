@@ -377,6 +377,10 @@ async function resolveCandidates(event: H3Event, candidates: LayoutAssignmentCan
   return resolveLayoutAssignmentCandidates(true, [...candidates, await siteCandidate(db)])
 }
 
+export function resolveSiteLayout(event: H3Event): Promise<ResolvedLayoutAssignment> {
+  return resolveCandidates(event, [])
+}
+
 export async function resolvePublishedPageLayout(event: H3Event, pageId: string): Promise<ResolvedLayoutAssignment> {
   const db = await getDb(event)
   const row = await db.select({ publishedRevisionId: pageTable.publishedRevisionId })
@@ -418,7 +422,7 @@ export async function resolveSchemaVersionLayout(
     eq(schemaTable.schemaKey, schemaKey),
     eq(schemaTable.version, schemaVersion)
   )).get()
-  let layoutId: string | null = null
+  let layoutId: string | null
   try {
     const value = row ? JSON.parse(row.astJson)?.presentation?.layoutId : null
     layoutId = typeof value === 'string' ? value : null

@@ -186,13 +186,13 @@ const permissionColumns = [
     <template #header>
       <DeskNavbar :title="`Schema: ${schemaKey}`">
         <template #title>
-          <div class="flex min-w-0 flex-col">
-            <UBreadcrumb :items="breadcrumbItems" />
-            <span class="truncate text-xs text-muted">Configure public presentation, search behavior, and role access for this content type.</span>
-          </div>
+          <UBreadcrumb :items="breadcrumbItems" />
         </template>
 
         <template #actions>
+          <UButton v-if="!isNew" :to="`/_desk/schemas/${schemaKey}`" icon="i-lucide-arrow-up-right" aria-label="Review and publish Schema" color="neutral" variant="ghost">
+            <span class="hidden sm:inline">Review & publish</span>
+          </UButton>
           <UButton
             v-if="!isNew"
             icon="i-lucide-save"
@@ -266,23 +266,7 @@ const permissionColumns = [
           </div>
 
           <template v-else-if="ast">
-            <UAlert
-              :title="draftDirty ? 'Unsaved Schema draft changes' : differsFromPublished ? 'Saved draft differs from published' : 'Settings match the published Schema'"
-              :description="draftDirty
-                ? 'Save these Settings to create the next immutable Schema draft revision.'
-                : differsFromPublished
-                  ? 'Public routes and active search keep the published configuration until you publish from the Schema editor.'
-                  : 'Any new Settings change will remain draft-only until explicit publication.'"
-              :icon="draftDirty || differsFromPublished ? 'i-lucide-file-pen-line' : 'i-lucide-circle-check'"
-              :color="draftDirty || differsFromPublished ? 'warning' : 'success'"
-              variant="subtle"
-            >
-              <template #actions>
-                <UButton :to="`/_desk/schemas/${schemaKey}`" color="neutral" variant="outline">
-                  Open Schema editor to publish
-                </UButton>
-              </template>
-            </UAlert>
+            <p :class="draftDirty || differsFromPublished ? 'text-sm text-warning' : 'sr-only'" aria-live="polite">{{ draftDirty ? 'Unsaved changes' : differsFromPublished ? 'Unpublished changes' : '' }}</p>
 
             <CmsSchemaPresentationEditor
               v-model="presentation"
@@ -312,9 +296,9 @@ const permissionColumns = [
               <USkeleton class="h-10 w-full" />
             </div>
 
-            <div v-else class="overflow-x-auto rounded-lg border border-default">
+            <div v-else class="overflow-x-auto border-y border-default">
               <div class="min-w-[52rem]">
-                <div class="grid grid-cols-[minmax(10rem,1fr)_repeat(6,72px)] items-center gap-2 border-b px-4 py-2 text-xs uppercase tracking-wide text-muted">
+                <div class="grid grid-cols-[minmax(10rem,1fr)_repeat(6,72px)] items-center gap-2 border-b px-4 py-2 text-xs text-muted">
                   <span>Role</span>
                   <span v-for="[, label] in permissionColumns" :key="label" class="text-center">{{ label }}</span>
                 </div>
@@ -325,7 +309,7 @@ const permissionColumns = [
                 >
                   <div class="min-w-0">
                     <div class="truncate text-sm font-medium">{{ role.title || role.roleKey }}</div>
-                    <div class="truncate font-mono text-xs text-muted">{{ role.roleKey }}</div>
+                    <div v-if="role.title && role.title.toLowerCase() !== role.roleKey.toLowerCase()" class="truncate font-mono text-xs text-muted">{{ role.roleKey }}</div>
                   </div>
                   <div v-for="[key, label] in permissionColumns" :key="key" class="flex justify-center">
                     <USwitch

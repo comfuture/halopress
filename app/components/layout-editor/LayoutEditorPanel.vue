@@ -73,15 +73,11 @@ function forwardElementMove(
   >
     <template #elements>
       <div class="h-full min-h-0 overflow-y-auto p-4" data-layout-elements-panel>
-        <div class="mb-4">
-          <h3 class="font-semibold text-highlighted">Element palette</h3>
-          <p class="text-sm text-muted">Click for a focused picker, or drag a safe default into an explicit region.</p>
-        </div>
-        <ul class="space-y-2">
+        <ul class="divide-y divide-default">
           <li
             v-for="descriptor in descriptors"
             :key="descriptor.type"
-            class="rounded-md border border-default p-3"
+            class="py-3"
             :draggable="!unavailable(descriptor)"
             :data-layout-palette="descriptor.type"
             @dragstart="emit('paletteDragstart', $event, descriptor.type)"
@@ -90,7 +86,6 @@ function forwardElementMove(
               <UIcon :name="descriptor.icon" class="mt-0.5 size-5 shrink-0 text-muted" />
               <div class="min-w-0 flex-1">
                 <p class="font-medium text-highlighted">{{ descriptor.label }}</p>
-                <p class="text-xs text-muted">{{ descriptor.summary }}</p>
               </div>
               <UButton
                 type="button"

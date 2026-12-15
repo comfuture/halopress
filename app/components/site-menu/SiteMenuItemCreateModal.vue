@@ -45,8 +45,8 @@ const allowDynamic = computed(() => props.dynamicSourceCount < SITE_MENU_MAX_DYN
 
 const title = computed(() => props.kind === 'parent' ? 'Add menu item' : 'Add child item')
 const description = computed(() => props.kind === 'parent'
-  ? 'Choose a static link, typed content query, or Page list. You can continue editing it in the inspector.'
-  : `Choose a static link or typed dynamic source${props.parentLabel ? ` for ${props.parentLabel}` : ''}.`)
+  ? 'Give your link a name and choose where it goes. Automatic lists are optional under Advanced.'
+  : `Add a link inside ${props.parentLabel || 'this submenu'}. Automatic lists are optional under Advanced.`)
 
 function newDraft(kind: SiteMenuCreateItemKind): SiteMenuChild {
   return createSiteMenuItemDraft(kind, `menu-${ulid()}`, props.sourceOptions)

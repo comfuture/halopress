@@ -5,7 +5,7 @@ import {
   presentationText,
   reservedPresentationFieldIds,
   resolveSchemaPresentation
-} from '~/utils/schema-presentation'
+} from '~~/shared/schema-presentation'
 const props = defineProps<{
   schema: any
   content: Record<string, unknown>

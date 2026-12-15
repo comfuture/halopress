@@ -1,10 +1,6 @@
 import type { FieldKind, SearchConfig, SchemaRegistry } from './types'
-import { Node, generateText, mergeAttributes } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
-import TextAlign from '@tiptap/extension-text-align'
-import HorizontalRule from '@tiptap/extension-horizontal-rule'
-import Image from '@tiptap/extension-image'
-import Mention from '@tiptap/extension-mention'
+import { createRichTextProfile } from '../../app/editor/profiles/richText'
+import { generateText } from '@tiptap/core'
 import { generateHTML } from '@tiptap/html/server'
 import {
   FILTERABLE_FIELD_KINDS,
@@ -30,31 +26,7 @@ export const FILTERABLE_KINDS = FILTERABLE_FIELD_KINDS as Set<FieldKind>
 export const SORTABLE_KINDS = SORTABLE_FIELD_KINDS as Set<FieldKind>
 export const FULL_TEXT_KINDS = FULL_TEXT_FIELD_KINDS as Set<FieldKind>
 
-const ServerImageUpload = Node.create({
-  name: 'imageUpload',
-  group: 'block',
-  atom: true,
-  draggable: false,
-  parseHTML() {
-    return [{ tag: 'div[data-type="image-upload"]' }]
-  },
-  renderHTML({ HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-type': 'image-upload' })]
-  }
-})
-
-const richtextExtensions = [
-  StarterKit.configure({
-    horizontalRule: false,
-    heading: { levels: [1, 2, 3, 4] },
-    link: { openOnClick: false }
-  }),
-  HorizontalRule,
-  Image,
-  Mention,
-  TextAlign.configure({ types: ['heading', 'paragraph'] }),
-  ServerImageUpload
-]
+const richtextExtensions = createRichTextProfile().readOnlyExtensions
 
 export function searchDataTypeForKind(kind: FieldKind): SearchDataType | null {
   if (kind === 'number') return 'float'

@@ -4,7 +4,7 @@ import { content as contentTable, contentListing } from '../db/schema'
 import { executeDbStatement } from '../db/transaction'
 import type { DbStatement } from '../db/transaction'
 import type { SchemaRegistry } from './types'
-import { getPublishedSchema } from './repo'
+import { getSchemaVersion } from './repo'
 import { parseContentJson } from './content-json'
 import { buildListingProjection } from './listing'
 
@@ -122,9 +122,10 @@ export async function syncContentListing(args: {
 
     const content = parseContentJson(row.contentJson)
 
-    if (!registryCache.has(row.schemaKey)) {
-      const active = await getPublishedSchema(db, row.schemaKey, { includeInactive: true })
-      registryCache.set(row.schemaKey, active?.registry ?? null)
+    const versionKey = `${row.schemaKey}:${row.schemaVersion}`
+    if (!registryCache.has(versionKey)) {
+      const source = await getSchemaVersion(db, row.schemaKey, row.schemaVersion)
+      registryCache.set(versionKey, source?.registry ?? null)
     }
 
     const createdAt = row.createdAt instanceof Date ? row.createdAt : new Date(row.createdAt)
@@ -133,7 +134,7 @@ export async function syncContentListing(args: {
     try {
       await upsertContentListingSnapshot({
         db,
-        registry: registryCache.get(row.schemaKey) ?? null,
+        registry: registryCache.get(versionKey) ?? null,
         content,
         contentId: row.id,
         schemaKey: row.schemaKey,

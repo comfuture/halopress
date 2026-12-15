@@ -1,3 +1,4 @@
+import { listWindow } from '../../utils/list-window'
 import { desc } from 'drizzle-orm'
 import { getQuery } from 'h3'
 
@@ -8,7 +9,7 @@ import { requireAdmin } from '../../utils/auth'
 export default defineEventHandler(async (event) => {
   await requireAdmin(event)
   const q = getQuery(event)
-  const limit = Math.min(Number(q.limit ?? 50) || 50, 100)
+  const { limit, offset } = listWindow(q, 50, 100)
   const db = await getDb(event)
   const items = await db
     .select({
@@ -20,9 +21,9 @@ export default defineEventHandler(async (event) => {
       createdAt: assetTable.createdAt
     })
     .from(assetTable)
-    .orderBy(desc(assetTable.createdAt))
-    .limit(limit)
+    .orderBy(desc(assetTable.createdAt), desc(assetTable.id))
+    .limit(limit + 1).offset(offset)
 
-  return { items }
+  return { items: items.slice(0, limit), hasMore: items.length > limit }
 })
 

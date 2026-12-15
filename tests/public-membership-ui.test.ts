@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { formatDate } from '../app/composables/useDisplayLocale'
+import { formatInvitationExpiry, resolveDisplayLocale } from '../app/composables/useDisplayLocale'
 
 const root = resolve(import.meta.dirname, '..')
 
@@ -76,27 +76,20 @@ describe('public membership UI contracts', () => {
     expect(security).toContain(`provider's stable account identity`)
   })
 
-  it('uses resilient provider icons and invitation controls', async () => {
-    const [providers, membership, locale] = await Promise.all([
-      readProjectFile('app/components/PublicAuthProviders.vue'),
-      readProjectFile('app/components/settings/MembershipPanel.vue'),
-      readProjectFile('app/composables/useDisplayLocale.ts')
-    ])
-
+  it('provides an icon fallback for unknown sign-in providers', async () => {
+    const providers = await readProjectFile('app/components/PublicAuthProviders.vue')
     expect(providers).toContain(`providerId === 'google'`)
     expect(providers).toContain(`:icon="providerIcon(provider.id)"`)
     expect(providers).toContain(`'i-lucide-key-round'`)
-    expect(membership).toContain(`useFetch<MembershipSettings>('/api/settings/membership')`)
-    expect(membership).toContain(`useFetch<{ items: Invitation[] }>('/api/settings/membership/invitations')`)
-    expect(membership).not.toMatch(/const \[[\s\S]*?\] = await Promise\.all/)
-    expect(membership).toContain(`const locale = useDisplayLocale()`)
-    expect(locale).toContain(`useState<string>('display-locale'`)
-    expect(membership).toContain(`timeZone: 'UTC'`)
-    expect(formatDate('2026-07-14T23:30:00-10:00', 'en-US', {
-      month: 'short',
-      timeZone: 'UTC'
-    })).toBe('Jul 15, 2026')
-    expect(membership).toContain(`typeof navigator.clipboard?.writeText !== 'function'`)
-    expect(membership).toContain('Could not copy invitation code')
+  })
+
+  it('uses valid locales for dates even with a wildcard or malformed language preference', () => {
+    expect(resolveDisplayLocale('*')).toBe('en-US')
+    expect(resolveDisplayLocale('bad_tag, ko-KR;q=0.9, *;q=0.1')).toBe('ko-KR')
+  })
+
+  it('keeps the invitation expiry date in UTC across time zones', () => {
+    expect(formatInvitationExpiry('2026-07-14T23:30:00-10:00', 'en-US')).toBe('Jul 15, 2026')
+    expect(formatInvitationExpiry('2026-07-15T01:00:00+09:00', 'en-US')).toBe('Jul 14, 2026')
   })
 })

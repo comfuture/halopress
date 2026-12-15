@@ -4,8 +4,10 @@ import HorizontalRule from '@tiptap/extension-horizontal-rule'
 import Image from '@tiptap/extension-image'
 import Mention from '@tiptap/extension-mention'
 import TextAlign from '@tiptap/extension-text-align'
+import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table'
 import StarterKit from '@tiptap/starter-kit'
 
+import { compositionExtensions, editorStarterKit, insertComposition, insertItems } from '../composition'
 import ImageUpload from '../RichEditorImageUpload'
 import { createEditorProfile } from './merge'
 import type {
@@ -28,15 +30,25 @@ const ReadOnlyImageUpload = Node.create({
 
 const createReadOnlyImageUpload = () => ReadOnlyImageUpload.configure({})
 
+const tableExtensions = [
+  { key: 'table', create: () => Table.configure({ renderWrapper: true, cellMinWidth: 80 }) },
+  { key: 'tableRow', create: () => TableRow.configure({}) },
+  { key: 'tableHeader', create: () => TableHeader.extend({ content: 'paragraph+' }) },
+  { key: 'tableCell', create: () => TableCell.extend({ content: 'paragraph+' }) }
+]
+
 const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
   extensions: [
     { key: 'textAlign', create: () => TextAlign.configure({ types: ['heading', 'paragraph'] }) },
+    ...tableExtensions,
+    ...compositionExtensions,
     { key: 'imageUpload', create: () => ImageUpload.configure({}) }
   ],
   readOnlyExtensions: [
     {
       key: 'starterKit',
       create: () => StarterKit.configure({
+        ...editorStarterKit,
         horizontalRule: false,
         heading: { levels: [1, 2, 3, 4] },
         link: { openOnClick: false }
@@ -46,9 +58,27 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     { key: 'image', create: () => Image.configure({}) },
     { key: 'mention', create: () => Mention.configure({}) },
     { key: 'textAlign', create: () => TextAlign.configure({ types: ['heading', 'paragraph'] }) },
+    ...tableExtensions,
+    ...compositionExtensions,
     { key: 'imageUpload', create: createReadOnlyImageUpload }
   ],
-  handlers: [{
+  handlers: [...insertItems.map(({ kind }) => ({
+    key: kind,
+    create: () => ({
+      canExecute: () => true,
+      execute: (editor: Editor) => insertComposition(editor, kind),
+      isActive: (editor: Editor) => editor.isActive(kind),
+      isDisabled: undefined
+    })
+  })), {
+    key: 'table',
+    create: () => ({
+      canExecute: (editor: Editor) => !editor.isActive('table') && editor.can().insertTable(),
+      execute: (editor: Editor) => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }),
+      isActive: (editor: Editor) => editor.isActive('table'),
+      isDisabled: undefined
+    })
+  }, {
     key: 'imageUpload',
     create: () => ({
       canExecute: (editor: Editor) => editor.can().insertContent({ type: 'imageUpload' }),
@@ -69,13 +99,13 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
         { kind: 'heading', level: 3, icon: 'i-lucide-heading-3', label: 'Heading 3' },
         { kind: 'heading', level: 4, icon: 'i-lucide-heading-4', label: 'Heading 4' }
       ] },
-      { icon: 'i-lucide-list', tooltip: { text: 'Lists' }, content: { align: 'start' }, items: [
-        { kind: 'bulletList', icon: 'i-lucide-list', label: 'Bullet List' },
-        { kind: 'orderedList', icon: 'i-lucide-list-ordered', label: 'Ordered List' }
-      ] },
-      { kind: 'blockquote', icon: 'i-lucide-text-quote', tooltip: { text: 'Blockquote' } },
-      { kind: 'codeBlock', icon: 'i-lucide-square-code', tooltip: { text: 'Code Block' } },
-      { kind: 'horizontalRule', icon: 'i-lucide-separator-horizontal', tooltip: { text: 'Horizontal Rule' } }
+      { icon: 'i-lucide-list', tooltip: { text: 'Lists and quotes' }, content: { align: 'start' }, items: [
+        { kind: 'bulletList', icon: 'i-lucide-list', label: 'Bullet list' },
+        { kind: 'orderedList', icon: 'i-lucide-list-ordered', label: 'Numbered list' },
+        { kind: 'blockquote', icon: 'i-lucide-text-quote', label: 'Quote' },
+        { kind: 'codeBlock', icon: 'i-lucide-square-code', label: 'Code block' },
+        { kind: 'horizontalRule', icon: 'i-lucide-separator-horizontal', label: 'Divider' }
+      ] }
     ] },
     { key: 'marks', create: () => [
       { kind: 'mark', mark: 'bold', icon: 'i-lucide-bold', tooltip: { text: 'Bold' } },
@@ -85,6 +115,7 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
       { kind: 'mark', mark: 'code', icon: 'i-lucide-code', tooltip: { text: 'Code' } }
     ] },
     { key: 'insert', create: () => [
+      { slot: 'table', icon: 'i-lucide-table' },
       { slot: 'link', icon: 'i-lucide-link' },
       { kind: 'imageUpload', icon: 'i-lucide-image', tooltip: { text: 'Image' } }
     ] },
@@ -114,26 +145,31 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
     ] },
     { key: 'insert', create: () => [
       { type: 'label', label: 'Insert' },
+      ...insertItems,
+      { kind: 'table', label: 'Table', icon: 'i-lucide-table' },
       { kind: 'imageUpload', label: 'Image', icon: 'i-lucide-image' },
       { kind: 'horizontalRule', label: 'Horizontal Rule', icon: 'i-lucide-separator-horizontal' }
     ] }
   ],
   quickMenuGroups: [
-    { key: 'transform', create: () => ({ node, pos }: EditorQuickMenuContext) => [[
-      { type: 'label', label: node.type ? node.type.slice(0, 1).toUpperCase() + node.type.slice(1) : 'Block' },
-      { label: 'Turn into', icon: 'i-lucide-repeat-2', children: [
-        { kind: 'paragraph', label: 'Paragraph', icon: 'i-lucide-type' },
-        { kind: 'heading', level: 1, label: 'Heading 1', icon: 'i-lucide-heading-1' },
-        { kind: 'heading', level: 2, label: 'Heading 2', icon: 'i-lucide-heading-2' },
-        { kind: 'heading', level: 3, label: 'Heading 3', icon: 'i-lucide-heading-3' },
-        { kind: 'heading', level: 4, label: 'Heading 4', icon: 'i-lucide-heading-4' },
-        { kind: 'bulletList', label: 'Bullet List', icon: 'i-lucide-list' },
-        { kind: 'orderedList', label: 'Ordered List', icon: 'i-lucide-list-ordered' },
-        { kind: 'blockquote', label: 'Blockquote', icon: 'i-lucide-text-quote' },
-        { kind: 'codeBlock', label: 'Code Block', icon: 'i-lucide-square-code' }
-      ] },
-      { kind: 'clearFormatting', pos, label: 'Reset formatting', icon: 'i-lucide-rotate-ccw' }
-    ]] },
+    { key: 'transform', create: () => ({ node, pos }: EditorQuickMenuContext) => {
+      if (!['paragraph', 'heading', 'codeBlock'].includes(node.type ?? '')) return []
+      return [[
+        { type: 'label', label: node.type ? node.type.slice(0, 1).toUpperCase() + node.type.slice(1) : 'Block' },
+        { label: 'Turn into', icon: 'i-lucide-repeat-2', children: [
+          { kind: 'paragraph', label: 'Paragraph', icon: 'i-lucide-type' },
+          { kind: 'heading', level: 1, label: 'Heading 1', icon: 'i-lucide-heading-1' },
+          { kind: 'heading', level: 2, label: 'Heading 2', icon: 'i-lucide-heading-2' },
+          { kind: 'heading', level: 3, label: 'Heading 3', icon: 'i-lucide-heading-3' },
+          { kind: 'heading', level: 4, label: 'Heading 4', icon: 'i-lucide-heading-4' },
+          { kind: 'bulletList', label: 'Bullet List', icon: 'i-lucide-list' },
+          { kind: 'orderedList', label: 'Ordered List', icon: 'i-lucide-list-ordered' },
+          { kind: 'blockquote', label: 'Blockquote', icon: 'i-lucide-text-quote' },
+          { kind: 'codeBlock', label: 'Code Block', icon: 'i-lucide-square-code' }
+        ] },
+        { kind: 'clearFormatting', pos, label: 'Reset formatting', icon: 'i-lucide-rotate-ccw' }
+      ]]
+    } },
     { key: 'clipboard', create: () => ({ editor, pos }: EditorQuickMenuContext) => [[
       { kind: 'duplicate', pos, label: 'Duplicate', icon: 'i-lucide-copy' },
       { label: 'Copy to clipboard', icon: 'i-lucide-clipboard', onSelect: async () => {
@@ -146,10 +182,18 @@ const sharedDefinition: Omit<EditorProfileDefinition, 'name'> = {
         }
       } }
     ]] },
-    { key: 'move', create: () => ({ pos }: EditorQuickMenuContext) => [[
-      { kind: 'moveUp', pos, label: 'Move up', icon: 'i-lucide-arrow-up' },
-      { kind: 'moveDown', pos, label: 'Move down', icon: 'i-lucide-arrow-down' }
-    ]] },
+    { key: 'move', create: () => ({ editor, pos }: EditorQuickMenuContext) => {
+      const $pos = editor.state.doc.resolve(pos)
+      const index = $pos.index()
+      const moves = []
+      if ($pos.parent.maybeChild(index - 1)?.type.isInGroup('block')) {
+        moves.push({ kind: 'moveUp', pos, label: 'Move up', icon: 'i-lucide-arrow-up' })
+      }
+      if ($pos.parent.maybeChild(index + 1)?.type.isInGroup('block')) {
+        moves.push({ kind: 'moveDown', pos, label: 'Move down', icon: 'i-lucide-arrow-down' })
+      }
+      return moves.length ? [moves] : []
+    } },
     { key: 'delete', create: () => ({ pos }: EditorQuickMenuContext) => [[
       { kind: 'delete', pos, label: 'Delete', icon: 'i-lucide-trash' }
     ]] }

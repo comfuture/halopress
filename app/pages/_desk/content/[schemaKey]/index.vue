@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { normalizeSearchModeForFieldKind, isFilterableFieldKind, isSortableFieldKind } from '~~/shared/search-field-capabilities'
 import { h } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import { UBadge, UAvatar, NuxtLink } from '#components'
@@ -14,6 +15,7 @@ const SORT_DEFAULT = '__default__'
 const sortField = ref<string>(SORT_DEFAULT)
 const sortDir = ref<'asc' | 'desc'>('desc')
 const locale = useDisplayLocale()
+const timeZone = useDisplayTimeZone()
 
 const { data: schema } = await useFetch<any>(() => `/api/schema/${schemaKey.value}/active`)
 
@@ -62,54 +64,10 @@ type FieldState = {
   enumValues: string[]
 }
 
-const SEARCH_MODES_BY_KIND: Record<string, SearchMode[]> = {
-  string: ['off', 'exact', 'exact_set'],
-  text: ['off', 'exact', 'exact_set'],
-  richtext: ['off'],
-  url: ['off', 'exact', 'exact_set'],
-  enum: ['off', 'exact', 'exact_set'],
-  boolean: ['off', 'exact', 'exact_set'],
-  number: ['off', 'exact', 'range'],
-  integer: ['off', 'exact', 'range'],
-  date: ['off', 'exact', 'range'],
-  datetime: ['off', 'exact', 'range'],
-  reference: ['off'],
-  asset: ['off']
-}
-
-const FILTERABLE_KINDS = new Set([
-  'string',
-  'text',
-  'url',
-  'enum',
-  'boolean',
-  'number',
-  'integer',
-  'date',
-  'datetime'
-])
-
-const SORTABLE_KINDS = new Set([
-  'string',
-  'url',
-  'enum',
-  'boolean',
-  'number',
-  'integer',
-  'date',
-  'datetime'
-])
-
-function normalizeSearchMode(kind: string, mode?: SearchMode): SearchMode {
-  const allowed = SEARCH_MODES_BY_KIND[kind] ?? ['off']
-  if (mode && allowed.includes(mode)) return mode
-  return 'off'
-}
-
 function normalizeSearchConfig(field: SearchField): NormalizedField {
-  const searchMode = normalizeSearchMode(field.kind, field.search?.mode)
-  const filterable = FILTERABLE_KINDS.has(field.kind) && !!field.search?.filterable && searchMode !== 'off'
-  const sortable = SORTABLE_KINDS.has(field.kind) && !!field.search?.sortable && searchMode !== 'off'
+  const searchMode = normalizeSearchModeForFieldKind(field.kind, field.search?.mode)
+  const filterable = isFilterableFieldKind(field.kind) && !!field.search?.filterable && searchMode !== 'off'
+  const sortable = isSortableFieldKind(field.kind) && !!field.search?.sortable && searchMode !== 'off'
   return { ...field, searchMode, filterable, sortable }
 }
 
@@ -142,21 +100,25 @@ watch(filterableFields, (fields) => {
 }, { immediate: true })
 
 const appliedFilters = ref<FilterInput[]>([])
-const appliedStatus = ref<string>('all')
-const appliedSortField = ref<string>('')
-const appliedSortDir = ref<'asc' | 'desc'>('desc')
+const filterOpen = ref(false)
+const page = ref(1)
+const pageSize = 30
+watch([status, sortDir, sortField, appliedFilters], () => {
+  page.value = 1
+}, { flush: 'sync' })
 
 const query = computed(() => ({
   schemaKey: schemaKey.value,
-  status: appliedStatus.value !== 'all' ? appliedStatus.value : undefined,
-  sortField: appliedSortField.value || undefined,
-  sortDir: appliedSortField.value ? appliedSortDir.value : undefined,
+  status: status.value === 'all' ? undefined : status.value,
+  sortField: sortField.value === SORT_DEFAULT ? undefined : sortField.value,
+  sortDir: sortField.value === SORT_DEFAULT ? undefined : sortDir.value,
+  offset: (page.value - 1) * pageSize,
   filters: appliedFilters.value.length ? JSON.stringify(appliedFilters.value) : undefined,
   fields: displayFieldKeys.value.length ? displayFieldKeys.value.join(',') : undefined,
-  limit: 50
+  limit: pageSize
 }))
 
-const { data, pending, refresh } = await useFetch<{ items: ContentRow[]; nextCursor: string | null }>(
+const { data, pending, refresh, error } = useFetch<{ items: ContentRow[]; hasMore: boolean }>(
   () => '/api/search',
   { query }
 )
@@ -164,11 +126,11 @@ const { data, pending, refresh } = await useFetch<{ items: ContentRow[]; nextCur
 const items = computed(() => data.value?.items ?? [])
 
 const statusOptions = [
-  { label: 'all', value: 'all' },
-  { label: 'draft', value: 'draft' },
-  { label: 'published', value: 'published' },
-  { label: 'archived', value: 'archived' },
-  { label: 'deleted', value: 'deleted' }
+  { label: 'All statuses', value: 'all' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'Published', value: 'published' },
+  { label: 'Archived', value: 'archived' },
+  { label: 'Deleted', value: 'deleted' }
 ]
 
 const sortOptions = computed(() => [
@@ -180,8 +142,8 @@ const sortOptions = computed(() => [
 ])
 
 const sortDirOptions = [
-  { label: 'Newest first', value: 'desc' },
-  { label: 'Oldest first', value: 'asc' }
+  { label: 'Descending', value: 'desc' },
+  { label: 'Ascending', value: 'asc' }
 ]
 
 const booleanOptions = [
@@ -242,8 +204,8 @@ function formatSearchValue(field: NormalizedField, value: string | number | null
   }
   if (field.kind === 'date' || field.kind === 'datetime') {
     const formatted = field.kind === 'date'
-      ? formatDate(value as any, locale.value)
-      : formatDateTime(value as any, locale.value)
+      ? formatDate(value as any, locale.value, { timeZone: timeZone.value })
+      : formatDateTime(value as any, locale.value, { timeZone: timeZone.value })
     return formatted || String(value)
   }
   return String(value)
@@ -330,9 +292,7 @@ function fieldState(field: NormalizedField): FieldState {
 }
 
 function applySearch() {
-  appliedStatus.value = status.value
-  appliedSortField.value = sortField.value === SORT_DEFAULT ? '' : sortField.value
-  appliedSortDir.value = sortField.value === SORT_DEFAULT ? 'desc' : sortDir.value
+  filterOpen.value = false
   appliedFilters.value = buildFilters()
 }
 
@@ -344,9 +304,7 @@ function resetFilters() {
     filterState[key] = { value: '', values: '', min: '', max: '', bool: 'any', enumValues: [] }
   }
   appliedFilters.value = []
-  appliedStatus.value = 'all'
-  appliedSortField.value = ''
-  appliedSortDir.value = 'desc'
+  filterOpen.value = false
 }
 
 const columns = computed<TableColumn<ContentRow>[]>(() => {
@@ -360,13 +318,15 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
       cell: ({ row }) => {
         const title = row.original.title || row.original.id
         return h('div', { class: 'flex items-center gap-3 min-w-0' }, [
-          h(UAvatar, {
+          row.original.image
+? h(UAvatar, {
             size: 'lg',
             src: row.original.image || undefined,
             icon: 'i-lucide-image',
             loading: 'lazy',
             class: 'shrink-0'
-          }),
+          })
+: null,
           h('div', { class: 'min-w-0 flex-1' }, [
             h(NuxtLink, {
               to: `/_desk/content/${schemaKey.value}/${row.original.id}`,
@@ -412,7 +372,7 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
     {
       accessorKey: 'updatedAt',
       header: 'Updated',
-      cell: ({ row }) => formatDateTime(row.getValue('updatedAt') as string, locale.value)
+      cell: ({ row }) => formatDateTime(row.getValue('updatedAt') as string, locale.value, { timeZone: timeZone.value })
     },
     {
       accessorKey: 'createdAt',
@@ -421,7 +381,7 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
       cell: ({ row }) => h('time', {
         datetime: row.original.createdAt,
         class: 'text-sm text-muted'
-      }, formatDateTime(row.getValue('createdAt') as string, locale.value))
+      }, formatDateTime(row.getValue('createdAt') as string, locale.value, { timeZone: timeZone.value }))
     }
   ]
 
@@ -434,7 +394,6 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
     <template #header>
       <DeskNavbar
         :title="schema?.title || schemaKey"
-        description="Create, review, and publish entries."
       >
         <template #actions>
           <UButton
@@ -447,38 +406,19 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
         </template>
       </DeskNavbar>
 
-      <UDashboardToolbar :ui="{ left: 'flex flex-wrap items-start gap-2' }">
-        <template #left>
-          <div class="flex flex-wrap items-center gap-2 p-2">
-            <USelect
-              v-model="status"
-              :items="statusOptions"
-              class="w-40"
-            />
-            <USelect
-              v-model="sortField"
-              :items="sortOptions"
-              class="w-56"
-            />
-            <USelect
-              v-model="sortDir"
-              :items="sortDirOptions"
-              class="w-40"
-              :disabled="sortField === SORT_DEFAULT"
-            />
-            <UButton color="primary" @click="applySearch">
-              Search
-            </UButton>
-            <UButton color="neutral" variant="outline" @click="resetFilters">
-              Reset
-            </UButton>
-          </div>
-
-          <div v-if="filterableFields.length" class="flex flex-wrap gap-4 p-2">
+      <div class="flex flex-wrap items-center gap-2 border-b border-default px-4 py-2">
+        <USelect v-model="status" aria-label="Status" :items="statusOptions" />
+        <USelect v-if="sortableFields.length" v-model="sortField" aria-label="Sort by" :items="sortOptions" class="max-w-44" />
+        <USelect v-if="sortField !== SORT_DEFAULT" v-model="sortDir" aria-label="Sort order" :items="sortDirOptions" />
+        <USlideover v-if="filterableFields.length" v-model:open="filterOpen" title="Filters">
+          <UButton icon="i-lucide-list-filter" color="neutral" variant="outline">
+            Filters <UBadge v-if="appliedFilters.length" size="sm">{{ appliedFilters.length }}</UBadge>
+          </UButton>
+          <template #body>
             <div
               v-for="field in filterableFields"
               :key="field.fieldId"
-              class="flex min-w-[12rem] flex-col gap-1"
+              class="mb-4"
             >
               <UFormField :label="field.title || field.key">
                 <template v-if="field.kind === 'boolean' && field.searchMode !== 'range'">
@@ -533,30 +473,27 @@ const columns = computed<TableColumn<ContentRow>[]>(() => {
                 </template>
               </UFormField>
             </div>
-          </div>
-        </template>
-        <template #right>
-          <UButton
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-rotate-cw"
-            :loading="pending"
-            @click="refresh()"
-          >
-            Refresh
-          </UButton>
-        </template>
-      </UDashboardToolbar>
+          </template>
+          <template #footer>
+            <UButton color="neutral" variant="ghost" @click="resetFilters">Reset</UButton>
+            <UButton class="ms-auto" @click="applySearch">Apply filters</UButton>
+          </template>
+        </USlideover>
+        <UButton class="ms-auto" aria-label="Refresh" color="neutral" variant="ghost" icon="i-lucide-rotate-cw" :loading="pending" @click="refresh()" />
+      </div>
     </template>
 
     <template #body>
+      <UAlert v-if="error" title="Unable to load content" color="error" :description="error.statusMessage" />
       <UTable
+        v-else
         :data="items || []"
         :columns="columns"
         :loading="pending"
         empty="No content found."
         class="w-full"
       />
+      <DeskPagination v-model="page" :pending="pending" :has-more="data?.hasMore" />
     </template>
   </UDashboardPanel>
 </template>
