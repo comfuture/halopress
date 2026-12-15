@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { layoutDocumentSchema } from './site-layout'
+import { layoutAssetIds, layoutDocumentSchema } from './site-layout'
 import { siteMenuDocumentSchema } from './site-menu'
 import { siteThemeSchema } from './site-theme'
 
@@ -36,7 +36,7 @@ export const siteTemplateSchema = z.object({
   capabilities: z.array(z.enum(['layout', 'theme', 'menu', 'pages', 'collections', 'contentList', 'samples'])).max(7),
   assets: z.array(z.never()),
   theme: siteThemeSchema,
-  layout: layoutDocumentSchema,
+  layout: layoutDocumentSchema.refine(document => !layoutAssetIds(document).length, 'Template assets require a package-local binding'),
   menu: siteMenuDocumentSchema,
   schema: z.object({
     key: templateSchemaKey, title: text, fields: z.array(field).min(1).max(40)

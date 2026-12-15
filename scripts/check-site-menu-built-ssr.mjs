@@ -1081,6 +1081,15 @@ async function assertPersistedLayoutSurfaces(origin) {
     assert.ok(html.includes(expected), `Expected ${label} content`)
     assert.ok(!html.includes('Published Page marker') && !html.includes('Published Content marker'), `${label} must not mix published authored content`)
 
+    for (const mode of ['dark', 'light', 'system']) {
+      const preview = await fetch(`${origin}${path}`, { headers: { Cookie: `${cookie}; halopress_desk_color_mode=${mode}` } })
+      const markup = await preview.text()
+      const expectedMode = mode === 'system' ? 'default' : mode
+      assert.match(markup, new RegExp(`<body[^>]*data-halo-color-mode="${expectedMode}"`), `Expected ${label} to follow Desk ${mode}`)
+      assert.ok(markup.includes('id="halo-desk-color-mode-bridge"'))
+      assert.ok(!markup.includes('id="halo-layout-color-mode-bridge"'))
+    }
+
     const anonymous = await fetch(`${origin}${path}`)
     const anonymousHtml = await anonymous.text()
     assert.equal(anonymous.status, 404, `Expected anonymous ${label} to remain non-enumerating`)

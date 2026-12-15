@@ -79,9 +79,16 @@ describe('Layout persistence', () => {
         menuSetId: 'global-navigation'
       })])
 
+      const grouped = withGap(created.document!, 'spacious')
+      grouped.version = 2
+      grouped.elements.push({
+        id: 'navigation', type: 'grouper', region: 'header', order: 3,
+        props: { direction: 'row', align: 'center', gap: 12 }
+      })
+      grouped.elements.find(item => item.type === 'menu')!.parent = { id: 'navigation', column: 0 }
       const saved = await updateLayout({} as any, created.id, {
         revision: 1,
-        document: withGap(created.document!, 'spacious')
+        document: grouped
       }, 'editor-2')
       expect(saved).toMatchObject({ revision: 2, updatedBy: 'editor-2', document: { grid: { gap: 'spacious' } } })
       await expect(updateLayout({} as any, created.id, {
@@ -142,6 +149,9 @@ describe('Layout persistence', () => {
       expect(duplicated.document!.layoutId).toBe(duplicated.id)
       expect(duplicated.document!.elements.map(element => element.id))
         .not.toEqual(renamed.document!.elements.map(element => element.id))
+      const duplicateGroup = duplicated.document!.elements.find(item => item.type === 'grouper')!
+      expect(duplicateGroup.id).not.toBe('navigation')
+      expect(duplicated.document!.elements.find(item => item.type === 'menu')?.parent).toEqual({ id: duplicateGroup.id, column: 0 })
       const duplicateChanged = withGap(duplicated.document!, 'none')
       await updateLayout({} as any, duplicated.id, { revision: 1, document: duplicateChanged }, 'editor-copy')
       expect((await getLayout({} as any, created.id)).document!.grid.gap).toBe('spacious')

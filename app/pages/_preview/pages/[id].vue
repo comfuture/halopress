@@ -29,11 +29,6 @@ const pageState = getPreviewDataState(page.value, pageError.value)
 if (pageState === 'ready') {
   const { presentation: previewPresentation } = await useSitePresentation()
   useAuthenticatedPreviewSiteHead(previewPresentation)
-  const { theme: previewTheme } = useDocumentTheme()
-  const previewColorMode = useColorMode()
-  watch(() => previewTheme.value?.colorMode, (preference) => {
-    if (preference) previewColorMode.preference = preference
-  }, { immediate: true, flush: 'sync' })
 }
 if (pageState === 'not-found' && import.meta.server) {
   const event = useRequestEvent()

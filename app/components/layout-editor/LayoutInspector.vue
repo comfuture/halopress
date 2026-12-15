@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { columnCounts } from '~~/shared/composition'
+import LayoutLinkField from './LayoutLinkField.vue'
 import {
-  layoutElementRegistry,
+  canGroupLayoutType, layoutElementRegistry, resizeLayoutColumns, sameLayoutParent,
   type LayoutDocument,
+  type LayoutParent,
   type LayoutElement,
   type LayoutElementProps,
+  type LayoutIntro,
   type LayoutRegionKey,
   type LayoutViewport
 } from '~~/shared/site-layout'
@@ -11,36 +15,64 @@ import type { SiteMenuAdminResource } from '~~/shared/site-menu'
 
 const props = defineProps<{
   document: LayoutDocument
+  viewport: LayoutViewport
   selectedRegionId: LayoutRegionKey
   selectedElementId?: string
   menuSets: SiteMenuAdminResource[]
   menuPending: boolean
 }>()
 const emit = defineEmits<{
+  chooseImage: [id: string]
+  requestIntro: [parentId: string, type: LayoutIntro['type']]
   updateDocument: [document: LayoutDocument]
   updateElement: [elementId: string, props: LayoutElement['props']]
   selectRegion: [regionId: LayoutRegionKey]
-  moveElement: [elementId: string, regionId: LayoutRegionKey, index: number, direction?: 'up' | 'down']
+  moveElement: [elementId: string, regionId: LayoutRegionKey, index: number, direction?: 'up' | 'down', parent?: LayoutParent]
   duplicateElement: [elementId: string]
   removeElement: [elementId: string]
 }>()
 
 const selectedElement = computed(() => selectedLayoutElement(props.document, props.selectedElementId))
+const isContainer = computed(() => selectedElement.value?.type === 'columns' || selectedElement.value?.type === 'grouper')
 const descriptor = computed(() => selectedElement.value ? layoutElementRegistry[selectedElement.value.type] : null)
 const selectedRegion = computed(() => props.document.grid.regions.find(region => region.id === props.selectedRegionId) ?? null)
 const regionOptions = computed(() => props.document.grid.regions.map(region => ({
-  label: region.id.replaceAll('-', ' '),
+  label: displayName(region.id),
   value: region.id
 })))
-const allowedRegionOptions = computed(() => selectedElement.value
-  ? allowedLayoutRegions(props.document, selectedElement.value.type).map(region => ({ label: region.replaceAll('-', ' '), value: region }))
-  : [])
-const siblings = computed(() => selectedElement.value ? layoutElementsInRegion(props.document, selectedElement.value.region) : [])
+const locations = computed(() => {
+  const selected = selectedElement.value
+  const options: { label: string, value: string, region: LayoutRegionKey, parent?: LayoutParent }[] = []
+  if (!selected) return options
+  const children = props.document.elements.filter(item => item.parent?.id === selected.id)
+  for (const region of allowedLayoutRegions(props.document, selected.type)) {
+    if (!children.every(child => layoutElementRegistry[child.type].allowedRegions.includes(region))) continue
+    const name = displayName(region)
+    options.push({ label: name, value: region, region })
+    if (!canGroupLayoutType(selected.type)) continue
+    const containers = layoutElementsInRegion(props.document, region).filter(item => item.type === 'grouper' || item.type === 'columns')
+    containers.forEach((item, index) => {
+      const count = item.type === 'columns' ? item.props.count : 1
+      const label = count === 1 ? 'Group' : 'Columns'
+      const position = containers.length > 1 ? ' ' + (index + 1) : ''
+      for (let column = 0; column < count; column++) {
+        options.push({
+          label: name + ' / ' + label + position + (count > 1 ? ' / ' + (column + 1) : ''),
+          region, value: item.id + ':' + column, parent: { id: item.id, column }
+        })
+      }
+    })
+  }
+  return options
+})
+const location = computed(() => locations.value.find(item =>
+  item.region === selectedElement.value?.region && sameLayoutParent(item.parent, selectedElement.value?.parent)))
+const siblings = computed(() => selectedElement.value ? layoutElementsInRegion(props.document, selectedElement.value.region, selectedElement.value.parent) : [])
 const selectedIndex = computed(() => siblings.value.findIndex(element => element.id === selectedElement.value?.id))
 const menuOptions = computed(() => props.menuSets.map(menu => ({
   label: menu.name,
   value: menu.id,
-  description: menu.malformedStoredValue ? 'Needs repair' : `Stable ID: ${menu.id}`,
+  description: menu.malformedStoredValue ? 'Needs repair' : undefined,
   disabled: menu.malformedStoredValue
 })))
 const selectedMenuMissing = computed(() => {
@@ -95,29 +127,45 @@ function stringFieldValue(key: string) {
   return typeof value === 'string' ? value : ''
 }
 
+function displayName(value: string) {
+  return value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase())
+}
+
 function fieldOptions(options: readonly { label: string, value: string | number }[] | undefined) {
-  return options ? options.map(option => ({ ...option })) : []
+  return options?.map(option => ({ ...option, label: displayName(option.label) })) ?? []
 }
 
 function updateElementProperty(key: string, value: unknown) {
   const element = selectedElement.value
   if (!element) return
   const next = structuredClone(element.props) as Record<string, unknown>
-  if (value === undefined || value === null || value === '') delete next[key]
+  if (value === undefined || value === null || (value === '' && key !== 'alt')) delete next[key]
   else next[key] = value
   emit('updateElement', element.id, next as LayoutElementProps<typeof element.type>)
 }
 
-function moveRegion(value: LayoutRegionKey) {
+function updateIntro(index: number, alt?: string) {
   const element = selectedElement.value
-  if (!element || value === element.region) return
-  emit('moveElement', element.id, value, layoutElementsInRegion(props.document, value).length)
+  if (element?.type !== 'table-of-contents' && element?.type !== 'page-list') return
+  const intro = structuredClone(element.props.intro ?? [])
+  const item = intro[index]
+  if (alt === undefined) intro.splice(index, 1)
+  else if (item?.type === 'image') item.props.alt = alt
+  updateElementProperty('intro', intro.length ? intro : undefined)
+}
+
+function moveTo(value: string) {
+  const element = selectedElement.value
+  const target = locations.value.find(item => item.value === value)
+  if (!element || !target || value === location.value?.value) return
+  const index = layoutElementsInRegion(props.document, target.region, target.parent).length
+  emit('moveElement', element.id, target.region, index, undefined, target.parent)
 }
 </script>
 
 <template>
   <div class="h-full min-h-0 overflow-y-auto p-4">
-    <div v-if="selectedElement && descriptor" class="space-y-5" data-layout-element-inspector>
+    <div v-if="selectedElement && descriptor" class="space-y-3" data-layout-element-inspector>
       <div>
         <div class="flex items-center gap-2">
           <UIcon :name="descriptor.icon" class="size-5 text-muted" />
@@ -127,25 +175,26 @@ function moveRegion(value: LayoutRegionKey) {
 
       <UFormField label="Region">
         <USelect
-          :model-value="selectedElement.region"
-          :items="allowedRegionOptions"
+          :model-value="location?.value"
+          :items="locations"
           value-key="value"
           class="w-full"
           data-layout-inspector-region
-          @update:model-value="moveRegion($event as LayoutRegionKey)"
+          @update:model-value="moveTo(String($event))"
         />
       </UFormField>
 
-      <div class="flex flex-wrap gap-2" role="group" aria-label="Element movement">
+      <div class="grid grid-cols-2 gap-1" role="group" aria-label="Element movement">
         <UButton
           type="button"
           icon="i-lucide-arrow-up"
           color="neutral"
           variant="outline"
           :disabled="selectedIndex <= 0"
+          size="sm"
           :data-layout-element-id="selectedElement.id"
           data-layout-move="up"
-          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex - 1, 'up')"
+          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex - 1, 'up', selectedElement.parent)"
         >
           Move up
         </UButton>
@@ -155,16 +204,17 @@ function moveRegion(value: LayoutRegionKey) {
           color="neutral"
           variant="outline"
           :disabled="selectedIndex < 0 || selectedIndex >= siblings.length - 1"
+          size="sm"
           :data-layout-element-id="selectedElement.id"
           data-layout-move="down"
-          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex + 1, 'down')"
+          @click="emit('moveElement', selectedElement.id, selectedElement.region, selectedIndex + 1, 'down', selectedElement.parent)"
         >
           Move down
         </UButton>
       </div>
 
       <template v-for="field in descriptor.inspectorFields" :key="field.key">
-        <UFormField :label="field.label" :required="field.required">
+        <UFormField :label="field.label">
           <USelect
             v-if="field.control === 'select'"
             :model-value="fieldValue(field.key)"
@@ -206,31 +256,79 @@ function moveRegion(value: LayoutRegionKey) {
         />
       </template>
 
-      <div class="flex flex-wrap gap-2 border-t border-muted pt-4">
+      <template v-if="selectedElement.type === 'columns'">
+        <UFormField label="Columns per row">
+          <UFieldGroup class="w-full">
+            <UButton v-for="count in columnCounts" :key="count" :label="String(count)" color="neutral"
+              class="flex-1 justify-center" variant="outline" active-variant="solid"
+              :aria-pressed="count === selectedElement.props.count" :active="count === selectedElement.props.count"
+              @click="emit('updateDocument', resizeLayoutColumns(document, selectedElement.id, count))"
+            />
+          </UFieldGroup>
+        </UFormField>
+        <UFormField v-if="selectedElement.props.count === 2" label="Widths">
+          <UFieldGroup class="w-full">
+            <UButton v-for="(label, ratio) in { even: '1:1', wideLeft: '2:1', wideRight: '1:2' }" :key="ratio"
+              :label="label" class="flex-1 justify-center" color="neutral" variant="outline" active-variant="solid"
+              :active="selectedElement.props.ratio === ratio" @click="updateElementProperty('ratio', ratio)"
+            />
+          </UFieldGroup>
+        </UFormField>
+        <UFormField label="Columns on narrow screens">
+          <UInputNumber :model-value="selectedElement.props.narrow" class="w-full" :min="1" :max="selectedElement.props.count"
+            @update:model-value="updateElementProperty('narrow', $event)"
+          />
+        </UFormField>
+      </template>
+      <template v-if="selectedElement.type === 'image'">
+        <UButton label="Replace image" color="neutral" variant="outline" icon="i-lucide-image" @click="emit('chooseImage', selectedElement.id)" />
+        <UFormField label="Alternative text">
+          <UInput :model-value="selectedElement.props.alt" class="w-full" :maxlength="500" @update:model-value="updateElementProperty('alt', $event)" />
+        </UFormField>
+      </template>
+      <LayoutLinkField
+        v-if="selectedElement.type === 'image' || selectedElement.type === 'paragraph' || selectedElement.type === 'heading'"
+        :key="selectedElement.id" :href="selectedElement.props.href" @change="updateElementProperty('href', $event)"
+      />
+      <section v-if="selectedElement.type === 'table-of-contents' || selectedElement.type === 'page-list'" class="space-y-2">
+        <h4 class="text-sm font-medium">Introduction</h4>
+        <div v-for="(entry, i) in selectedElement.props.intro" :key="i" class="flex min-w-0 items-center gap-1">
+          <UInput v-if="entry.type === 'image'" :model-value="entry.props.alt" aria-label="Alternative text" placeholder="Alternative text" :maxlength="500" @update:model-value="updateIntro(i, String($event))" />
+          <span v-else class="min-w-0 grow truncate text-sm">{{ entry.props.text || layoutElementRegistry[entry.type].label }}</span>
+          <UButton color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="'Remove introduction block ' + (i + 1)" @click="updateIntro(i)" />
+        </div>
+        <div v-if="(selectedElement.props.intro?.length ?? 0) < 4" class="flex gap-1">
+          <UButton
+            v-for="kind in (['heading', 'paragraph', 'image'] as const)" :key="kind"
+            color="neutral" size="sm" variant="soft" :aria-label="'Add introduction ' + kind"
+            :label="kind === 'paragraph' ? 'Text' : layoutElementRegistry[kind].label"
+            @click="emit('requestIntro', selectedElement.id, kind)"
+          />
+        </div>
+      </section>
+      <div v-if="descriptor.deletion !== 'required'" class="flex flex-wrap gap-2 border-t border-muted pt-4">
         <UButton
           type="button"
           icon="i-lucide-copy"
           color="neutral"
           variant="outline"
-          :disabled="descriptor.deletion === 'required'"
           @click="emit('duplicateElement', selectedElement.id)"
         >
           Duplicate
         </UButton>
         <UButton
           type="button"
-          icon="i-lucide-trash-2"
-          color="error"
+          :icon="isContainer ? 'i-lucide-ungroup' : 'i-lucide-trash-2'"
+          :color="isContainer ? 'neutral' : 'error'"
           variant="outline"
-          :disabled="descriptor.deletion === 'required'"
           @click="emit('removeElement', selectedElement.id)"
         >
-          Delete
+          {{ isContainer ? 'Ungroup' : 'Delete' }}
         </UButton>
       </div>
     </div>
 
-    <div v-else class="space-y-5" data-layout-properties-inspector>
+    <div v-else class="space-y-3" data-layout-properties-inspector>
       <div>
         <h3 class="font-semibold text-highlighted">Layout properties</h3>
       </div>
@@ -263,12 +361,12 @@ function moveRegion(value: LayoutRegionKey) {
         <UFormField label="Region flow">
           <USelect
             :model-value="selectedRegion.flow"
-            :items="['start', 'center', 'end', 'space-between']"
+            :items="['start', 'center', 'end', 'space-between'].map(value => ({ label: displayName(value), value }))"
             class="w-full"
             @update:model-value="updateRegionFlow(String($event))"
           />
         </UFormField>
-        <fieldset v-for="viewport in (['mobile', 'tablet', 'desktop'] as LayoutViewport[])" :key="viewport" class="space-y-3 border-t border-muted pt-3">
+        <fieldset :key="viewport" class="space-y-3 border-t border-muted pt-3">
           <legend class="px-1 text-sm font-medium capitalize text-highlighted">{{ viewport }}</legend>
           <div class="grid grid-cols-3 gap-2">
             <UFormField label="Row">

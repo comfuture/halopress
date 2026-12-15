@@ -38,7 +38,7 @@ function previewElements(template: SiteTemplate, siteName: string, logoUrl: stri
       case 'copyright': return { ...element, props: { ...element.props, text: '© ' + siteName } }
       case 'page-list': return { ...element, props: { ...element.props, items: [] } }
       case 'table-of-contents': return { ...element, props: { ...element.props, items: [] } }
-      case 'page-content': return element
+      case 'paragraph': case 'heading': case 'spacer': case 'grouper': case 'columns': case 'divider': case 'search': case 'image': case 'page-content': return element
     }
   })
 }

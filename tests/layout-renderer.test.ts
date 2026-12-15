@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest'
 
 const runtimeFiles = [
   'app/components/layout-renderer/LayoutRenderer.vue',
+  'app/components/layout-renderer/LayoutBlock.ts',
+  'app/components/layout-renderer/LayoutGroup.vue',
   'app/components/layout-renderer/LayoutComposition.vue',
   'server/site/layout.ts',
   'server/utils/layout-rendering.ts',
-  'shared/layout-rendering.ts'
+  'shared/layout-rendering.ts',
+  'shared/site-layout-renderer.ts'
 ]
 
 describe('persisted Layout runtime boundary', () => {

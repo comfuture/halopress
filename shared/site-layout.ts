@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { caseFold } from 'unicode-case-folding'
 
+import { columnCounts, columnRatios } from './composition'
+import { isSafePageUrl } from './page-blocks'
 import { GLOBAL_SITE_MENU_ID } from './site-menu'
 
-export const LAYOUT_DOCUMENT_VERSION = 1 as const
+export const LAYOUT_DOCUMENT_VERSION = 2 as const
+const layoutVersionSchema = z.union([z.literal(1), z.literal(LAYOUT_DOCUMENT_VERSION)])
 
 export const layoutViewportKeys = Object.freeze(['mobile', 'tablet', 'desktop'] as const)
 export const layoutRegionKeys = Object.freeze(['header', 'left-sidebar', 'content', 'right-sidebar', 'footer'] as const)
@@ -14,7 +17,15 @@ export const layoutElementTypes = Object.freeze([
   'menu',
   'page-list',
   'table-of-contents',
-  'copyright'
+  'copyright',
+  'paragraph',
+  'heading',
+  'image',
+  'divider',
+  'search',
+  'spacer',
+  'grouper',
+  'columns'
 ] as const)
 export const layoutPresetKeys = Object.freeze([
   'blank',
@@ -79,7 +90,14 @@ const regionSchema = z.object({
   }).strict()
 }).strict()
 
+export const layoutParentSchema = z.object({
+  id: layoutElementIdSchema,
+  column: z.number().int().min(0).max(5)
+}).strict()
+export type LayoutParent = z.output<typeof layoutParentSchema>
+
 const elementBase = {
+  parent: layoutParentSchema.optional(),
   id: layoutElementIdSchema,
   region: z.enum(layoutRegionKeys),
   order: z.number().int().min(0).max(63)
@@ -118,13 +136,40 @@ const menuElementSchema = z.object({
   }).strict()
 }).strict()
 
+const href = z.string().max(2048).refine(isSafePageUrl, 'Unsafe Layout link').optional()
+const paragraphSchema = z.object({
+  type: z.literal('paragraph'),
+  props: z.object({ text: z.string().max(2000), href }).strict()
+}).strict()
+const headingSchema = z.object({
+  type: z.literal('heading'),
+  props: z.object({
+    text: z.string().max(240),
+    level: z.union([z.literal(2), z.literal(3), z.literal(4)]),
+    href
+  }).strict()
+}).strict()
+const imageSchema = z.object({
+  type: z.literal('image'),
+  props: z.object({
+    assetId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/, 'Choose an image'),
+    alt: z.string().max(500),
+    href
+  }).strict()
+}).strict()
+
+export const layoutIntroSchema = z.discriminatedUnion('type', [paragraphSchema, headingSchema, imageSchema])
+export type LayoutIntro = z.output<typeof layoutIntroSchema>
+const intro = z.array(layoutIntroSchema).max(4).optional()
+
 const pageListElementSchema = z.object({
   ...elementBase,
   type: z.literal('page-list'),
   props: z.object({
     scope: z.enum(['all-pages', 'current-section']),
     sort: z.enum(['title-ascending', 'recently-updated']),
-    limit: z.number().int().min(1).max(50)
+    limit: z.number().int().min(1).max(50),
+    intro
   }).strict()
 }).strict()
 
@@ -133,7 +178,8 @@ const tableOfContentsElementSchema = z.object({
   type: z.literal('table-of-contents'),
   props: z.object({
     maxDepth: z.union([z.literal(2), z.literal(3), z.literal(4)]),
-    marker: z.enum(['none', 'ordered'])
+    marker: z.enum(['none', 'ordered']),
+    intro
   }).strict()
 }).strict()
 
@@ -146,6 +192,27 @@ const copyrightElementSchema = z.object({
   }).strict()
 }).strict()
 
+export const staticLayoutElements = [
+  z.object({ ...elementBase, type: z.literal('spacer'), props: z.object({
+    size: z.enum(['flexible', 'small', 'medium', 'large', 'extra-large'])
+  }).strict() }).strict(),
+  z.object({ ...elementBase, type: z.literal('grouper'), props: z.object({
+    direction: z.enum(['row', 'column']),
+    align: z.enum(['start', 'center', 'end', 'stretch']),
+    gap: z.number().int().min(0).max(96)
+  }).strict() }).strict(),
+  z.object({ ...elementBase, type: z.literal('columns'), props: z.object({
+    count: z.number().int().min(columnCounts[0]).max(6),
+    ratio: z.enum(columnRatios),
+    narrow: z.number().int().min(1).max(6)
+  }).strict() }).strict(),
+  paragraphSchema.extend(elementBase),
+  headingSchema.extend(elementBase),
+  imageSchema.extend(elementBase),
+  z.object({ ...elementBase, type: z.literal('divider'), props: z.object({}).strict() }).strict(),
+  z.object({ ...elementBase, type: z.literal('search'), props: z.object({}).strict() }).strict()
+] as const
+
 export const layoutElementSchema = z.discriminatedUnion('type', [
   pageContentElementSchema,
   siteLogoElementSchema,
@@ -153,7 +220,8 @@ export const layoutElementSchema = z.discriminatedUnion('type', [
   menuElementSchema,
   pageListElementSchema,
   tableOfContentsElementSchema,
-  copyrightElementSchema
+  copyrightElementSchema,
+  ...staticLayoutElements
 ])
 
 const gridSchema = z.object({
@@ -174,11 +242,30 @@ const allowedRegionsByType: Record<LayoutElementType, readonly LayoutRegionKey[]
   menu: ['header', 'left-sidebar', 'right-sidebar', 'footer'],
   'page-list': ['left-sidebar', 'right-sidebar', 'footer'],
   'table-of-contents': ['left-sidebar', 'right-sidebar'],
-  copyright: ['footer']
+  copyright: ['footer'],
+  paragraph: layoutRegionKeys,
+  heading: layoutRegionKeys,
+  image: layoutRegionKeys,
+  divider: layoutRegionKeys,
+  spacer: layoutRegionKeys,
+  grouper: layoutRegionKeys,
+  columns: layoutRegionKeys,
+  search: layoutRegionKeys
+}
+
+export function layoutDocumentVersion(elements: readonly LayoutElement[], previous: 1 | 2 = 1): 1 | 2 {
+  if (previous === 2) return 2
+  const extended = elements.some(element =>
+    element.type === 'paragraph' || element.type === 'heading' || element.type === 'image'
+    || element.type === 'grouper' || element.type === 'spacer' || element.type === 'columns'
+    || element.type === 'divider' || element.type === 'search'
+    || ((element.type === 'table-of-contents' || element.type === 'page-list') && element.props.intro !== undefined)
+  )
+  return extended ? 2 : 1
 }
 
 const layoutDocumentObjectSchema = z.object({
-  version: z.literal(LAYOUT_DOCUMENT_VERSION),
+  version: layoutVersionSchema,
   layoutId: layoutIdSchema,
   name: layoutNameSchema,
   grid: gridSchema,
@@ -186,6 +273,23 @@ const layoutDocumentObjectSchema = z.object({
 }).strict()
 
 type ValidatedLayoutDocument = z.output<typeof layoutDocumentObjectSchema>
+
+function layoutScope(element: LayoutElement) {
+  return element.parent ? 'child:' + element.parent.id + ':' + element.parent.column : 'region:' + element.region
+}
+
+export function canGroupLayoutType(type: LayoutElementType) {
+  return type !== 'page-content' && type !== 'grouper' && type !== 'columns'
+}
+
+export function sameLayoutParent(left?: LayoutParent, right?: LayoutParent) {
+  return left?.id === right?.id && left?.column === right?.column
+}
+
+export function layoutSiblings<T extends Pick<LayoutElement, 'region' | 'order' | 'parent'>>(elements: readonly T[], region: LayoutRegionKey, parent?: LayoutParent) {
+  return elements.filter(item => item.region === region && sameLayoutParent(item.parent, parent))
+    .sort((a, b) => a.order - b.order)
+}
 
 function compareStableIdentifier(left: string, right: string) {
   return left < right ? -1 : left > right ? 1 : 0
@@ -198,7 +302,7 @@ function compareStableIdentifier(left: string, right: string) {
  */
 function canonicalizeValidatedLayoutDocument(document: ValidatedLayoutDocument): ValidatedLayoutDocument {
   const regionOrder = new Map(layoutRegionKeys.map((region, index) => [region, index]))
-  const nextElementOrder = new Map<LayoutRegionKey, number>()
+  const nextElementOrder = new Map<string, number>()
   return {
     version: document.version,
     layoutId: document.layoutId,
@@ -226,18 +330,23 @@ function canonicalizeValidatedLayoutDocument(document: ValidatedLayoutDocument):
     elements: [...document.elements]
       .sort((left, right) => (
         regionOrder.get(left.region)! - regionOrder.get(right.region)! ||
+        compareStableIdentifier(layoutScope(left), layoutScope(right)) ||
         left.order - right.order ||
         compareStableIdentifier(left.id, right.id)
       ))
       .map((element) => {
-        const order = nextElementOrder.get(element.region) ?? 0
-        nextElementOrder.set(element.region, order + 1)
+        const scope = layoutScope(element)
+        const order = nextElementOrder.get(scope) ?? 0
+        nextElementOrder.set(scope, order + 1)
         return layoutElementSchema.parse({ ...element, order })
       })
   }
 }
 
 const validatedLayoutDocumentSchema = layoutDocumentObjectSchema.superRefine((document, context) => {
+  if (document.version !== layoutDocumentVersion(document.elements, document.version)) {
+    context.addIssue({ code: 'custom', message: 'This Layout requires version 2', path: ['version'] })
+  }
   const regionIds = new Set<LayoutRegionKey>()
   for (const [index, region] of document.grid.regions.entries()) {
     if (regionIds.has(region.id)) {
@@ -299,9 +408,19 @@ const validatedLayoutDocumentSchema = layoutDocumentObjectSchema.superRefine((do
     }
     elementIds.add(element.id)
 
-    const orderIdentity = `${element.region}:${element.order}`
+    if (element.type === 'columns' && element.props.narrow > element.props.count) {
+      context.addIssue({ code: 'custom', message: 'Narrow columns exceed column count', path: ['elements', index, 'props', 'narrow'] })
+    }
+    if (element.parent) {
+      const owner = document.elements.find(item => item.id === element.parent!.id)
+      const lanes = owner?.type === 'columns' ? owner.props.count : owner?.type === 'grouper' ? 1 : 0
+      if (!owner || owner.region !== element.region || element.parent.column >= lanes || !canGroupLayoutType(element.type)) {
+        context.addIssue({ code: 'custom', message: 'Choose a valid group or column in this region', path: ['elements', index, 'parent'] })
+      }
+    }
+    const orderIdentity = layoutScope(element) + ':' + element.order
     if (regionOrders.has(orderIdentity)) {
-      context.addIssue({ code: 'custom', message: 'Element order must be unique within a region', path: ['elements', index, 'order'] })
+      context.addIssue({ code: 'custom', message: 'Element order must be unique among siblings', path: ['elements', index, 'order'] })
     }
     regionOrders.add(orderIdentity)
 
@@ -369,15 +488,15 @@ const forbiddenLayoutIdentifiers = [
   /(?:^|[/#])components(?:\/|$)/i,
   /^(?:~|~~)\//,
   /^U(?=[A-Z])(?=.*[a-z])[A-Za-z0-9]*$/,
-  /^(?:[A-Z][a-z0-9]+){2,}$/,
   /^Desk(?:Layout|Header|Sidebar|Shell|Navigation|Workspace)$/,
   /^SiteWorkspaceShell$/,
   /^NavigationMenuItem$/,
   /\.vue$/i
 ]
 
-function isForbiddenLayoutIdentifier(value: string) {
-  return forbiddenLayoutIdentifiers.some(pattern => pattern.test(value))
+function isForbiddenLayoutIdentifier(value: string, plainCopy = false) {
+  return (!plainCopy && /^(?:[A-Z][a-z0-9]+){2,}$/.test(value))
+    || forbiddenLayoutIdentifiers.some(pattern => pattern.test(value))
 }
 
 /**
@@ -390,7 +509,10 @@ export function findForbiddenLayoutData(value: unknown): LayoutValidationIssue[]
   const seen = new Set<unknown>()
   const visit = (candidate: unknown, path: Array<string | number>) => {
     if (typeof candidate === 'string') {
-      if (isForbiddenLayoutIdentifier(candidate)) {
+      // Plain copy and alt text are never interpreted as identifiers. Keep
+      // product names such as HaloPress intact while guarding the structure.
+      const plainCopy = path.at(-2) === 'props' && (path.at(-1) === 'text' || path.at(-1) === 'alt')
+      if (isForbiddenLayoutIdentifier(candidate, plainCopy)) {
         issues.push({ path: path.join('.'), message: 'Framework or runtime identifier is not allowed', kind: 'forbidden' })
       }
       return
@@ -470,7 +592,9 @@ export type LayoutElementDescriptorFor<Type extends LayoutElementType> = {
   inspectorFields: readonly LayoutInspectorFieldDescriptor<Extract<keyof LayoutElementProps<Type>, string>>[]
   reference: Type extends 'menu'
     ? { kind: 'menu-set', prop: Extract<keyof LayoutElementProps<Type>, 'menuSetId'>, resolution: 'live', onDelete: 'restrict' }
-    : { kind: 'none' }
+    : Type extends 'image'
+      ? { kind: 'asset', prop: 'assetId', resolution: 'live', onDelete: 'restrict' }
+      : { kind: 'none' }
   deletion: Type extends 'page-content' ? 'required' : 'removable'
   required: boolean
 }
@@ -586,6 +710,94 @@ const layoutElementRegistryDefinition = {
     reference: { kind: 'none' },
     deletion: 'removable',
     required: false
+  }),
+  paragraph: descriptor({
+    type: 'paragraph',
+    label: 'Paragraph',
+    summary: 'A short message or link.',
+    icon: 'i-lucide-pilcrow',
+    allowedRegions: allowedRegionsByType.paragraph,
+    defaultProps: { text: '' },
+    inspectorFields: [],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  heading: descriptor({
+    type: 'heading',
+    label: 'Heading',
+    summary: 'A section heading.',
+    icon: 'i-lucide-heading-2',
+    allowedRegions: allowedRegionsByType.heading,
+    defaultProps: { text: '', level: 2 },
+    inspectorFields: [{ key: 'level', label: 'Level', control: 'select', required: true, options: [2, 3, 4].map(value => ({ label: 'H' + value, value })) }],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  image: descriptor({
+    type: 'image',
+    label: 'Image',
+    summary: 'An image from the asset library.',
+    icon: 'i-lucide-image',
+    allowedRegions: allowedRegionsByType.image,
+    defaultProps: { assetId: '', alt: '' },
+    inspectorFields: [],
+    reference: { kind: 'asset', prop: 'assetId', resolution: 'live', onDelete: 'restrict' },
+    deletion: 'removable',
+    required: false
+  }),
+  divider: descriptor({
+    type: 'divider',
+    label: 'Divider',
+    summary: 'A separator between sections.',
+    icon: 'i-lucide-minus',
+    allowedRegions: allowedRegionsByType.divider,
+    defaultProps: {},
+    inspectorFields: [],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  search: descriptor({
+    type: 'search',
+    label: 'Search',
+    summary: 'Search public content.',
+    icon: 'i-lucide-search',
+    allowedRegions: allowedRegionsByType.search,
+    defaultProps: {},
+    inspectorFields: [],
+    reference: { kind: 'none' },
+    deletion: 'removable',
+    required: false
+  }),
+  spacer: descriptor({
+    type: 'spacer', label: 'Spacer', icon: 'i-lucide-move-horizontal',
+    summary: 'Add space along the direction of the surrounding blocks.',
+    allowedRegions: layoutRegionKeys, defaultProps: { size: 'flexible' },
+    inspectorFields: [{ key: 'size', label: 'Size', control: 'select', required: true, options: [
+      { label: 'Flexible', value: 'flexible' }, { label: '8 px', value: 'small' }, { label: '16 px', value: 'medium' },
+      { label: '32 px', value: 'large' }, { label: '64 px', value: 'extra-large' }
+    ] }],
+    reference: { kind: 'none' }, deletion: 'removable', required: false
+  }),
+  grouper: descriptor({
+    type: 'grouper', label: 'Grouper', icon: 'i-lucide-group',
+    summary: 'Arrange blocks together as a row or column.',
+    allowedRegions: layoutRegionKeys, defaultProps: { direction: 'row', gap: 12, align: 'center' },
+    inspectorFields: [
+      { key: 'direction', label: 'Direction', control: 'select', required: true, options: ['row', 'column'].map(value => ({ label: value, value })) },
+      { key: 'align', label: 'Align', control: 'select', required: true, options: ['start', 'center', 'end', 'stretch'].map(value => ({ label: value, value })) },
+      { key: 'gap', label: 'Gap (px)', control: 'integer', required: true, minimum: 0, maximum: 96 }
+    ],
+    reference: { kind: 'none' }, deletion: 'removable', required: false
+  }),
+  columns: descriptor({
+    type: 'columns', label: 'Columns', icon: 'i-lucide-columns-2',
+    summary: 'Arrange independent stacks of blocks in responsive columns.',
+    allowedRegions: layoutRegionKeys, defaultProps: { count: 2, ratio: 'even', narrow: 1 },
+    inspectorFields: [],
+    reference: { kind: 'none' }, deletion: 'removable', required: false
   })
 } satisfies { [Type in LayoutElementType]: DeepReadonly<LayoutElementDescriptorFor<Type>> }
 
@@ -626,7 +838,7 @@ const copyrightElement = (): LayoutElement => ({ id: 'copyright', type: 'copyrig
 const commonGrid = { maxWidth: 'wide' as const, gap: 'comfortable' as const, columns: { mobile: 4 as const, tablet: 8 as const, desktop: 12 as const } }
 
 const blankDocument: LayoutPresetTemplate = {
-  version: LAYOUT_DOCUMENT_VERSION,
+  version: 1,
   grid: {
     ...commonGrid,
     maxWidth: 'content',
@@ -637,7 +849,7 @@ const blankDocument: LayoutPresetTemplate = {
 
 function headerFooterTemplate(flow: 'start' | 'space-between' | 'center'): LayoutPresetTemplate {
   return {
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: 1,
     grid: {
       ...commonGrid,
       regions: [
@@ -652,7 +864,7 @@ function headerFooterTemplate(flow: 'start' | 'space-between' | 'center'): Layou
 
 function rightSidebarTemplate(flow: 'start' | 'space-between'): LayoutPresetTemplate {
   return {
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: 1,
     grid: {
       ...commonGrid,
       regions: [
@@ -673,7 +885,7 @@ function rightSidebarTemplate(flow: 'start' | 'space-between'): LayoutPresetTemp
 
 function sidebarsTemplate(flow: 'start' | 'space-between'): LayoutPresetTemplate {
   return {
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: 1,
     grid: {
       ...commonGrid,
       regions: [
@@ -695,7 +907,7 @@ function sidebarsTemplate(flow: 'start' | 'space-between'): LayoutPresetTemplate
 }
 
 const gridDocument: LayoutPresetTemplate = {
-  version: LAYOUT_DOCUMENT_VERSION,
+  version: 1,
   grid: {
     ...commonGrid,
     gap: 'spacious',
@@ -772,18 +984,12 @@ export class LayoutMutationError extends Error {
   }
 }
 
-function normalizedElementOrders(elements: LayoutElement[]) {
-  const next = structuredClone(elements)
-  for (const regionId of layoutRegionKeys) {
-    next.filter(element => element.region === regionId)
-      .sort((a, b) => a.order - b.order)
-      .forEach((element, index) => { element.order = index })
-  }
-  return next
-}
-
 function validatedMutation(document: LayoutDocument, elements: LayoutElement[]) {
-  const candidate = { ...structuredClone(document), elements: normalizedElementOrders(elements) }
+  const candidate = {
+    ...structuredClone(document),
+    version: layoutDocumentVersion(elements, document.version),
+    elements
+  }
   const parsed = parseLayoutDocument(candidate)
   if (!parsed.success) throw new LayoutMutationError(parsed.issues[0]?.message || 'Invalid Layout mutation')
   return parsed.document
@@ -791,34 +997,39 @@ function validatedMutation(document: LayoutDocument, elements: LayoutElement[]) 
 
 export function insertLayoutElement(document: LayoutDocument, element: LayoutElement, targetIndex?: number) {
   if (document.elements.some(candidate => candidate.id === element.id)) throw new LayoutMutationError('Layout element ID already exists')
-  const sourceElements = structuredClone(document.elements)
-  const regionElements = sourceElements.filter(candidate => candidate.region === element.region).sort((a, b) => a.order - b.order)
-  const insertAt = Math.max(0, Math.min(targetIndex ?? regionElements.length, regionElements.length))
-  regionElements.splice(insertAt, 0, structuredClone(element))
-  regionElements.forEach((candidate, index) => {
-    candidate.order = index
+  const elements = structuredClone(document.elements)
+  const siblings = layoutSiblings(elements, element.region, element.parent)
+  const insertAt = Math.max(0, Math.min(targetIndex ?? siblings.length, siblings.length))
+  const added = structuredClone(element)
+  siblings.splice(insertAt, 0, added)
+  siblings.forEach((item, index) => {
+    item.order = index
   })
-  const otherElements = sourceElements.filter(candidate => candidate.region !== element.region)
-  return validatedMutation(document, [...otherElements, ...regionElements])
+  return validatedMutation(document, [...elements, added])
 }
 
-export function moveLayoutElement(document: LayoutDocument, elementId: string, targetRegion: LayoutRegionKey, targetIndex: number) {
-  const element = document.elements.find(candidate => candidate.id === elementId)
+export function moveLayoutElement(document: LayoutDocument, elementId: string, targetRegion: LayoutRegionKey, targetIndex: number, parent?: LayoutParent) {
+  const elements = structuredClone(document.elements)
+  const element = elements.find(candidate => candidate.id === elementId)
   if (!element) throw new LayoutMutationError('Layout element not found')
-  const remaining = structuredClone(document.elements).filter(candidate => candidate.id !== elementId)
-  const target = remaining.filter(candidate => candidate.region === targetRegion).sort((a, b) => a.order - b.order)
-  const insertAt = Math.max(0, Math.min(targetIndex, target.length))
-  target.splice(insertAt, 0, { ...structuredClone(element), region: targetRegion })
-  target.forEach((candidate, index) => {
-    candidate.order = index
+  const target = layoutSiblings(elements, targetRegion, parent).filter(item => item.id !== elementId)
+  if (parent) element.parent = parent
+  else delete element.parent
+  element.region = targetRegion
+  for (const item of elements) {
+    if (item.parent?.id === elementId) item.region = targetRegion
+  }
+  target.splice(Math.max(0, targetIndex), 0, element)
+  target.forEach((item, index) => {
+    item.order = index
   })
-  return validatedMutation(document, [...remaining.filter(candidate => candidate.region !== targetRegion), ...target])
+  return validatedMutation(document, elements)
 }
 
 export function reorderLayoutElement(document: LayoutDocument, elementId: string, targetIndex: number) {
   const element = document.elements.find(candidate => candidate.id === elementId)
   if (!element) throw new LayoutMutationError('Layout element not found')
-  return moveLayoutElement(document, elementId, element.region, targetIndex)
+  return moveLayoutElement(document, elementId, element.region, targetIndex, element.parent)
 }
 
 export function duplicateLayoutElement(document: LayoutDocument, elementId: string, duplicateId: string) {
@@ -826,17 +1037,59 @@ export function duplicateLayoutElement(document: LayoutDocument, elementId: stri
   if (!element) throw new LayoutMutationError('Layout element not found')
   if (layoutElementRegistry[element.type].deletion === 'required') throw new LayoutMutationError('The Page content element cannot be duplicated')
   if (document.elements.some(candidate => candidate.id === duplicateId)) throw new LayoutMutationError('Layout element ID already exists')
-  const sourceIndex = document.elements.filter(candidate => candidate.region === element.region)
-    .sort((left, right) => left.order - right.order)
-    .findIndex(candidate => candidate.id === elementId)
-  return insertLayoutElement(document, { ...structuredClone(element), id: duplicateId }, sourceIndex + 1)
+  const sourceIndex = layoutSiblings(document.elements, element.region, element.parent).findIndex(item => item.id === elementId)
+  const next = insertLayoutElement(document, { ...structuredClone(element), id: duplicateId }, sourceIndex + 1)
+  const children = document.elements.filter(item => item.parent?.id === elementId)
+  return validatedMutation(next, [...next.elements, ...children.map((child, index) => ({
+    ...child, id: duplicateId + '-' + index, parent: { id: duplicateId, column: child.parent!.column }
+  }))])
+}
+
+export function resizeLayoutColumns(document: LayoutDocument, id: string, count: number) {
+  const elements = structuredClone(document.elements)
+  const columns = elements.find(item => item.id === id)
+  if (columns?.type !== 'columns' || !columnCounts.some(value => value === count)) throw new LayoutMutationError('Invalid columns')
+  columns.props.narrow = Math.min(count, columns.props.narrow)
+  columns.props.count = count
+  // Keep all blocks in reading order when collapsing trailing columns.
+  elements.filter(item => item.parent?.id === id && item.parent.column >= count - 1)
+    .sort((a, b) => a.parent!.column - b.parent!.column || a.order - b.order)
+    .forEach((item, order) => {
+      item.parent!.column = count - 1
+      item.order = order
+    })
+  return validatedMutation(document, elements)
 }
 
 export function deleteLayoutElement(document: LayoutDocument, elementId: string) {
   const element = document.elements.find(candidate => candidate.id === elementId)
   if (!element) throw new LayoutMutationError('Layout element not found')
   if (layoutElementRegistry[element.type].deletion === 'required') throw new LayoutMutationError('The Page content element cannot be deleted')
-  return validatedMutation(document, document.elements.filter(candidate => candidate.id !== elementId))
+  const elements = structuredClone(document.elements)
+  const children = elements.filter(item => item.parent?.id === elementId)
+    .sort((a, b) => a.parent!.column - b.parent!.column || a.order - b.order)
+  if (children.length) {
+    const roots = layoutSiblings(elements, element.region)
+    roots.splice(roots.findIndex(item => item.id === elementId), 1, ...children)
+    roots.forEach((item, index) => {
+      delete item.parent
+      item.order = index
+    })
+  }
+  return validatedMutation(document, elements.filter(item => item.id !== elementId))
+}
+
+export function layoutAssetIds(document: LayoutDocument) {
+  const ids = new Set<string>()
+  for (const element of document.elements) {
+    if (element.type === 'image') ids.add(element.props.assetId)
+    if (element.type === 'page-list' || element.type === 'table-of-contents') {
+      for (const block of element.props.intro ?? []) {
+        if (block.type === 'image') ids.add(block.props.assetId)
+      }
+    }
+  }
+  return [...ids].sort()
 }
 
 export function layoutMenuReferences(document: LayoutDocument) {
@@ -919,7 +1172,7 @@ export type LayoutListResponse = {
 export type ResolvedLayoutProjection =
   | {
       status: 'ready'
-      version: typeof LAYOUT_DOCUMENT_VERSION
+      version: LayoutDocument['version']
       layoutId: string
       name: string
       revision: number
@@ -934,12 +1187,12 @@ export type ResolvedLayoutProjection =
 export const resolvedLayoutProjectionSchema = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('ready'),
-    version: z.literal(LAYOUT_DOCUMENT_VERSION),
+    version: layoutVersionSchema,
     layoutId: layoutIdSchema,
     name: layoutNameSchema,
     revision: z.number().int().min(1),
     document: layoutDocumentSchema
-  }).strict(),
+  }).strict().refine(projection => projection.version === projection.document.version, 'Layout version mismatch'),
   z.object({ status: z.literal('missing'), layoutId: layoutIdSchema, reason: z.string().min(1).max(500) }).strict(),
   z.object({ status: z.literal('retired'), layoutId: layoutIdSchema, reason: z.string().min(1).max(500) }).strict(),
   z.object({ status: z.literal('repair-required'), layoutId: layoutIdSchema, reason: z.string().min(1).max(500) }).strict()

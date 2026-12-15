@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import {
-  layoutElementRegistry,
-  type LayoutDocument,
-  type LayoutElement,
-  type LayoutElementType,
-  type LayoutRegionKey,
-  type LayoutViewport
-} from '~~/shared/site-layout'
-import {
-  isLayoutElementDropAllowed,
-  isLayoutElementTypeDropAllowed,
-  type LayoutEditorDropPayload
-} from '~/utils/layout-editor'
+import { EditorContent, useEditor, VueNodeViewRenderer } from '@tiptap/vue-3'
+import type { ResolvedPos } from '@tiptap/pm/model'
+import { NodeSelection, TextSelection } from '@tiptap/pm/state'
+import type { Editor } from '@tiptap/core'
+import { layoutRowTracks } from '~~/shared/site-layout-renderer'
+import { layoutCanvasKey, type LayoutPreview } from '~/editor/layout/context'
+import { createLayoutProfile, editorToLayout, layoutToEditor } from '~/editor/profiles/layout'
+import { canGroupLayoutType, type LayoutParent, layoutElementRegistry, layoutElementTypes, type LayoutDocument, type LayoutElementType, type LayoutRegionKey, type LayoutViewport } from '~~/shared/site-layout'
+import type { LayoutEditorDropPayload, LayoutEditorSelection } from '~/utils/layout-editor'
+import LayoutNodeView from './LayoutNodeView.vue'
 
 const props = defineProps<{
   document: LayoutDocument
@@ -19,216 +16,324 @@ const props = defineProps<{
   selectedRegionId: LayoutRegionKey
   selectedElementId?: string
   preview: boolean
+  pageId?: string
 }>()
 const emit = defineEmits<{
   selectRegion: [regionId: LayoutRegionKey]
   selectElement: [elementId: string]
-  drop: [payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number]
+  drop: [payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number, parent?: LayoutParent]
+  change: [document: LayoutDocument, selection: LayoutEditorSelection]
+  insert: [type: LayoutElementType, regionId: LayoutRegionKey, index: number, emptyId?: string, parent?: LayoutParent]
+  ungroup: [id: string]
+  undo: []
+  redo: []
 }>()
 
-const activeDropTarget = ref('')
-const viewportColumns = computed(() => props.document.grid.columns[props.viewport])
-const gridGap = computed(() => ({
-  none: '0',
-  compact: '0.5rem',
-  comfortable: '0.75rem',
-  spacious: '1.25rem'
-})[props.document.grid.gap])
-const canvasStyle = computed(() => ({
-  width: '100%',
-  maxWidth: props.viewport === 'desktop'
-    ? ({ content: '64rem', wide: '80rem', full: 'none' })[props.document.grid.maxWidth]
-    : props.viewport === 'tablet' ? '48rem' : '24rem'
-}))
-
-function regionStyle(region: LayoutDocument['grid']['regions'][number]) {
-  const placement = region.placement[props.viewport]
+const toast = useToast()
+const result = shallowRef<LayoutPreview>()
+const failed = ref(false)
+const waiting = ref(false)
+const paper = ref<HTMLElement>()
+const popup = ref<HTMLElement>()
+const menu = shallowRef<{ id: LayoutRegionKey, x: number, y: number, index: number, emptyId?: string, parent?: LayoutParent }>()
+const handle = ref<{ id: string, x: number, y: number }>()
+const dragging = ref(false)
+const target = ref<HTMLElement>()
+const choices = computed(() => layoutElementTypes.filter(type => menu.value && (!menu.value.parent || canGroupLayoutType(type)) &&
+  isLayoutElementTypeDropAllowed(props.document, type, menu.value.id, true)))
+const style = computed(() => {
+  const grid = props.document.grid
   return {
-    gridColumn: `${placement.column} / span ${placement.span}`,
-    gridRow: String(placement.row),
-    display: props.preview && placement.visibility === 'hidden' ? 'none' : undefined
+    maxWidth: props.viewport === 'mobile' ? '390px' : props.viewport === 'tablet' ? '768px' : ({ content: '64rem', wide: '80rem', full: 'none' })[grid.maxWidth],
+    '--lc-columns': grid.columns[props.viewport],
+    '--lc-rows': layoutRowTracks(grid, props.viewport),
+    '--lc-gap': ({ none: '0px', compact: '8px', comfortable: '16px', spacious: '24px' })[grid.gap]
   }
+})
+
+const colorMode = useColorMode()
+const previewMode = computed(() => colorMode.value === 'dark' ? 'dark' : 'light')
+const retry = ref(0)
+watch([() => props.document, () => props.pageId, previewMode, retry], ([, id, mode], previous, onCleanup) => {
+  if (!import.meta.client) return
+  if (previous?.[1] !== id || previous?.[2] !== mode) result.value = undefined
+  waiting.value = true
+  failed.value = false
+  let current = true
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const response = await $fetch<LayoutPreview>('/api/preview/layout', {
+        method: 'POST', body: { document: props.document, pageId: id || undefined, colorMode: mode }, signal: controller.signal
+      })
+      if (current) result.value = response
+    } catch {
+      if (current) {
+        failed.value = true
+        result.value = undefined
+      }
+    } finally {
+      if (current) waiting.value = false
+    }
+  }, 280)
+  onCleanup(() => {
+    current = false
+    controller.abort()
+    clearTimeout(timer)
+  })
+}, { immediate: true })
+
+function openMenu(id: LayoutRegionKey, rect: Pick<DOMRect, 'left' | 'bottom'>, index: number, emptyId?: string, parent?: LayoutParent) {
+  menu.value = { id, emptyId, parent, x: Math.max(8, Math.min(innerWidth - 224, rect.left)), y: Math.max(6, Math.min(innerHeight - 368, rect.bottom + 4)), index }
+  nextTick(() => popup.value?.querySelector('button')?.focus())
+}
+provide(layoutCanvasKey, {
+  get document() { return props.document },
+  get viewport() { return props.viewport },
+  get result() { return result.value },
+  get selectedRegionId() { return props.selectedRegionId },
+  get selectedElementId() { return props.selectedElementId },
+  choose: id => emit('selectElement', id),
+  region: id => emit('selectRegion', id),
+  addChild(parent, button) {
+    const owner = selectedLayoutElement(props.document, parent.id)
+    if (owner) openMenu(owner.region, button.getBoundingClientRect(), layoutElementsInRegion(props.document, owner.region, parent).length, undefined, parent)
+  },
+  add: (id, button) => openMenu(id, button.getBoundingClientRect(), layoutElementsInRegion(props.document, id).length)
+})
+
+function parentAt(pos: ResolvedPos, depth: number): LayoutParent | undefined {
+  const node = pos.node(depth)
+  if (node.type.name === 'haloGrouper') return { id: node.attrs.elementId, column: 0 }
+  if (node.type.name === 'haloColumn') return { id: node.attrs.owner, column: node.attrs.column }
 }
 
-function regionElements(regionId: LayoutRegionKey) {
-  return layoutElementsInRegion(props.document, regionId)
+function cursor(instance: Editor) {
+  const { $from } = instance.state.selection
+  const regionId = $from.depth ? $from.node(1).attrs.regionId : null
+  let elementId = instance.state.selection instanceof NodeSelection ? $from.nodeAfter?.attrs.elementId : undefined
+  for (let depth = $from.depth; depth > 1 && !elementId; depth--) elementId = $from.node(depth).attrs.elementId
+  return { regionId: regionId || props.selectedRegionId, elementId }
 }
+let syncing = false
+const profile = createLayoutProfile({
+  source: () => props.document,
+  view: VueNodeViewRenderer(LayoutNodeView),
+  onReject: description => toast.add({ title: 'Cannot edit this block', description, color: 'warning' })
+})
+const editor = useEditor({
+  extensions: profile.extensions,
+  content: layoutToEditor(props.document),
+  editorProps: {
+    attributes: { 'aria-label': 'Layout blocks', class: 'lc-grid' },
+    handleKeyDown(view, event) {
+      if (event.isComposing) return false
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        event.stopPropagation()
+        if (event.shiftKey) emit('redo')
+        else emit('undo')
+        return true
+      }
+      const { $from, empty } = view.state.selection
+      if (view.state.selection instanceof NodeSelection && (event.key === 'Backspace' || event.key === 'Delete')) {
+        const node = view.state.selection.node
+        if (node.type.name === 'haloGrouper' || node.type.name === 'haloColumns') {
+          emit('ungroup', node.attrs.elementId)
+          return true
+        }
+      }
+      if (view.state.selection instanceof NodeSelection && ($from.depth === 1 || parentAt($from, $from.depth)) && (event.key === 'Enter' || event.key === '/')) {
+        const region = $from.node(1).attrs.regionId
+        const parent = parentAt($from, $from.depth)
+        if (event.key === '/') openMenu(region, view.coordsAtPos($from.pos), $from.index() + 1, undefined, parent)
+        else emit('insert', 'paragraph', region, $from.index() + (event.shiftKey ? 0 : 1), undefined, parent)
+        return true
+      }
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && empty && $from.depth >= 2 && $from.parent.attrs.elementId && !$from.parent.textContent) {
+        openMenu($from.node(1).attrs.regionId, view.coordsAtPos($from.pos), $from.index(-1), $from.parent.attrs.elementId, parentAt($from, $from.depth - 1))
+        return true
+      }
+      return false
+    },
+    handlePaste(view, event) {
+      const text = event.clipboardData?.getData('text/plain')
+      if (text && view.state.selection.$from.parent.isTextblock) {
+        view.dispatch(view.state.tr.insertText(text.replace(/[\r\n]+/g, ' ')))
+      }
+      return true
+    },
+    handleDrop: () => true
+  },
+  onSelectionUpdate({ editor }) {
+    if (syncing || !editor.isFocused) return
+    const current = cursor(editor)
+    if (current.elementId && current.elementId !== props.selectedElementId) emit('selectElement', current.elementId)
+  },
+  onUpdate({ editor }) {
+    if (!syncing) emit('change', editorToLayout(editor.getJSON(), props.document), cursor(editor))
+  }
+})
 
-function horizontalRegion(regionId: LayoutRegionKey) {
-  return regionId === 'header' || regionId === 'footer'
+function focusBlock(id?: string, introIndex?: number) {
+  const instance = editor.value
+  if (!instance || !id) return
+  instance.state.doc.descendants((node, pos) => {
+    if (node.attrs.elementId !== id) return true
+    if (introIndex !== undefined) {
+      const entry = node.maybeChild(introIndex)
+      if (!entry) return false
+      pos++
+      for (let i = 0; i < introIndex; i++) pos += node.child(i).nodeSize
+      node = entry
+    }
+    const { tr, doc } = instance.state
+    const selection = node.isTextblock
+      ? TextSelection.create(doc, pos + 1 + node.content.size)
+      : NodeSelection.create(doc, pos)
+    instance.view.dispatch(tr.setSelection(selection).scrollIntoView())
+    instance.view.focus()
+    return false
+  })
 }
-
-function regionElementsStyle(region: LayoutDocument['grid']['regions'][number]) {
-  const justifyContent = ({
-    start: 'flex-start',
-    center: 'center',
-    end: 'flex-end',
-    'space-between': 'space-between'
-  } as const)[region.flow]
-  return {
-    display: 'flex',
-    flexDirection: horizontalRegion(region.id) ? 'row' : 'column',
-    flexWrap: horizontalRegion(region.id) ? 'wrap' : 'nowrap',
-    justifyContent,
-    gap: '0.5rem'
-  } as const
-}
-
-function startElementDrag(event: DragEvent, element: LayoutElement) {
-  if (props.preview || !event.dataTransfer) return
-  const payload: LayoutEditorDropPayload = { kind: 'element', elementId: element.id }
-  event.dataTransfer.effectAllowed = 'move'
-  event.dataTransfer.setData('application/x-halopress-layout-element', JSON.stringify(payload))
-  event.dataTransfer.setData(`application/x-halopress-layout-instance-type-${element.type}`, '1')
-  event.dataTransfer.setData('text/plain', `element:${element.id}`)
-}
-
-function parseDrop(event: DragEvent): LayoutEditorDropPayload | null {
+defineExpose({ focusBlock })
+watch(() => [props.viewport, props.preview], () => {
+  handle.value = undefined
+  menu.value = undefined
+})
+watch(() => props.document, next => {
+  handle.value = undefined
+  const instance = editor.value
+  if (!instance) return
+  const updated = instance.schema.nodeFromJSON(layoutToEditor(next))
+  if (updated.eq(instance.state.doc)) return
+  syncing = true
   try {
-    const payload = JSON.parse(event.dataTransfer?.getData('application/x-halopress-layout-element') || '')
-    if (payload?.kind === 'palette' && typeof payload.type === 'string' && layoutElementRegistry[payload.type as LayoutElementType]) {
-      return { kind: 'palette', type: payload.type as LayoutElementType }
-    }
-    if (payload?.kind === 'element' && typeof payload.elementId === 'string') {
-      return { kind: 'element', elementId: payload.elementId }
-    }
-  } catch {
-    // Invalid drag payloads are intentional no-ops.
+    instance.commands.setContent(updated, { emitUpdate: false })
+    if (instance.isFocused) focusBlock(props.selectedElementId)
+  } finally {
+    syncing = false
   }
-  return null
-}
+})
 
-function dragFeedback(event: DragEvent) {
-  const types = [...(event.dataTransfer?.types ?? [])]
-  const palettePrefix = 'application/x-halopress-layout-palette-type-'
-  const instancePrefix = 'application/x-halopress-layout-instance-type-'
-  const paletteType = types.find(type => type.startsWith(palettePrefix))?.slice(palettePrefix.length)
-  if (paletteType && layoutElementRegistry[paletteType as LayoutElementType]) {
-    return { type: paletteType as LayoutElementType, fromPalette: true }
-  }
-  const instanceType = types.find(type => type.startsWith(instancePrefix))?.slice(instancePrefix.length)
-  if (instanceType && layoutElementRegistry[instanceType as LayoutElementType]) {
-    return { type: instanceType as LayoutElementType, fromPalette: false }
-  }
-  return null
+function insert(type: LayoutElementType) {
+  if (!menu.value) return
+  const { id, index, emptyId, parent } = menu.value
+  menu.value = undefined
+  emit('insert', type, id, index, emptyId, parent)
 }
-
-function dragOver(event: DragEvent, regionId: LayoutRegionKey, index: number) {
-  if (props.preview || !event.dataTransfer?.types.includes('application/x-halopress-layout-element')) return
-  const feedback = dragFeedback(event)
-  if (!feedback || !isLayoutElementTypeDropAllowed(
-    props.document,
-    feedback.type,
-    regionId,
-    feedback.fromPalette
-  )) {
-    activeDropTarget.value = ''
+function menuKeys(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    menu.value = undefined
+    editor.value?.view.focus()
+  }
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return
+  event.preventDefault()
+  const buttons = [...popup.value!.querySelectorAll('button')]
+  const index = buttons.indexOf(event.target as HTMLButtonElement)
+  buttons[(index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus()
+}
+function showHandle(event: MouseEvent) {
+  if (event.buttons || dragging.value || !paper.value || !(event.target instanceof Element)) return
+  if (event.target.closest('.lc-grip')) return
+  const block = event.target.closest<HTMLElement>('.lc-flow > [data-element]')
+  const id = block?.dataset.element
+  const element = props.document.elements.find(item => item.id === id)
+  if (!block || !element || element.type === 'page-content') {
+    handle.value = undefined
     return
   }
-  event.preventDefault()
-  event.dataTransfer.dropEffect = feedback.fromPalette ? 'copy' : 'move'
-  activeDropTarget.value = `${regionId}:${index}`
+  const rect = block.getBoundingClientRect()
+  const parent = paper.value.getBoundingClientRect()
+  handle.value = { x: Math.max(0, rect.left - parent.left - 17), y: rect.top - parent.top, id: element.id }
 }
-
-function drop(event: DragEvent, regionId: LayoutRegionKey, index: number) {
-  event.preventDefault()
-  const payload = parseDrop(event)
-  activeDropTarget.value = ''
-  if (payload && isLayoutElementDropAllowed(props.document, payload, regionId)) emit('drop', payload, regionId, index)
+const dragKey = 'application/x-halopress-layout-element'
+function start(event: DragEvent) {
+  if (!handle.value || !event.dataTransfer) return
+  dragging.value = true
+  event.dataTransfer.setData(dragKey, JSON.stringify({ kind: 'element', elementId: handle.value.id }))
+  event.dataTransfer.effectAllowed = 'move'
 }
-
-function elementSummary(element: LayoutElement) {
-  switch (element.type) {
-    case 'page-content': return 'Representative Page content'
-    case 'site-logo': return `${element.props.size} Site logo`
-    case 'site-title': return `${element.props.emphasis} Site title`
-    case 'menu': return `Menu: ${element.props.menuSetId}`
-    case 'page-list': return `${element.props.limit} Pages · ${element.props.scope}`
-    case 'table-of-contents': return `Headings through level ${element.props.maxDepth}`
-    case 'copyright': return element.props.startYear ? `Copyright from ${element.props.startYear}` : 'Current-year copyright'
+function clearDrop() {
+  target.value?.removeAttribute('data-drop')
+  target.value = undefined
+  dragging.value = false
+}
+function drag(event: DragEvent) {
+  if (!(event.target instanceof Element) || !event.dataTransfer?.types.includes(dragKey)) return
+  event.preventDefault()
+  event.stopPropagation()
+  clearDrop()
+  const region = event.target.closest<HTMLElement>('[data-region]')
+  const id = props.document.grid.regions.find(r => r.id === region?.dataset.region)?.id
+  if (!id || !region) return
+  const lane = event.target.closest<HTMLElement>('[data-owner]')
+  const parent = lane?.dataset.owner ? { id: lane.dataset.owner, column: Number(lane.dataset.column) } : undefined
+  const candidate = event.target.closest<HTMLElement>('.lc-flow > [data-element]')
+  const block = parent && candidate?.dataset.element === parent.id ? null : candidate
+  const rect = block?.getBoundingClientRect()
+  const horizontal = parent ? lane?.classList.contains('is-row') : id === 'header' || id === 'footer'
+  const before = rect && (horizontal ? event.clientX < rect.left + rect.width / 2 : event.clientY < rect.top + rect.height / 2)
+  if (event.type === 'dragover') {
+    dragging.value = true
+    target.value = block || lane || region
+    target.value.dataset.drop = before ? 'before' : 'after'
+    return
   }
+  const siblings = layoutElementsInRegion(props.document, id, parent)
+  const index = block ? siblings.findIndex(item => item.id === block.dataset.element) + (before ? 0 : 1) : siblings.length
+  try {
+    const data = JSON.parse(event.dataTransfer.getData(dragKey))
+    if (data?.kind !== 'palette' && data?.kind !== 'element') return
+    if (data.kind === 'palette' && !layoutElementTypes.includes(data.type)) return
+    const type = data.kind === 'palette' ? data.type : selectedLayoutElement(props.document, data.elementId)?.type
+    if (type && (!parent || canGroupLayoutType(type)) && isLayoutElementDropAllowed(props.document, data, id)) emit('drop', data, id, index, parent)
+    else toast.add({ title: 'Choose a compatible region', color: 'warning' })
+  } catch { /* Foreign drag data */ }
 }
+function closeMenu(event: Event) {
+  if (!popup.value?.contains(event.target as HTMLElement)) menu.value = undefined
+}
+onMounted(() => {
+  window.addEventListener('pointerdown', closeMenu)
+  window.addEventListener('dragend', clearDrop)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', closeMenu)
+  window.removeEventListener('dragend', clearDrop)
+})
 </script>
 
 <template>
-  <div
-    class="mx-auto min-h-full transition-[max-width] duration-200"
-    :style="canvasStyle"
-    data-layout-canvas
-    :data-layout-viewport="viewport"
-  >
-    <div
-      class="grid min-h-full auto-rows-min rounded-lg border border-muted bg-default p-3 shadow-sm sm:p-5"
-      :style="{ gridTemplateColumns: `repeat(${viewportColumns}, minmax(0, 1fr))`, gap: gridGap }"
-      :class="preview ? 'pointer-events-none' : ''"
-      :data-layout-preview="preview || undefined"
-    >
-      <section
-        v-for="region in document.grid.regions"
-        :key="region.id"
-        class="min-h-28 min-w-0 rounded-md border p-2"
-        :class="[
-          selectedRegionId === region.id && !preview ? 'border-primary ring-1 ring-primary/30' : 'border-muted',
-          region.placement[viewport].visibility === 'hidden' && !preview ? 'opacity-55' : ''
-        ]"
-        :style="regionStyle(region)"
-        :aria-label="`${region.id.replaceAll('-', ' ')} region`"
-        :data-layout-region="region.id"
-        @click="emit('selectRegion', region.id)"
-        @dragover="dragOver($event, region.id, regionElements(region.id).length)"
-        @drop="drop($event, region.id, regionElements(region.id).length)"
-      >
-        <div v-if="!preview" class="mb-2 flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold uppercase tracking-wide text-muted">
-            {{ region.id.replaceAll('-', ' ') }}
-          </span>
-          <UBadge v-if="region.placement[viewport].visibility === 'hidden'" color="neutral" variant="soft" size="xs">
-            Hidden
-          </UBadge>
-        </div>
-
-        <div :style="regionElementsStyle(region)">
-          <template v-for="(element, index) in regionElements(region.id)" :key="element.id">
-            <div
-              v-if="!preview && activeDropTarget === `${region.id}:${index}`"
-              class="shrink-0 rounded bg-primary"
-              :class="horizontalRegion(region.id) ? 'min-h-12 w-0.5' : 'h-0.5 w-full'"
-              data-layout-drop-indicator
-            />
-            <article
-              class="min-w-28 flex-1 rounded-md border bg-elevated p-3 text-left"
-              :class="selectedElementId === element.id && !preview ? 'border-primary ring-1 ring-primary/30' : 'border-default'"
-              :draggable="!preview"
-              :tabindex="preview ? -1 : 0"
-              :data-layout-element-select="element.id"
-              @click.stop="emit('selectElement', element.id)"
-              @keydown.enter.stop="emit('selectElement', element.id)"
-              @keydown.space.prevent.stop="emit('selectElement', element.id)"
-              @dragstart="startElementDrag($event, element)"
-              @dragover.stop="dragOver($event, region.id, index)"
-              @drop.stop="drop($event, region.id, index)"
-            >
-              <div class="flex items-center gap-2">
-                <UIcon :name="layoutElementRegistry[element.type].icon" class="size-4 shrink-0 text-muted" />
-                <span class="truncate text-sm font-medium text-highlighted">
-                  {{ layoutElementRegistry[element.type].label }}
-                </span>
-                <UIcon v-if="!preview" name="i-lucide-grip-vertical" class="ml-auto size-4 shrink-0 text-dimmed" aria-hidden="true" />
-              </div>
-              <p class="mt-1 truncate text-xs text-muted">{{ elementSummary(element) }}</p>
-            </article>
-          </template>
-          <div
-            v-if="!preview && activeDropTarget === `${region.id}:${regionElements(region.id).length}`"
-            class="shrink-0 rounded bg-primary"
-            :class="horizontalRegion(region.id) ? 'min-h-12 w-0.5' : 'h-0.5 w-full'"
-            data-layout-drop-indicator
-          />
-          <p v-if="!regionElements(region.id).length" class="w-full rounded border border-dashed border-muted p-3 text-center text-xs text-dimmed">
-            Empty region
-          </p>
-        </div>
-      </section>
+  <div class="lc-outer" :class="{ 'is-editing': !preview }" :style="style" :data-viewport="viewport" :aria-busy="waiting">
+    <div v-if="failed" role="alert" class="flex items-center justify-center gap-2 bg-muted p-2 text-sm">
+      Preview unavailable
+      <UButton size="xs" variant="outline" color="neutral" @click="retry++">Retry</UButton>
     </div>
+    <iframe v-if="preview && result" class="size-full grow border-0" sandbox="allow-same-origin" :srcdoc="result.html" title="Layout preview" />
+    <div v-else-if="preview && waiting" class="m-auto text-sm text-muted" role="status">Loading preview…</div>
+    <div
+      v-show="!preview" ref="paper" class="lc-paper"
+      @mousemove="showHandle" @mouseleave="!dragging && (handle = undefined)" @dragover.capture="drag"
+      @drop.capture="drag" @dragend="clearDrop" @dragleave.self="clearDrop"
+    >
+      <EditorContent v-if="editor" :editor="editor" class="lc-editor" />
+      <button
+        v-if="handle" class="lc-grip" type="button" aria-label="Move block" draggable="true"
+        :style="{ left: handle.x + 'px', top: handle.y + 'px' }"
+        @click="emit('selectElement', handle.id)" @dragstart="start"
+      >
+        <UIcon name="i-lucide-grip-vertical" class="size-4" />
+      </button>
+    </div>
+    <Teleport to="body">
+      <div v-if="menu" ref="popup" class="lc-menu" role="menu" aria-label="Add block" :style="{ top: menu.y + 'px', left: menu.x + 'px' }" @keydown="menuKeys">
+        <UButton
+          v-for="type in choices" :key="type" role="menuitem" :icon="layoutElementRegistry[type].icon"
+          :label="layoutElementRegistry[type].label" color="neutral" variant="ghost" class="w-full" @click="insert(type)"
+        />
+      </div>
+    </Teleport>
   </div>
 </template>
+
+<style src="./layout-canvas.css"></style>

@@ -2,6 +2,9 @@ import type { ComputedRef } from 'vue'
 import type { PublicSitePresentation } from '~~/shared/site-presentation'
 
 export function useAuthenticatedPreviewSiteHead(presentation: ComputedRef<PublicSitePresentation>) {
+  // Private Page and content previews open outside the Desk layout.
+  useDeskColorMode()
+  useDocumentTheme()
   useHead(() => ({
     titleTemplate: title => title || presentation.value.general.siteName,
     htmlAttrs: { lang: presentation.value.general.locale },

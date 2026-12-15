@@ -1,6 +1,9 @@
 import {
   layoutElementRegistry,
   layoutElementSchema,
+  layoutSiblings,
+  sameLayoutParent,
+  type LayoutParent,
   moveLayoutElement,
   serializeLayoutDocument,
   type LayoutAdminResource,
@@ -106,29 +109,28 @@ export function selectedLayoutElement(document: LayoutDocument, elementId?: stri
   return elementId ? document.elements.find(element => element.id === elementId) ?? null : null
 }
 
-export function layoutElementsInRegion(document: LayoutDocument, regionId: LayoutRegionKey) {
-  return document.elements
-    .filter(element => element.region === regionId)
-    .sort((left, right) => left.order - right.order)
+export function layoutElementsInRegion(document: LayoutDocument, regionId: LayoutRegionKey, parent?: LayoutParent) {
+  return layoutSiblings(document.elements, regionId, parent)
 }
 
 export function nextLayoutSelectionAfterDelete(document: LayoutDocument, elementId: string): LayoutEditorSelection {
   const element = document.elements.find(candidate => candidate.id === elementId)
   if (!element) return { regionId: 'content' }
-  const siblings = layoutElementsInRegion(document, element.region)
+  const siblings = layoutElementsInRegion(document, element.region, element.parent)
   const index = siblings.findIndex(candidate => candidate.id === elementId)
   const next = siblings[index + 1] ?? siblings[index - 1]
-  return next ? { regionId: next.region, elementId: next.id } : { regionId: element.region }
+  return next ? { regionId: next.region, elementId: next.id } : { regionId: element.region, elementId: element.parent?.id }
 }
 
 export function moveLayoutElementOrNoop(
   document: LayoutDocument,
   elementId: string,
   targetRegion: LayoutRegionKey,
-  targetIndex: number
+  targetIndex: number,
+  parent?: LayoutParent
 ) {
   try {
-    return moveLayoutElement(document, elementId, targetRegion, targetIndex)
+    return moveLayoutElement(document, elementId, targetRegion, targetIndex, parent)
   } catch {
     return document
   }
@@ -139,11 +141,12 @@ export function layoutElementDropIndex(
   document: LayoutDocument,
   elementId: string,
   targetRegion: LayoutRegionKey,
-  visualIndex: number
+  visualIndex: number,
+  parent?: LayoutParent
 ) {
   const source = document.elements.find(element => element.id === elementId)
-  if (!source || source.region !== targetRegion) return visualIndex
-  const sourceIndex = layoutElementsInRegion(document, source.region)
+  if (!source || source.region !== targetRegion || !sameLayoutParent(source.parent, parent)) return visualIndex
+  const sourceIndex = layoutElementsInRegion(document, source.region, source.parent)
     .findIndex(element => element.id === elementId)
   return sourceIndex >= 0 && sourceIndex < visualIndex ? visualIndex - 1 : visualIndex
 }

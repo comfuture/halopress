@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { FormErrorEvent, FormSubmitEvent } from '@nuxt/ui'
+import type { FormSubmitEvent } from '@nuxt/ui'
 import { ulid } from 'ulid'
 
 import {
+  canGroupLayoutType,
   deleteLayoutElement,
+  type LayoutParent,
   duplicateLayoutElement,
   insertLayoutElement,
   layoutDuplicateSchema,
@@ -14,15 +16,16 @@ import {
   type LayoutAdminResource,
   type LayoutDocument,
   type LayoutElement,
-  type LayoutElementDescriptor,
+  layoutDocumentVersion,
+  type LayoutIntro,
   type LayoutElementType,
   type LayoutRegionKey,
   type LayoutValidationIssue,
   type LayoutViewport
 } from '~~/shared/site-layout'
 import LayoutCanvas from '~/components/layout-editor/LayoutCanvas.vue'
+import LayoutPanelHost from '~/components/layout-editor/LayoutPanelHost.vue'
 import LayoutEditorPanel from '~/components/layout-editor/LayoutEditorPanel.vue'
-import LayoutElementCreateForm from '~/components/layout-editor/LayoutElementCreateForm.vue'
 import type { LayoutEditorDropPayload } from '~/utils/layout-editor'
 
 definePageMeta({ layout: 'desk' })
@@ -35,6 +38,7 @@ const {
   pending,
   status,
   error,
+  initialLoad,
   loadLayout,
   saveLayout,
   renameLayout,
@@ -62,7 +66,7 @@ const workingName = ref('')
 const baselineName = ref('')
 const workingRevision = ref(0)
 const baselineDocument = ref('')
-const history = ref<LayoutEditorHistory | null>(null)
+const history = shallowRef<LayoutEditorHistory | null>(null)
 const workingUsage = ref<LayoutAdminResource['usage']>([])
 const workingCanDelete = ref(false)
 const repairResource = ref<Extract<LayoutAdminResource, { status: 'repair-required' }> | null>(null)
@@ -72,22 +76,31 @@ const mode = ref<'edit' | 'preview'>('edit')
 const viewport = ref<LayoutViewport>('desktop')
 const activePanel = ref<'elements' | 'inspector'>('elements')
 const panelCollapsed = ref(false)
-const mobilePanelOpen = ref(false)
-const isDesktop = ref(false)
-const pickerWide = ref(false)
+const drawerOpen = ref(false)
+let focusAfterDrawer: (() => void) | undefined
+const workspace = useTemplateRef('workspace')
+const workspaceWidth = ref(0)
+const minPanelWidth = 288
+const maxPanelWidth = computed(() => Math.min(400, workspaceWidth.value - 768))
+const docked = computed(() => maxPanelWidth.value >= minPanelWidth)
 const announcement = ref('')
-const elementPickerOpen = ref(false)
-const pickerDescriptor = ref<LayoutElementDescriptor | null>(null)
-const pickerState = reactive<{ regionId: LayoutRegionKey, menuSetId: string }>({ regionId: 'content', menuSetId: '' })
-const pendingElementCreation = ref<{ element: LayoutElement, layoutId: string } | null>(null)
-const elementPickerFormId = 'layout-element-create-form'
+const canvas = ref<InstanceType<typeof LayoutCanvas>>()
+const { data: sources } = useSiteMenuSourceOptions()
+const pageId = ref(':empty')
+const pages = computed(() => [
+  { label: 'Page skeleton', value: ':empty' },
+  ...(sources.value?.pages ?? []).map(page => ({ label: page.title, value: page.id }))
+])
+type Insertion = { layoutId: string, regionId: LayoutRegionKey, index: number, parent?: LayoutParent, parentId?: string, replaceId?: string, emptyId?: string }
+const imageTarget = shallowRef<Insertion>()
+const imageOpen = ref(false)
+const imageId = ref<string | null>(null)
+const imageAlt = ref('')
 const duplicateOpen = ref(false)
 const duplicateState = reactive({ name: '' })
 const duplicateNameError = ref('')
 const duplicateFormId = 'layout-resource-duplicate-form'
 const pendingDuplicate = ref<{ resource: LayoutAdminResource, layoutId: string, token: number } | null>(null)
-let desktopMediaQuery: MediaQueryList | null = null
-let pickerMediaQuery: MediaQueryList | null = null
 let latestSaveToken = 0
 let latestRenameToken = 0
 let latestReloadToken = 0
@@ -146,6 +159,7 @@ function loadWorkingResource(resource: LayoutAdminResource) {
   baselineDocument.value = serializeLayoutDocument(resource.document)
 }
 
+await initialLoad()
 watch([sourceResource, status, layoutId], ([resource, requestStatus, currentLayoutId]) => {
   if (requestStatus !== 'success') return
   if (!resource) {
@@ -160,33 +174,27 @@ watch([sourceResource, status, layoutId], ([resource, requestStatus, currentLayo
   if (workingId.value !== resource.id) loadWorkingResource(resource)
 }, { immediate: true })
 
-function handleDesktopBreakpoint(event: MediaQueryListEvent) {
-  isDesktop.value = event.matches
-  if (event.matches) mobilePanelOpen.value = false
-}
+// Desk navigation can resize independently of the browser window.
+watch(workspace, (element, _, onCleanup) => {
+  if (!element) return
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) workspaceWidth.value = Math.floor(entry.contentRect.width)
+  })
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
 
-function handlePickerBreakpoint(event: MediaQueryListEvent) {
-  pickerWide.value = event.matches
-}
+watch(docked, (value) => {
+  if (value) {
+    drawerOpen.value = false
+    // Docking can unmount the drawer before its leave animation finishes.
+    if (focusAfterDrawer) handleDrawerClosed()
+  }
+})
 
 onMounted(() => {
-  desktopMediaQuery = window.matchMedia('(min-width: 1024px)')
-  pickerMediaQuery = window.matchMedia('(min-width: 640px)')
-  isDesktop.value = desktopMediaQuery.matches
-  pickerWide.value = pickerMediaQuery.matches
-  desktopMediaQuery.addEventListener('change', handleDesktopBreakpoint)
-  pickerMediaQuery.addEventListener('change', handlePickerBreakpoint)
+  if (window.innerWidth < 1024) viewport.value = window.innerWidth < 640 ? 'mobile' : 'tablet'
 })
-
-onBeforeUnmount(() => {
-  desktopMediaQuery?.removeEventListener('change', handleDesktopBreakpoint)
-  pickerMediaQuery?.removeEventListener('change', handlePickerBreakpoint)
-})
-
-function usesDesktopPanel() {
-  return desktopMediaQuery?.matches
-    ?? (import.meta.client && window.matchMedia('(min-width: 1024px)').matches)
-}
 
 function setSelection(next: LayoutEditorSelection) {
   if (!history.value || !document.value) return
@@ -202,7 +210,7 @@ function setSelection(next: LayoutEditorSelection) {
 function selectRegion(regionId: LayoutRegionKey) {
   setSelection({ regionId })
   activePanel.value = 'inspector'
-  if (!usesDesktopPanel()) mobilePanelOpen.value = true
+  if (!docked.value) drawerOpen.value = true
 }
 
 function selectElement(elementId: string) {
@@ -211,12 +219,26 @@ function selectElement(elementId: string) {
   if (!element) return
   setSelection({ regionId: element.region, elementId })
   activePanel.value = 'inspector'
-  if (!usesDesktopPanel()) mobilePanelOpen.value = true
+  if (!docked.value && element.type !== 'paragraph' && element.type !== 'heading' && element.type !== 'page-content') drawerOpen.value = true
+}
+
+let lastTyping = 0
+function canvasChange(next: LayoutDocument, nextSelection: LayoutEditorSelection) {
+  const before = history.value
+  const now = Date.now()
+  if (!before) return
+  const merge = nextSelection.elementId && nextSelection.elementId === before.current.selection.elementId
+    && before.current.document.elements.length === next.elements.length && now - lastTyping < 600
+  if (commitDocument(next, nextSelection)) {
+    if (merge && history.value) history.value = { ...history.value, past: before.past }
+    lastTyping = now
+  }
 }
 
 function commitDocument(next: LayoutDocument, nextSelection: LayoutEditorSelection = selection.value) {
   if (!history.value) return false
-  const parsed = parseLayoutDocument(next)
+  lastTyping = 0
+  const parsed = parseLayoutDocument({ ...next, version: layoutDocumentVersion(next.elements, next.version) })
   if (!parsed.success) {
     validationIssues.value = parsed.issues
     toast.add({
@@ -246,11 +268,12 @@ async function moveElement(
   elementId: string,
   regionId: LayoutRegionKey,
   index: number,
-  direction?: 'up' | 'down'
+  direction?: 'up' | 'down',
+  parent?: LayoutParent
 ) {
   if (!document.value) return
   const before = document.value
-  const next = moveLayoutElementOrNoop(before, elementId, regionId, index)
+  const next = moveLayoutElementOrNoop(before, elementId, regionId, index, parent)
   if (next === before || serializeLayoutDocument(next) === serializeLayoutDocument(before)) return
   if (!commitDocument(next, { regionId, elementId })) return
   const label = layoutElementRegistry[selectedLayoutElement(next, elementId)!.type].label
@@ -266,7 +289,7 @@ function duplicateElement(elementId: string) {
   try {
     const next = duplicateLayoutElement(document.value, elementId, `element-${ulid()}`)
     const source = selectedLayoutElement(document.value, elementId)!
-    const siblings = layoutElementsInRegion(next, source.region)
+    const siblings = layoutElementsInRegion(next, source.region, source.parent)
     const duplicate = siblings[siblings.findIndex(element => element.id === elementId) + 1]
     if (!duplicate) return
     commitDocument(next, { regionId: duplicate.region, elementId: duplicate.id })
@@ -281,7 +304,7 @@ function removeElement(elementId: string) {
   const nextSelection = nextLayoutSelectionAfterDelete(document.value, elementId)
   try {
     const next = deleteLayoutElement(document.value, elementId)
-    if (commitDocument(next, nextSelection)) announcement.value = 'Element deleted.'
+    if (commitDocument(next, nextSelection)) announcement.value = 'Layout updated.'
   } catch (mutationError: any) {
     toast.add({ title: 'Could not delete element', description: mutationError.message, color: 'warning' })
   }
@@ -296,113 +319,139 @@ function startPaletteDrag(event: DragEvent, type: LayoutElementType) {
   event.dataTransfer.setData('text/plain', `palette:${type}`)
 }
 
-function handleCanvasDrop(payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number) {
+function handleCanvasDrop(payload: LayoutEditorDropPayload, regionId: LayoutRegionKey, index: number, parent?: LayoutParent) {
   if (!document.value) return
   if (payload.kind === 'element') {
-    const targetIndex = layoutElementDropIndex(document.value, payload.elementId, regionId, index)
-    moveElement(payload.elementId, regionId, targetIndex)
+    const targetIndex = layoutElementDropIndex(document.value, payload.elementId, regionId, index, parent)
+    moveElement(payload.elementId, regionId, targetIndex, undefined, parent)
     return
   }
-  try {
-    const element = createLayoutElement(payload.type, regionId, `element-${ulid()}`)
-    const next = insertLayoutElement(document.value, element, index)
-    if (commitDocument(next, { regionId, elementId: element.id })) {
-      activePanel.value = 'inspector'
-      announcement.value = `Added ${layoutElementRegistry[element.type].label}.`
-    }
-  } catch (mutationError: any) {
-    toast.add({ title: 'That element cannot be placed there', description: mutationError.message, color: 'warning' })
-  }
+  addBlock(payload.type, { layoutId: workingId.value, regionId, index, parent })
+}
+
+function insertAt(type: LayoutElementType, regionId: LayoutRegionKey, index: number, emptyId?: string, parent?: LayoutParent) {
+  addBlock(type, { layoutId: workingId.value, regionId, index, emptyId, parent })
 }
 
 function requestElementAdd(type: LayoutElementType) {
   if (!document.value) return
-  const descriptor = descriptors.value.find(item => item.type === type)
   const regions = allowedLayoutRegions(document.value, type)
-  if (!descriptor || !regions.length) return
-  pickerDescriptor.value = descriptor
-  pickerState.regionId = regions[0]!
-  pickerState.menuSetId = menuData.value?.defaultMenuId
-    ?? menuData.value?.items.find(menu => !menu.malformedStoredValue)?.id
-    ?? ''
-  pendingElementCreation.value = null
-  elementPickerOpen.value = true
+  const regionId = regions.includes(selection.value.regionId) ? selection.value.regionId : regions[0]
+  if (!regionId) return
+  const current = selectedLayoutElement(document.value, selection.value.elementId)
+  const parent = current && regionId === current.region && canGroupLayoutType(type)
+    ? current.type === 'grouper' || current.type === 'columns' ? { id: current.id, column: 0 } : current.parent
+    : undefined
+  const siblings = layoutElementsInRegion(document.value, regionId, parent)
+  const selected = siblings.findIndex(item => item.id === selection.value.elementId)
+  addBlock(type, { layoutId: workingId.value, regionId, parent, index: selected < 0 ? siblings.length : selected + 1 })
 }
 
-function handleElementPickerOpenChange(nextOpen: boolean) {
-  elementPickerOpen.value = nextOpen
+function requestIntro(parentId: string, type: LayoutIntro['type']) {
+  const parent = document.value?.elements.find(item => item.id === parentId)
+  if (!parent || (parent.type !== 'page-list' && parent.type !== 'table-of-contents')) return
+  addBlock(type, { layoutId: workingId.value, parentId, regionId: parent.region, index: parent.props.intro?.length ?? 0 })
 }
 
-function submitElementPicker(event: FormSubmitEvent<{ regionId: string, menuSetId?: string }>) {
-  if (!pickerDescriptor.value || !document.value || !workingId.value || pendingElementCreation.value) return
+function chooseImage(id: string) {
+  const image = document.value?.elements.find(item => item.id === id)
+  if (image?.type !== 'image') return
+  imageTarget.value = { layoutId: workingId.value, regionId: image.region, index: image.order, replaceId: id }
+  imageId.value = image.props.assetId
+  imageAlt.value = image.props.alt
+  imageOpen.value = true
+}
+
+function addBlock(type: LayoutElementType, target: Insertion, assetId?: string) {
+  const current = document.value
+  if (!current || target.layoutId !== workingId.value) return
+  if (type === 'image' && !assetId) {
+    imageTarget.value = target
+    imageId.value = null
+    imageAlt.value = ''
+    imageOpen.value = true
+    return
+  }
+  const { regionId, index, parentId, replaceId } = target
   try {
-    pendingElementCreation.value = {
-      element: createLayoutElement(
-        pickerDescriptor.value.type,
-        event.data.regionId as LayoutRegionKey,
-        `element-${ulid()}`,
-        event.data.menuSetId
-      ),
-      layoutId: workingId.value
+    const id = replaceId || ulid()
+    const image = { assetId: assetId!, alt: imageAlt.value }
+    const element: LayoutElement = type === 'image'
+      ? { type, id, region: regionId, order: 0, props: image }
+      : createLayoutElement(type, regionId, id, menuData.value?.defaultMenuId)
+    if (target.parent) element.parent = { ...target.parent }
+    let next: LayoutDocument
+    if (parentId) {
+      next = structuredClone(current)
+      const parent = next.elements.find(item => item.id === parentId)
+      if (!parent || (parent.type !== 'page-list' && parent.type !== 'table-of-contents')) return
+      if (element.type !== 'paragraph' && element.type !== 'heading' && element.type !== 'image') return
+      parent.props.intro = [...(parent.props.intro ?? []), { type: element.type, props: element.props } as LayoutIntro]
+    } else if (replaceId) {
+      next = structuredClone(current)
+      const previous = next.elements.find(item => item.id === replaceId)
+      if (previous?.type !== 'image') return
+      Object.assign(previous.props, image)
+    } else {
+      const empty = current.elements.find(item => item.id === target.emptyId)
+      const source = empty && (empty.type === 'paragraph' || empty.type === 'heading') && !empty.props.text
+        ? deleteLayoutElement(current, empty.id)
+        : current
+      next = insertLayoutElement(source, element, index)
     }
-    elementPickerOpen.value = false
-  } catch (mutationError: any) {
-    toast.add({ title: 'Could not add element', description: mutationError.message, color: 'warning' })
+    if (!commitDocument(next, { regionId, elementId: parentId || id })) return
+    activePanel.value = 'inspector'
+    const focus = () => canvas.value?.focusBlock(parentId || id, parentId ? index : undefined)
+    if (drawerOpen.value) {
+      // Wait until the dialog releases its focus trap before placing the caret.
+      focusAfterDrawer = focus
+      drawerOpen.value = false
+    } else {
+      nextTick(focus)
+    }
+    announcement.value = `Added ${layoutElementRegistry[type].label}.`
+  } catch (error: any) {
+    toast.add({ title: 'Cannot insert block', description: error.message, color: 'warning' })
   }
 }
 
-async function focusElementPickerError(_event: FormErrorEvent) {
-  await nextTick()
-  globalThis.document.querySelector<HTMLElement>('[data-layout-element-region]')?.focus()
-}
-
-function handleElementPickerAfterLeave() {
-  const pendingCreation = pendingElementCreation.value
-  pendingElementCreation.value = null
-  afterLayoutOverlayFocusRestored(() => {
-    if (!pendingCreation
-      || pendingCreation.layoutId !== layoutId.value
-      || pendingCreation.layoutId !== workingId.value
-      || !document.value) return
-    try {
-      const next = insertLayoutElement(document.value, pendingCreation.element)
-      if (commitDocument(next, {
-        regionId: pendingCreation.element.region,
-        elementId: pendingCreation.element.id
-      })) {
-        activePanel.value = 'inspector'
-        if (!usesDesktopPanel()) mobilePanelOpen.value = true
-        announcement.value = `Added ${layoutElementRegistry[pendingCreation.element.type].label}.`
-      }
-    } catch (mutationError: any) {
-      toast.add({ title: 'Could not add element', description: mutationError.message, color: 'warning' })
-    }
-  })
+function confirmImage() {
+  if (!imageId.value || !imageTarget.value) return
+  addBlock('image', imageTarget.value, imageId.value)
+  imageOpen.value = false
 }
 
 function undo() {
+  lastTyping = 0
   if (!history.value) return
   history.value = undoLayoutEditorHistory(history.value)
 }
 
 function redo() {
+  lastTyping = 0
   if (!history.value) return
   history.value = redoLayoutEditorHistory(history.value)
 }
 
 function togglePanel() {
   if (mode.value !== 'edit') return
-  if (usesDesktopPanel()) panelCollapsed.value = !panelCollapsed.value
-  else mobilePanelOpen.value = !mobilePanelOpen.value
+  if (docked.value) panelCollapsed.value = !panelCollapsed.value
+  else drawerOpen.value = !drawerOpen.value
 }
 
-function handleMobilePanelAfterLeave() {
-  if (usesDesktopPanel()) return
-  afterLayoutOverlayFocusRestored(() => focusLayoutElement(selection.value.elementId))
+function handleDrawerClosed() {
+  const focus = focusAfterDrawer
+  if (!focus && docked.value) return
+  focusAfterDrawer = undefined
+  afterLayoutOverlayFocusRestored(() => {
+    if (drawerOpen.value || mode.value !== 'edit') return
+    if (focus) focus()
+    else focusLayoutElement(selection.value.elementId)
+  })
 }
 
 watch(mode, (nextMode) => {
-  if (nextMode === 'preview') mobilePanelOpen.value = false
+  if (nextMode === 'preview') drawerOpen.value = false
 })
 
 function togglePreview() {
@@ -415,8 +464,8 @@ function setViewport(value: string) {
 
 defineShortcuts({
   meta_shift_p: () => { mode.value = mode.value === 'edit' ? 'preview' : 'edit' },
-  meta_z: () => undo(),
-  meta_shift_z: () => redo()
+  meta_z: () => { if (mode.value === 'edit') undo() },
+  meta_shift_z: () => { if (mode.value === 'edit') redo() }
 })
 
 async function save() {
@@ -440,6 +489,7 @@ async function save() {
     baselineDocument.value = serializeLayoutDocument(resource.document)
     baselineName.value = resource.name
     staleConflict.value = null
+    lastTyping = 0
     if (shouldReplaceLayoutDraft(request, currentSnapshot.value)) {
       history.value = createLayoutEditorHistory(resource.document, selection.value)
     }
@@ -606,12 +656,31 @@ async function removeLayout() {
 <template>
   <SiteAdminSection
     section="layouts"
-    title="Edit Layout"
+    title="Edit Layout" workspace
   >
-    <UButton to="/_desk/site/layouts" icon="i-lucide-arrow-left" color="neutral" variant="ghost">
-      Back to Layouts
-    </UButton>
-
+    <template #title>
+      <div class="flex min-w-0 items-center gap-1">
+        <UButton to="/_desk/site/layouts" aria-label="Back to Layouts" icon="i-lucide-arrow-left" color="neutral" variant="ghost" />
+        <UInput
+          v-if="currentResourceReady" v-model="workingName" aria-label="Layout name" maxlength="80" variant="none"
+          :class="nameDirty ? 'w-20 sm:w-52' : 'w-36 sm:w-52'" :ui="{ base: 'font-semibold px-1' }" data-layout-name-input
+          @keydown.enter.prevent="rename" @keydown.esc="workingName = baselineName"
+        />
+        <UButton v-if="nameDirty" size="sm" color="neutral" variant="soft" :loading="renaming" :disabled="busy" @click="rename">Rename</UButton>
+      </div>
+    </template>
+    <template #actions>
+      <template v-if="currentResourceReady">
+        <span v-if="isDirty" class="mr-2 hidden text-xs text-warning sm:block">Unsaved changes</span>
+        <UDropdownMenu :items="[
+          { label: 'Duplicate', icon: 'i-lucide-copy', disabled: busy || isDirty, onSelect: openDuplicate },
+          { label: 'Delete', icon: 'i-lucide-trash-2', disabled: !workingCanDelete || busy, onSelect: removeLayout }
+        ]">
+          <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" data-layout-duplicate-trigger aria-label="Layout actions" :title="workingUsage.length ? 'Used by ' + workingUsage.map(item => item.label).join(', ') : 'Layout actions'" />
+        </UDropdownMenu>
+        <UButton :loading="saving" :disabled="!documentDirty || nameDirty || busy || missingMenuElements.length > 0" @click="save">Save</UButton>
+      </template>
+    </template>
     <div v-if="pending" class="space-y-3" aria-busy="true" aria-label="Loading Layout">
       <USkeleton class="h-24 w-full" />
       <USkeleton class="h-96 w-full" />
@@ -673,54 +742,7 @@ async function removeLayout() {
       />
     </section>
 
-    <section v-else-if="document && currentResourceReady" class="space-y-4" :data-layout-editor-id="workingId">
-      <div class="sticky top-0 z-30 border-b border-default bg-default/95 py-2 backdrop-blur" data-layout-command-bar>
-        <div class="flex flex-wrap items-end gap-3">
-          <UFormField label="Layout name" required class="min-w-56 flex-1">
-            <UInput v-model="workingName" maxlength="80" class="w-full" data-layout-name-input />
-          </UFormField>
-          <UButton
-            type="button"
-            icon="i-lucide-pencil-line"
-            color="neutral"
-            variant="outline"
-            :loading="renaming"
-            :disabled="!nameDirty || busy"
-            @click="rename"
-          >
-            Rename
-          </UButton>
-          <UButton
-            type="button"
-            icon="i-lucide-save"
-            :loading="saving"
-            :disabled="!documentDirty || nameDirty || busy || missingMenuElements.length > 0"
-            @click="save"
-          >
-            Save
-          </UButton>
-          <UButton type="button" icon="i-lucide-copy" color="neutral" variant="outline" data-layout-duplicate-trigger :disabled="busy || isDirty" @click="openDuplicate">
-            Duplicate
-          </UButton>
-          <UButton
-            type="button"
-            icon="i-lucide-trash-2"
-            color="error"
-            variant="outline"
-            :disabled="!workingCanDelete || busy"
-            :title="workingCanDelete ? 'Delete Layout' : `Used by ${workingUsage.length} resources`"
-            @click="removeLayout"
-          >
-            Delete
-          </UButton>
-        </div>
-        <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <UBadge color="neutral" variant="soft">Revision {{ workingRevision }}</UBadge>
-          <span :class="isDirty ? 'text-warning' : 'text-muted'">{{ isDirty ? 'Unsaved changes' : 'All changes saved' }}</span>
-          <span v-if="workingUsage.length">Used by {{ workingUsage.map(item => item.label).join(', ') }}</span>
-        </div>
-      </div>
-
+    <section v-else-if="document && currentResourceReady" class="flex min-h-0 flex-1 flex-col" :data-layout-editor-id="workingId">
       <UAlert
         v-if="staleConflict"
         title="A newer Layout revision is available"
@@ -758,11 +780,13 @@ async function removeLayout() {
         </template>
       </UAlert>
 
-      <div class="flex min-h-[42rem] flex-col overflow-hidden border-t border-default bg-muted/30" data-layout-editor-workspace>
-        <UDashboardToolbar>
+      <div ref="workspace" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-muted/60" data-layout-editor-workspace>
+        <UDashboardToolbar class="bg-default px-2 sm:px-3" data-layout-command-bar>
           <template #left>
             <UButton
               :label="mode === 'edit' ? 'Preview' : 'Edit'"
+              :aria-label="mode === 'edit' ? 'Preview' : 'Edit'"
+              :ui="{ label: 'hidden sm:inline' }"
               :icon="mode === 'edit' ? 'i-lucide-eye' : 'i-lucide-pencil'"
               color="neutral"
               variant="ghost"
@@ -770,7 +794,7 @@ async function removeLayout() {
               data-layout-preview-toggle
               @click="togglePreview"
             />
-            <UFieldGroup size="sm" role="group" aria-label="Layout canvas viewport" data-layout-viewport-group>
+            <UFieldGroup size="sm" class="max-[380px]:hidden" role="group" aria-label="Layout canvas viewport" data-layout-viewport-group>
               <UButton
                 v-for="item in [
                   { label: 'Desktop', value: 'desktop', icon: 'i-lucide-monitor' },
@@ -783,24 +807,29 @@ async function removeLayout() {
                 :aria-label="item.label"
                 color="neutral"
                 :variant="viewport === item.value ? 'soft' : 'ghost'"
-                :ui="{ label: 'hidden lg:inline' }"
+                :ui="{ label: 'hidden' }" :title="item.label" :aria-pressed="viewport === item.value"
                 @click="setViewport(item.value)"
               />
             </UFieldGroup>
+            <USelectMenu
+              v-model="pageId" :items="pages" value-key="value" aria-label="Preview Page"
+              variant="ghost" icon="i-lucide-file-text" placeholder="Page skeleton" size="sm" class="w-12 sm:w-48"
+              :ui="{ value: 'hidden sm:block', placeholder: 'hidden sm:block', content: 'min-w-48' }"
+            />
           </template>
           <template #right>
             <UButton icon="i-lucide-undo-2" color="neutral" variant="ghost" aria-label="Undo" :disabled="!history?.past.length || mode === 'preview'" @click="undo" />
             <UButton icon="i-lucide-redo-2" color="neutral" variant="ghost" aria-label="Redo" :disabled="!history?.future.length || mode === 'preview'" @click="redo" />
-            <UButton v-if="mode === 'edit'" icon="i-lucide-panel-right" color="neutral" variant="ghost" aria-label="Toggle Layout editor panel" data-layout-panel-toggle @click="togglePanel" />
+            <UButton v-if="mode === 'edit'" icon="i-lucide-panel-right" color="neutral" variant="ghost" aria-label="Toggle Layout editor panel" :aria-expanded="docked ? !panelCollapsed : drawerOpen" data-layout-panel-toggle @click="togglePanel" />
           </template>
         </UDashboardToolbar>
 
-        <div
-          class="grid min-h-0 flex-1 grid-cols-1"
-          :class="mode === 'edit' && !panelCollapsed ? 'lg:grid-cols-[minmax(0,1fr)_22rem]' : 'lg:grid-cols-1'"
-        >
-          <main class="min-h-0 min-w-0 overflow-auto p-3 sm:p-5" aria-label="Layout canvas">
+        <div class="flex min-h-0 min-w-0 flex-1 flex-nowrap">
+          <main class="min-h-0 min-w-0 flex-1 overflow-auto p-1.5 sm:p-4" aria-label="Layout canvas">
             <LayoutCanvas
+              :key="workingId"
+              ref="canvas"
+              :page-id="pageId === ':empty' ? undefined : pageId"
               :document="document"
               :viewport="viewport"
               :selected-region-id="selection.regionId"
@@ -808,12 +837,23 @@ async function removeLayout() {
               :preview="mode === 'preview'"
               @select-region="selectRegion"
               @select-element="selectElement"
+              @insert="insertAt"
+              @ungroup="removeElement"
+              @change="canvasChange"
+              @undo="undo"
+              @redo="redo"
               @drop="handleCanvasDrop"
             />
           </main>
 
-          <aside v-if="mode === 'edit' && !panelCollapsed" class="hidden min-h-0 border-l border-muted bg-default lg:flex lg:flex-col" aria-label="Layout editor panel">
+          <LayoutPanelHost
+            v-if="mode === 'edit'" v-model:open="drawerOpen"
+            :docked="docked" :collapsed="panelCollapsed"
+            :min-width="minPanelWidth" :max-width="maxPanelWidth"
+            @closed="handleDrawerClosed"
+          >
             <LayoutEditorPanel
+              :draggable="docked"
               v-model:active-tab="activePanel"
               :document="document"
               :descriptors="descriptors"
@@ -821,7 +861,10 @@ async function removeLayout() {
               :selected-element-id="selection.elementId"
               :menu-sets="menuData?.items ?? []"
               :menu-pending="menuPending"
+              :viewport="viewport"
               @request-add="requestElementAdd"
+              @request-intro="requestIntro"
+              @choose-image="chooseImage"
               @palette-dragstart="startPaletteDrag"
               @update-document="commitDocument"
               @update-element="updateElement"
@@ -830,110 +873,31 @@ async function removeLayout() {
               @duplicate-element="duplicateElement"
               @remove-element="removeElement"
             />
-          </aside>
+          </LayoutPanelHost>
         </div>
-
-        <USlideover
-          v-if="mode === 'edit'"
-          v-model:open="mobilePanelOpen"
-          title="Layout editor"
-          side="right"
-          :ui="{ body: 'p-0 sm:p-0 min-h-0' }"
-          data-layout-mobile-inspector
-          @after:leave="handleMobilePanelAfterLeave"
-        >
-          <template #body>
-            <LayoutEditorPanel
-              v-model:active-tab="activePanel"
-              :document="document"
-              :descriptors="descriptors"
-              :selected-region-id="selection.regionId"
-              :selected-element-id="selection.elementId"
-              :menu-sets="menuData?.items ?? []"
-              :menu-pending="menuPending"
-              @request-add="requestElementAdd"
-              @palette-dragstart="startPaletteDrag"
-              @update-document="commitDocument"
-              @update-element="updateElement"
-              @select-region="selectRegion"
-              @move-element="moveElement"
-              @duplicate-element="duplicateElement"
-              @remove-element="removeElement"
-            />
-          </template>
-        </USlideover>
       </div>
 
       <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
     </section>
 
-    <UModal
-      v-if="pickerWide && pickerDescriptor && document"
-      :open="elementPickerOpen"
-      :title="`Add ${pickerDescriptor.label}`"
-      :ui="{ content: 'max-w-2xl', footer: 'justify-end' }"
-      data-layout-element-modal
-      @update:open="handleElementPickerOpenChange"
-      @after:leave="handleElementPickerAfterLeave"
-    >
+    <UModal v-model:open="imageOpen" title="Layout image" :ui="{ content: 'max-w-md', footer: 'justify-end' }">
       <template #body>
-        <LayoutElementCreateForm
-          :form-id="elementPickerFormId"
-          :document="document"
-          :descriptor="pickerDescriptor"
-          :state="pickerState"
-          :menu-sets="menuData?.items ?? []"
-          :menu-pending="menuPending"
-          @update-region="pickerState.regionId = $event"
-          @update-menu-set="pickerState.menuSetId = $event"
-          @submit="submitElementPicker"
-          @error="focusElementPickerError"
-        />
+        <div class="space-y-4">
+          <CmsAssetPicker v-model="imageId" image-only compact />
+          <UFormField label="Alternative text">
+            <UInput v-model="imageAlt" :maxlength="500" class="w-full" />
+          </UFormField>
+        </div>
       </template>
       <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton type="button" color="neutral" variant="outline" @click="handleElementPickerOpenChange(false)">Cancel</UButton>
-          <UButton type="submit" :form="elementPickerFormId" icon="i-lucide-plus">Add element</UButton>
-        </div>
+        <UButton color="neutral" variant="ghost" @click="imageOpen = false">Cancel</UButton>
+        <UButton :disabled="!imageId" @click="confirmImage">Use image</UButton>
       </template>
     </UModal>
-
-    <USlideover
-      v-else-if="pickerDescriptor && document"
-      :open="elementPickerOpen"
-      :title="`Add ${pickerDescriptor.label}`"
-      side="right"
-      :ui="{ content: 'w-full max-w-none', footer: 'justify-end' }"
-      data-layout-element-slideover
-      @update:open="handleElementPickerOpenChange"
-      @after:leave="handleElementPickerAfterLeave"
-    >
-      <template #body>
-        <LayoutElementCreateForm
-          :form-id="elementPickerFormId"
-          :document="document"
-          :descriptor="pickerDescriptor"
-          :state="pickerState"
-          :menu-sets="menuData?.items ?? []"
-          :menu-pending="menuPending"
-          @update-region="pickerState.regionId = $event"
-          @update-menu-set="pickerState.menuSetId = $event"
-          @submit="submitElementPicker"
-          @error="focusElementPickerError"
-        />
-      </template>
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton type="button" color="neutral" variant="outline" @click="handleElementPickerOpenChange(false)">Cancel</UButton>
-          <UButton type="submit" :form="elementPickerFormId" icon="i-lucide-plus">Add element</UButton>
-        </div>
-      </template>
-    </USlideover>
 
     <UModal
       :open="duplicateOpen"
       title="Duplicate Layout"
-      description="Duplicates the latest persisted revision with new stable resource and element IDs."
       :dismissible="!duplicating"
       :close="duplicating ? false : true"
       :ui="{ footer: 'justify-end' }"

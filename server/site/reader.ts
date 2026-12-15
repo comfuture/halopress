@@ -17,7 +17,7 @@ import { getPublicSitePresentation } from '../utils/site-presentation-settings'
 import { getPublicSiteThemeManifest } from '../utils/site-theme-settings'
 import type { StandaloneOptions } from '../utils/standalone-document-renderer'
 import { contentLists } from '../../shared/content-list'
-import { renderPageWithLists } from './content-lists'
+import { renderPublishedPageBody } from './page-body'
 import { renderArticle } from './document'
 import { builtInLayout, renderLayout } from './layout'
 
@@ -27,7 +27,7 @@ async function publishedDocument(db: Db, route: Route, event: H3Event) {
   if (route.documentKind === 'page') {
     const page = await getPublishedPage(db, route.documentId)
     if (contentLists(page.content).length) event.context.listNonce = crypto.randomUUID()
-    return async (options: StandaloneOptions) => `<article data-site-document-renderer><header><h1>${escape(page.title || 'Untitled page')}</h1></header>${await renderPageWithLists(db, page, options, new URL(event.path, options.origin))}</article>`
+    return (options: StandaloneOptions) => renderPublishedPageBody(db, page, options, new URL(event.path, options.origin))
   }
   const key = route.schemaKey
   if (!key || route.documentKind !== 'content') throw notFound('Not found')

@@ -37,6 +37,7 @@ import {
 import type { Db } from '../db/db'
 import { getDb } from '../db/db'
 import {
+  documentAssetRef,
   documentRevision as documentRevisionTable,
   layoutReference as layoutReferenceTable,
   layoutResource as layoutResourceTable,
@@ -45,6 +46,7 @@ import {
 } from '../db/schema'
 import { executeDbStatement, withDbTransaction } from '../db/transaction'
 import { newId } from './ids'
+import { layoutAssetOwner, syncLayoutAssetReferences } from './layout-assets'
 import { ensureGlobalSiteMenu } from './site-menus'
 
 type LayoutRow = typeof layoutResourceTable.$inferSelect
@@ -128,6 +130,12 @@ function isMissingLayoutTableError(error: unknown) {
 function isUniqueLayoutNameError(error: unknown) {
   return errorMessages(error).some(message => message.includes('UNIQUE constraint failed: site_layout_resource.name_key')
     || message.includes('idx_site_layout_resource_name_unique'))
+}
+
+function rejectUnavailableLayoutImage(error: unknown) {
+  if (errorMessages(error).some(message => message.includes('NOT NULL constraint failed: document_asset_ref.asset_id'))) {
+    throw new LayoutValidationError('Choose a ready image from the asset library before saving the Layout')
+  }
 }
 
 function isForeignKeyConstraintError(error: unknown) {
@@ -381,9 +389,11 @@ async function createLayoutFromDocument(
         createdAt: now
       })
       await syncMenuReferences(tx, statements, document, now)
+      await syncLayoutAssetReferences(tx, statements, document)
     })
   } catch (error) {
     if (isMissingLayoutTableError(error)) throw new LayoutStorageUnavailableError()
+    rejectUnavailableLayoutImage(error)
     if (isUniqueLayoutNameError(error)) throw new LayoutNameConflictError()
     if (isForeignKeyConstraintError(error)) {
       await assertMenuReferencesAvailable(db, document)
@@ -481,10 +491,12 @@ async function saveLayoutDocument(
           eq(layoutResourceTable.currentRevision, expectedRevision)
         )), statements)
         await syncMenuReferences(tx, statements, document, now)
+        await syncLayoutAssetReferences(tx, statements, document)
       }
     })
   } catch (error) {
     await rethrowResourceRevisionConflict(error, db, layoutId, expectedRevision)
+    rejectUnavailableLayoutImage(error)
     if (isUniqueLayoutNameError(error)) throw new LayoutNameConflictError()
     if (isForeignKeyConstraintError(error)) {
       await assertMenuReferencesAvailable(db, document)
@@ -553,11 +565,15 @@ export async function duplicateLayout(
   const stored = parseStoredLayout(existing)
   if (!stored.success) throw new LayoutValidationError('Repair the stored Layout document before duplicating it')
   const duplicateId = newId()
+  const ids = new Map(stored.document.elements.map(element => [element.id, newId()]))
   const document = {
     ...structuredClone(stored.document),
     layoutId: duplicateId,
     name: parsed.data.name,
-    elements: stored.document.elements.map(element => ({ ...structuredClone(element), id: newId() }))
+    elements: stored.document.elements.map(element => ({
+      ...element, id: ids.get(element.id)!,
+      ...(element.parent && { parent: { ...element.parent, id: ids.get(element.parent.id)! } })
+    }))
   }
   const validated = parseLayoutDocument(document)
   if (!validated.success) throw new LayoutValidationError(validated.issues)
@@ -613,11 +629,13 @@ export async function deleteLayout(
         // revision advanced, the resource still exists and this predicate keeps
         // every reference intact. Both statements run in one SQLite transaction
         // or D1 batch, so assignment-FK failures roll the cleanup back as well.
+        const deleted = notExists(tx.select({ one: sql`1` }).from(layoutResourceTable)
+          .where(eq(layoutResourceTable.id, layoutId)))
+        await executeDbStatement(tx.delete(documentAssetRef).where(and(layoutAssetOwner(layoutId), deleted)), statements)
         await executeDbStatement(tx.delete(siteMenuReferenceTable).where(and(
           eq(siteMenuReferenceTable.ownerType, 'site-layout'),
           eq(siteMenuReferenceTable.ownerId, layoutId),
-          notExists(tx.select({ one: sql`1` }).from(layoutResourceTable)
-            .where(eq(layoutResourceTable.id, layoutId)))
+          deleted
         )), statements)
       }
     })
@@ -648,7 +666,7 @@ export async function resolveLayoutProjection(event: H3Event, layoutIdInput: unk
   }
   return {
     status: 'ready',
-    version: LAYOUT_DOCUMENT_VERSION,
+    version: stored.document.version,
     layoutId: row.id,
     name: row.name,
     revision: row.currentRevision,

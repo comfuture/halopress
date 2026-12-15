@@ -1,23 +1,76 @@
-# Layout resource contract
+# Edit a site Layout
 
-HaloPress Layouts are named, persisted public rendering contracts. They describe finite responsive regions and semantic Site elements around one required Page-content slot. They are not Nuxt application layouts, Vue templates, or a component registry. The `site/layouts` API and `site_layout_*` database names exist only to avoid namespace collisions; exported domain vocabulary uses `LayoutDocument`, `LayoutResource`, `LayoutElement`, `LayoutPreset`, and later `LayoutRenderer`.
+In **Site → Layouts**, open a Layout or create one from a preset. A Layout
+surrounds each assigned Page or collection. Saving it updates every use.
 
-## Version 1 document
+- Drag the left edge of the **Blocks** and **Properties** panel to resize it.
+  When space is limited, the toolbar’s panel button opens a right drawer.
+  Choose a block to insert it or press **Esc** to return to the canvas.
+- Choose **+** beside a region or drag a block from **Blocks**. Type directly
+  into headings and paragraphs. Press **/** in an empty text block to replace
+  it. Use the grip to move a block or use the region and move controls in
+  **Properties**. **Enter** after a selected placeholder adds a paragraph.
+- Choose a managed image, add alternative text and optionally link the whole
+  block. Paragraph and heading links apply to the whole text.
+- Select a live menu, logo, Page list or outline to configure its source or
+  display. In **Introduction**, add up to four headings, paragraphs or images
+  above a Page list or table of contents. Edit the text directly in the canvas.
+- Insert a **Spacer** to push neighbors apart along a row or column. Choose
+  flexible space or a fixed 8, 16, 32 or 64 pixels in **Properties**.
+- Use **Grouper** to keep a set of blocks together. Set its direction,
+  alignment and gap. Use **Columns** for two to six independent stacks.
+  Choose a width ratio for two columns and a separate count for narrow screens.
+  Reducing the count moves trailing blocks into the last remaining column.
+- Use **+** inside a group or column, drag an existing block into it, or use
+  **Region** to move a block. **Ungroup** keeps all children in reading order.
+  Keep groups, columns and the Page body at the region level.
+- Pick a published Page in the toolbar to see its body and outline, or keep
+  the skeleton to check proportions. **Preview** renders the working Layout
+  with the active site theme. It cannot follow links or submit forms.
+- Switch viewport before adjusting placement. The content row fills spare
+  height. The Page body grows with its content and remains visible at every
+  width. Edit the body in Pages.
 
-Every current document contains:
+## Layout resource contract
 
-- `version: 1`;
+The Layout editor converts between Tiptap nodes and a validated
+`LayoutDocument`. `haloRegion` and the placeholder extensions are editor
+representations. Storage and public delivery use semantic elements. Existing
+version 1 presets keep their identities and version until a version 2 feature
+is used.
+
+Each document contains
+
+- a version of 1 or 2;
 - the stable `layoutId` and current resource `name`;
 - a grid with an allowlisted maximum width and gap;
 - fixed mobile, tablet, and desktop column counts;
 - unique named regions with bounded row, column, span, visibility, and flow tokens; and
 - at most 64 ordered semantic element instances with stable IDs and strictly typed properties.
 
-The validator requires one visible `content` region and exactly one `page-content` element in that region. All viewport geometry is bounded even when a region is hidden, regions cannot overlap when visible, element IDs and per-region orders are unique, and every element must use a region permitted by its descriptor.
+The validator requires one visible `content` region and exactly one `page-content` element in that region. All viewport geometry is bounded even when a region is hidden, regions cannot overlap when visible, element IDs and sibling orders are unique, and every element must use a region permitted by its descriptor.
 
 Documents never contain Nuxt layout selectors, component names or keys, import paths, Vue files, classes, Tailwind tokens, Nuxt UI `ui` payloads, slots, templates, HTML, CSS, JavaScript, prototype keys, callbacks, or runtime lookup data. A recursive forbidden-data scan runs before strict schema parsing at every persistence boundary. Malformed or forbidden stored JSON returns `repair-required`; it is never replaced with a renderable fallback and never reaches a renderer.
 
 ## Semantic elements
+
+Version 2 adds paragraph, heading (H2–H4), managed image, divider, search,
+spacer, grouper and columns. A child retains its own element ID, region and
+references. Its optional `parent` holds the containing element ID and a
+zero-based column index (always zero for a grouper). All blocks count toward
+the same document limit.
+Page list and table of contents can carry a limited `intro` array. Layout
+headings stay outside the Page outline. Only image asset IDs are persisted.
+Saving validates the images and tracks their references. Unassigned Layouts
+retain images without granting public access. Packages must bind assets
+before importing a Layout.
+
+The administrator-only `POST /api/preview/layout` endpoint accepts the working
+document and an optional published `pageId`. The private response contains a
+projection and inert HTML for sandboxed frames. The editor shares the public
+Page body renderer so the preview follows publication state.
+
+### Version 1 elements
 
 The source-controlled descriptor registry defines safe labels, inspector fields, default properties, allowed regions, reference policy, and deletion policy for:
 
@@ -31,7 +84,7 @@ The source-controlled descriptor registry defines safe labels, inspector fields,
 
 Menu elements persist only a stable `menuSetId` and `horizontal | vertical` orientation. They do not copy navigation items. Their descriptor declares live resolution and restrictive deletion. `site_menu_reference` rows use `owner_type='site-layout'`, the Layout ID as `owner_id`, and the stable element ID as `slot`; moving a Menu element therefore does not change its reference identity.
 
-The eventual renderer must define an exhaustive code-owned `LayoutRendererRegistry` keyed by the already validated semantic `LayoutElement.type`. This registry is a compile-time/runtime application dependency only. It is not present in descriptor API responses, Layout documents, admin resources, or resolved projections, and no database/API value may select an import or component.
+The renderer defines an exhaustive code-owned `LayoutRendererRegistry` keyed by the already validated semantic `LayoutElement.type`. This registry is a compile-time/runtime application dependency only. It is not present in descriptor API responses, Layout documents, admin resources, or resolved projections, and no database/API value may select an import or component.
 
 ## Presets and editor helpers
 
@@ -99,4 +152,4 @@ Other existing DELETE endpoints that still read JSON bodies need a separate fram
 
 ## Scope boundaries
 
-#72 does not implement the visual Layout editor (#71), public/full-preview composition (#73), or dynamic Menu sources (#74). Nuxt files under `app/layouts/` continue to own only application shells and must never be serialized, selected, or exposed as Layout resources.
+Nuxt files under `app/layouts/` continue to own only application shells and must never be serialized, selected, or exposed as Layout resources.
